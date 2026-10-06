@@ -1,0 +1,52 @@
+{
+  "name": "duksan-bi",
+  "version": "0.1.0",
+  "private": true,
+  "scripts": {
+    "dev:user": "next dev -p 3000",
+    "dev:admin": "cross-env ADMIN_PORTAL=true next dev -p 3001",
+    "dev": "concurrently \"npm run dev:user\" \"npm run dev:admin\"",
+    "build": "next build",
+    "start": "next start",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "prisma generate",
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate dev",
+    "db:seed": "prisma db seed",
+    "db:studio": "prisma studio",
+    "db:studio:2": "scripts\\studio-db2.cmd"
+  },
+  "dependencies": {
+    "@prisma/adapter-mssql": "^7.10.0",
+    "@prisma/client": "^7.8.0",
+    "clsx": "latest",
+    "dotenv": "^17.4.2",
+    "lucide-react": "latest",
+    "mssql": "^12.7.2",
+    "next": "latest",
+    "react": "latest",
+    "react-dom": "latest",
+    "tailwind-merge": "latest"
+  },
+  "devDependencies": {
+    "@tailwindcss/postcss": "latest",
+    "@types/mssql": "^12.3.0",
+    "@types/node": "latest",
+    "@types/react": "latest",
+    "@types/react-dom": "latest",
+    "concurrently": "^10.0.5",
+    "cross-env": "^10.1.0",
+    "eslint": "latest",
+    "eslint-config-next": "latest",
+    "postcss": "8.5.14",
+    "prisma": "^7.8.0",
+    "tailwindcss": "latest",
+    "tsx": "^4.21.0",
+    "typescript": "latest"
+  },
+  "overrides": {
+    "@hono/node-server": "1.19.14",
+    "postcss": "8.5.14"
+  }
+}

@@ -1,0 +1,46 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlserver"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String     @id @default(cuid())
+  userId       String     @unique
+  name         String
+  passwordHash String
+  role         String     @default("VIEWER")
+  status       String     @default("INVITED")
+  lastSeenAt   DateTime?
+  createdAt    DateTime   @default(now())
+  updatedAt    DateTime   @default(now()) @updatedAt
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  action     String
+  actorUserId String
+  target     String
+  createdAt  DateTime @default(now())
+}
+
+model RevenueChannel {
+  id             String   @id @default(cuid())
+  channel        String   @unique
+  orders         Int
+  conversionRate Decimal  @db.Decimal(5, 2)
+  revenueKrw     BigInt
+  status         String   @default("정상")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+}
+
+model SystemSetting {
+  key       String   @id
+  value     String
+  updatedAt DateTime @default(now()) @updatedAt
+}
