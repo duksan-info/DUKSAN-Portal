@@ -3,6 +3,7 @@ node_modules
 
 # next.js
 .next
+.next-admin
 out
 
 # production
@@ -32,4 +33,3 @@ src/generated/prisma
 
 DuksanWMS/
 YHParkSoft/
-.next-admin
