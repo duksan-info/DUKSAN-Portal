@@ -4,27 +4,101 @@ generator client {
 }
 
 datasource db {
-  provider = "sqlserver"
+  provider     = "sqlserver"
+  relationMode = "prisma"
 }
 
 model User {
-  id           String     @id @default(cuid())
-  userId       String     @unique
-  name         String
-  passwordHash String
-  role         String     @default("VIEWER")
-  status       String     @default("INVITED")
-  lastSeenAt   DateTime?
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @default(now()) @updatedAt
+  userId   String  @id @map("UserId")
+  userName String? @map("UserName")
+  loginPwd String? @map("LoginPwd")
+  empSeq   Int?    @map("EmpSeq")
+
+  permissions UserMenuPermission[]
+  groups      UserGroupAssignment[]
+
+  @@map("_TCAUser")
+}
+
+model Menu {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  type      String   // TOP_MAIN, TOP_SUB, SIDE_MAIN, SIDE_SUB
+  parentId  String?
+  path      String?
+  icon      String?
+  sortOrder Int      @default(0)
+
+  permissions      UserMenuPermission[]
+  groupPermissions GroupMenuPermission[]
+
+  @@map("DuksanBI_Menu")
+}
+
+model PermissionGroup {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  users       UserGroupAssignment[]
+  menus       GroupMenuPermission[]
+
+  @@map("DuksanBI_PermissionGroup")
+}
+
+model UserGroupAssignment {
+  id        String          @id @default(cuid())
+  userId    String
+  groupId   String
+  user      User            @relation(fields: [userId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  group     PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@index([userId])
+  @@index([groupId])
+  @@map("DuksanBI_UserGroupAssignment")
+}
+
+model GroupMenuPermission {
+  id        String          @id @default(cuid())
+  groupId   String
+  menuId    String
+  group     PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  menu      Menu            @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, menuId])
+  @@index([groupId])
+  @@index([menuId])
+  @@map("DuksanBI_GroupMenuPermission")
+}
+
+model UserMenuPermission {
+  id        String   @id @default(cuid())
+  userId    String
+  menuId    String
+  user      User     @relation(fields: [userId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  menu      Menu     @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, menuId])
+  @@index([userId])
+  @@index([menuId])
+  @@map("DuksanBI_UserMenuPermission")
 }
 
 model AuditEvent {
   id         String   @id @default(cuid())
   action     String
-  actorUserId String
+  actorEmail String
   target     String
   createdAt  DateTime @default(now())
+
+  @@index([actorEmail])
+  @@index([createdAt])
+  @@map("DuksanBI_AuditEvent")
 }
 
 model RevenueChannel {
@@ -36,10 +110,54 @@ model RevenueChannel {
   status         String   @default("정상")
   createdAt      DateTime @default(now())
   updatedAt      DateTime @default(now()) @updatedAt
+
+  @@map("DuksanBI_RevenueChannel")
 }
 
 model SystemSetting {
   key       String   @id
   value     String
   updatedAt DateTime @default(now()) @updatedAt
+
+  @@map("DuksanBI_SystemSetting")
+}
+
+model MonthlyIncomeStatement {
+  id                   String   @id @default(cuid())
+  yearMonth            String   @unique // format "YYYY-MM"
+  revenue              BigInt
+  cogs                 BigInt   // Cost of Goods Sold
+  grossProfit          BigInt
+  operatingExpenses    BigInt
+  operatingIncome      BigInt
+  nonOperatingIncome   BigInt   @default(0)
+  nonOperatingExpenses BigInt   @default(0)
+  netIncome            BigInt
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @default(now()) @updatedAt
+
+  @@index([yearMonth])
+  @@map("DuksanBI_MonthlyIncomeStatement")
+}
+
+model MonthlyFinancialPosition {
+  id                    String   @id @default(cuid())
+  yearMonth             String   @unique // format "YYYY-MM"
+  currentAssets         BigInt
+  nonCurrentAssets      BigInt
+  totalAssets           BigInt
+  currentLiabilities    BigInt
+  nonCurrentLiabilities BigInt
+  totalLiabilities      BigInt
+  capitalStock          BigInt
+  capitalAdjustment     BigInt   @default(0)
+  retainedEarnings      BigInt
+  totalEquity           BigInt
+  notes                 String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+
+  @@index([yearMonth])
+  @@map("DuksanBI_MonthlyFinancialPosition")
 }

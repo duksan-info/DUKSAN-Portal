@@ -1,0 +1,104 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getSessionPrisma } from "@/lib/db";
+
+export type IncomeStatementInput = {
+  yearMonth: string;
+  revenue: number;
+  cogs: number;
+  operatingExpenses: number;
+  nonOperatingIncome: number;
+  nonOperatingExpenses: number;
+  notes?: string;
+};
+
+export async function saveIncomeStatement(data: IncomeStatementInput) {
+  try {
+    const db = await getSessionPrisma();
+    const grossProfit = data.revenue - data.cogs;
+    const operatingIncome = grossProfit - data.operatingExpenses;
+    const netIncome = operatingIncome + data.nonOperatingIncome - data.nonOperatingExpenses;
+
+    await db.monthlyIncomeStatement.upsert({
+      where: { yearMonth: data.yearMonth },
+      update: {
+        revenue: BigInt(data.revenue),
+        cogs: BigInt(data.cogs),
+        grossProfit: BigInt(grossProfit),
+        operatingExpenses: BigInt(data.operatingExpenses),
+        operatingIncome: BigInt(operatingIncome),
+        nonOperatingIncome: BigInt(data.nonOperatingIncome),
+        nonOperatingExpenses: BigInt(data.nonOperatingExpenses),
+        netIncome: BigInt(netIncome),
+        notes: data.notes || null,
+      },
+      create: {
+        yearMonth: data.yearMonth,
+        revenue: BigInt(data.revenue),
+        cogs: BigInt(data.cogs),
+        grossProfit: BigInt(grossProfit),
+        operatingExpenses: BigInt(data.operatingExpenses),
+        operatingIncome: BigInt(operatingIncome),
+        nonOperatingIncome: BigInt(data.nonOperatingIncome),
+        nonOperatingExpenses: BigInt(data.nonOperatingExpenses),
+        netIncome: BigInt(netIncome),
+        notes: data.notes || null,
+      },
+    });
+
+    revalidatePath("/user-dashboard/settlement/income-statement-input");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to save income statement:", error);
+    return { success: false, error: "저장에 실패했습니다." };
+  }
+}
+
+export async function saveBulkIncomeStatements(items: IncomeStatementInput[]) {
+  try {
+    const db = await getSessionPrisma();
+    // Run all upserts in a transaction
+    await db.$transaction(
+      items.map((data) => {
+        const grossProfit = data.revenue - data.cogs;
+        const operatingIncome = grossProfit - data.operatingExpenses;
+        const netIncome = operatingIncome + data.nonOperatingIncome - data.nonOperatingExpenses;
+
+        return db.monthlyIncomeStatement.upsert({
+          where: { yearMonth: data.yearMonth },
+          update: {
+            revenue: BigInt(data.revenue),
+            cogs: BigInt(data.cogs),
+            grossProfit: BigInt(grossProfit),
+            operatingExpenses: BigInt(data.operatingExpenses),
+            operatingIncome: BigInt(operatingIncome),
+            nonOperatingIncome: BigInt(data.nonOperatingIncome),
+            nonOperatingExpenses: BigInt(data.nonOperatingExpenses),
+            netIncome: BigInt(netIncome),
+            notes: data.notes || null,
+          },
+          create: {
+            yearMonth: data.yearMonth,
+            revenue: BigInt(data.revenue),
+            cogs: BigInt(data.cogs),
+            grossProfit: BigInt(grossProfit),
+            operatingExpenses: BigInt(data.operatingExpenses),
+            operatingIncome: BigInt(operatingIncome),
+            nonOperatingIncome: BigInt(data.nonOperatingIncome),
+            nonOperatingExpenses: BigInt(data.nonOperatingExpenses),
+            netIncome: BigInt(netIncome),
+            notes: data.notes || null,
+          },
+        });
+      })
+    );
+
+    revalidatePath("/user-dashboard/settlement/income-statement-input");
+    revalidatePath("/user-dashboard/settlement/income-statement");
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to save bulk income statements:", error);
+    return { success: false, error: "일괄 저장에 실패했습니다." };
+  }
+}

@@ -2,14 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BarChart3, FileClock, Settings, Users } from "lucide-react";
+import { BarChart3, FileClock, LayoutDashboard, Settings, Users, ShieldCheck } from "lucide-react";
 import { cn } from "@/lib/utils";
 
 const navigation = [
   { href: "/admin", label: "대시보드", icon: BarChart3 },
   { href: "/admin/users", label: "사용자", icon: Users },
+  { href: "/admin/permission-groups", label: "권한 그룹 관리", icon: ShieldCheck },
+  { href: "/admin/menus", label: "메뉴 관리", icon: LayoutDashboard },
   { href: "/admin/audit", label: "감사 로그", icon: FileClock },
-  { href: "/admin/settings", label: "설정", icon: Settings },
+  { href: "/admin/settings/login-policy", label: "로그인 정책", icon: ShieldCheck },
+  { href: "/admin/settings/theme", label: "시스템 설정", icon: Settings },
 ];
 
 export function SidebarNav({ compact = false }: { compact?: boolean }) {

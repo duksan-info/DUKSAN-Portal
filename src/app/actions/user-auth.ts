@@ -2,90 +2,65 @@
 
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
-import { hashPassword, verifyPassword } from "@/lib/password";
-import { createSession } from "@/lib/auth";
-
-export async function signUpUser(formData: FormData) {
-  const name = String(formData.get("name") ?? "").trim();
-  const userId = String(formData.get("userId") ?? "").trim().toLowerCase();
-  const password = String(formData.get("password") ?? "");
-  const database = String(formData.get("database") ?? "default");
-
-  if (!name || !userId || !password) {
-    redirect("/user-login?error=missing_fields");
-  }
-
-  // 폼에서 선택된 데이터베이스를 사용합니다
-  const db = getPrisma(database);
-
-  const existingUser = await db.user.findUnique({
-    where: { userId },
-  });
-
-  if (existingUser) {
-    redirect("/user-login?error=email_exists");
-  }
-
-  const passwordHash = hashPassword(password);
-
-  const user = await db.user.create({
-    data: {
-      name,
-      userId,
-      passwordHash,
-      role: "USER",
-      status: "ACTIVE",
-    },
-  });
-
-  await createSession({
-    id: user.id,
-    name: user.name,
-    userId: user.userId,
-    role: "USER",
-    database: database,
-  });
-
-  redirect("/user-dashboard");
-}
+import { createSession, clearSession } from "@/lib/auth";
 
 export async function signInUser(formData: FormData) {
-  const userId = String(formData.get("userId") ?? "").trim().toLowerCase();
+  const userId = String(formData.get("userId") ?? formData.get("email") ?? "").trim();
   const password = String(formData.get("password") ?? "");
   const database = String(formData.get("database") ?? "default");
+  const dbQuery = `&database=${encodeURIComponent(database)}&userId=${encodeURIComponent(userId)}`;
 
   if (!userId || !password) {
-    redirect("/user-login?error=invalid");
+    redirect(`/user-login?error=invalid${dbQuery}`);
   }
 
   const db = getPrisma(database);
-  
+
   try {
-    const result: any[] = await db.$queryRaw`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
+    const result = await db.$queryRaw<
+      Array<{
+        UserId: string;
+        LoginPwd: string | null;
+        UserName: string | null;
+        LoginStatus: number;
+        EmpSeq: number;
+      }>
+    >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
 
     if (!result || result.length === 0) {
-      redirect("/user-login?error=invalid");
+      redirect(`/user-login?error=invalid${dbQuery}`);
     }
 
     const userData = result[0];
 
     if (userData.LoginStatus !== 1) {
-      redirect("/user-login?error=invalid");
+      redirect(`/user-login?error=invalid${dbQuery}`);
     }
 
-    // SP authentication successful
+    // SP authentication successful -> create session
     await createSession({
-      id: String(userData.EmpSeq) || userData.UserId,
+      id: userData.UserId,
       name: userData.UserName || userData.UserId,
       userId: userData.UserId,
+      email: userData.UserId,
       role: "USER",
       database: database,
     });
   } catch (e: any) {
-    if (e.message === "NEXT_REDIRECT") throw e;
-    console.error("Login Error:", e);
-    redirect("/user-login?error=invalid");
+    if (e?.digest?.startsWith?.("NEXT_REDIRECT")) throw e;
+    console.error("User Login Error:", e);
+    redirect(`/user-login?error=invalid${dbQuery}`);
   }
 
   redirect("/user-dashboard");
+}
+
+export async function signOutUser() {
+  await clearSession("USER");
+  redirect("/user-login");
+}
+
+export async function signUpUser() {
+  // ERP 통합 환경에서는 사용자 계정이 ERP(_TCAUser)에서 관리됩니다.
+  redirect("/user-login?notice=erp_user_managed");
 }

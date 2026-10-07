@@ -1,0 +1,22 @@
+import { FinancialPositionForm } from "./financial-position-form";
+
+export const metadata = {
+  title: "재무상태표 일괄 입력 | YHParkSoft",
+};
+
+export default function FinancialPositionInputPage() {
+  return (
+    <div className="max-w-[1400px] mx-auto h-full flex flex-col">
+      <div className="mb-6 flex items-center justify-between">
+        <div>
+          <h1 className="text-2xl font-bold text-gray-900 tracking-tight">재무상태표 입력</h1>
+          <p className="text-sm text-gray-500 mt-1">12개월 치 재무 데이터를 엑셀처럼 빠르게 일괄 입력하세요.</p>
+        </div>
+      </div>
+      
+      <div className="flex-1 min-h-0">
+        <FinancialPositionForm />
+      </div>
+    </div>
+  );
+}

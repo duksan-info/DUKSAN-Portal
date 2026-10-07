@@ -8,11 +8,11 @@ Modern full-stack Business Intelligence dashboard and admin panel built with Nex
 - **Web Framework:** Next.js (App Router)
 - **UI & Styling:** React, Tailwind CSS
 - **ORM:** Prisma
-- **Database:** Microsoft SQL Server (Connects directly to the ERP Database, same as DuksanWMS)
+- **Database:** Microsoft SQL Server (Connects directly to the ERP Database)
 
 ### Database Configuration
 
-This project connects to the existing ERP Database (DuksanWMS).
+This project connects to the existing ERP Database.
 Configure your database connection in the `.env` file at the root of the project:
 
 ```env

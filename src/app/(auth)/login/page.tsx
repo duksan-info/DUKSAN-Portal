@@ -7,6 +7,8 @@ import { getCurrentUser } from "@/lib/auth";
 type LoginPageProps = {
   searchParams?: Promise<{
     error?: string;
+    userId?: string;
+    database?: string;
   }>;
 };
 
@@ -20,7 +22,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
   const errorMessage =
     params?.error === "invalid"
-      ? "이메일 또는 비밀번호가 올바르지 않습니다."
+      ? "아이디 또는 비밀번호가 올바르지 않습니다."
       : params?.error === "unauthorized"
         ? "관리자 권한이 있는 활성 계정만 접근할 수 있습니다."
         : params?.error === "database"
@@ -59,6 +61,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               <select
                 id="database"
                 name="database"
+                defaultValue={params?.database || "erpdb"}
                 className="w-full h-12 bg-slate-950 border border-slate-800 rounded-xl px-4 text-slate-200 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-colors"
               >
                 <option value="erpdb">ERP 데이터베이스 (erpdb)</option>
@@ -75,6 +78,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
                 id="userId"
                 name="userId"
                 type="text"
+                defaultValue={params?.userId || ""}
                 placeholder="admin_id"
                 required
                 className="w-full h-12 bg-slate-950 border border-slate-800 rounded-xl px-4 text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-colors"

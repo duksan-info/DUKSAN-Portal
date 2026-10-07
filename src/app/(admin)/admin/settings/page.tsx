@@ -13,9 +13,9 @@ async function saveSettings(formData: FormData) {
   "use server";
 
   await saveSystemSettings({
-    serviceName: String(formData.get("serviceName") ?? "DuksanBI"),
+    serviceName: String(formData.get("serviceName") ?? "YHParkSoft"),
     timeZone: String(formData.get("timeZone") ?? "Asia/Seoul"),
-    alertEmail: String(formData.get("alertEmail") ?? "ops@duksanbi.local"),
+    alertEmail: String(formData.get("alertEmail") ?? "ops@yhparksoft.local"),
     sessionExpiry: formData.get("sessionExpiry") === "on" ? "true" : "false",
     auditLog: formData.get("auditLog") === "on" ? "true" : "false",
     roleLimitedMenu: formData.get("roleLimitedMenu") === "on" ? "true" : "false",
@@ -54,7 +54,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <input
                 name="serviceName"
                 className="mt-2 h-11 w-full rounded-lg border border-[var(--line)] px-3 outline-none focus:border-[var(--brand)] focus:ring-4 focus:ring-[rgba(15,118,110,0.12)]"
-                defaultValue={settings.serviceName ?? "DuksanBI"}
+                defaultValue={settings.serviceName ?? "YHParkSoft"}
               />
             </label>
             <label className="block">
@@ -74,7 +74,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <input
                 name="alertEmail"
                 className="mt-2 h-11 w-full rounded-lg border border-[var(--line)] px-3 outline-none focus:border-[var(--brand)] focus:ring-4 focus:ring-[rgba(15,118,110,0.12)]"
-                defaultValue={settings.alertEmail ?? "ops@duksanbi.local"}
+                defaultValue={settings.alertEmail ?? "ops@yhparksoft.local"}
               />
             </label>
           </div>

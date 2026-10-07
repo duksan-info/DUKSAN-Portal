@@ -1,0 +1,871 @@
+"use client";
+
+import { useState, useMemo, useEffect } from "react";
+import { ErpSidebar } from "./erp-sidebar";
+import { ErpTabSheet } from "./erp-tab-sheet";
+import { ProgramManagementScreen } from "./screens/program-management-screen";
+import { NoticeScreen } from "./screens/notice-screen";
+import { HomeScreen } from "./screens/home-screen";
+import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder } from "./types";
+import { IncomeStatementViewer } from "@/app/user-dashboard/settlement/income-statement/income-statement-viewer";
+import { IncomeStatementForm } from "@/app/user-dashboard/settlement/income-statement-input/income-statement-form";
+import { FinancialPositionForm } from "@/app/user-dashboard/settlement/financial-position-input/financial-position-form";
+import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
+import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
+
+type ErpWorkspaceProps = {
+  user?: any;
+  userName?: string;
+  database?: string;
+  onLogout?: () => void;
+  menus?: AccessibleMenu[];
+  children?: React.ReactNode;
+};
+
+export function ErpWorkspace({
+  user,
+  userName = "사용자",
+  database = "default",
+  onLogout,
+  menus = [],
+  children
+}: ErpWorkspaceProps) {
+  // 사용자가 접근 가능한 메뉴 코드 Set
+  const permittedCodeSet = useMemo(() => {
+    const set = new Set<string>(menus.map(m => m.code));
+    set.add("HOME"); // 홈은 기본 허용
+    set.add("SETTINGS"); // 설정은 기본 허용
+    return set;
+  }, [menus]);
+
+  // 권한에 따른 초기 탭 구성
+  const initialTabs = useMemo<ErpTab[]>(() => {
+    const list: ErpTab[] = [];
+
+    // 프로그램명 수정 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("PRG_SYS_001")) {
+      list.push({
+        id: "tab-prg-sys",
+        title: "프로그램명 수정(사이트)-법인별",
+        code: "PRG_SYS_001",
+        closable: true,
+      });
+    }
+
+    // 공지사항 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("P_NOTICE_01")) {
+      list.push({
+        id: "tab-notice",
+        title: "공지사항_duksan",
+        code: "P_NOTICE_01",
+        closable: true,
+      });
+    }
+
+    // 손익계산서 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT") || permittedCodeSet.has("P_FIN_INC_01")) {
+      list.push({
+        id: "tab-income",
+        title: "손익계산서 조회",
+        code: "SIDE_SUB_INCOME_STATEMENT",
+        closable: true,
+      });
+    }
+
+    // 손익계산서 입력 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT_INPUT") || permittedCodeSet.has("P_FIN_INC_02")) {
+      list.push({
+        id: "tab-income-input",
+        title: "손익계산서 입력",
+        code: "SIDE_SUB_INCOME_STATEMENT_INPUT",
+        closable: true,
+      });
+    }
+
+    // 재무상태표 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("SIDE_SUB_BALANCE_SHEET") || permittedCodeSet.has("P_FIN_POS_01")) {
+      list.push({
+        id: "tab-balance",
+        title: "재무상태표 조회",
+        code: "SIDE_SUB_BALANCE_SHEET",
+        closable: true,
+      });
+    }
+
+    // 재무상태표 입력 권한이 있으면 탭 추가
+    if (permittedCodeSet.has("SIDE_SUB_FINANCIAL_POSITION_INPUT") || permittedCodeSet.has("P_FIN_POS_02")) {
+      list.push({
+        id: "tab-balance-input",
+        title: "재무상태표 입력",
+        code: "SIDE_SUB_FINANCIAL_POSITION_INPUT",
+        closable: true,
+      });
+    }
+
+    // 만약 부여된 메뉴가 있다면 그 중 첫 번째 메뉴도 탭으로 포함
+    if (list.length === 0 && menus.length > 0) {
+      const firstMenu = menus.find(m => m.type.includes("SUB")) || menus[0];
+      list.push({
+        id: `tab-${firstMenu.code}`,
+        title: firstMenu.name,
+        code: firstMenu.code,
+        closable: true,
+      });
+    }
+
+    // 홈 탭 (기본 유지)
+    list.push({
+      id: "tab-home",
+      title: "Home",
+      code: "HOME",
+      closable: false,
+    });
+
+    return list;
+  }, [permittedCodeSet, menus]);
+
+  const [tabs, setTabs] = useState<ErpTab[]>(initialTabs);
+  const [activeTabId, setActiveTabId] = useState<string>(initialTabs[0]?.id || "tab-home");
+  const [isScreenPickerOpen, setIsScreenPickerOpen] = useState(false);
+  const [pickerSearch, setPickerSearch] = useState("");
+  const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
+  const [currentSkin, setCurrentSkin] = useState<SkinThemeKey>("genuine");
+  // 탭 클릭 시 사이드바를 슬림 바(60px)로 축소하기 위한 트리거
+  const [sidebarCollapseTrigger, setSidebarCollapseTrigger] = useState(0);
+
+  // 탭 클릭 핸들러 (탭 선택 및 사이드바 축소)
+  const handleSelectTab = (tabId: string) => {
+    setActiveTabId(tabId);
+    setSidebarCollapseTrigger(prev => prev + 1);
+  };
+
+  // 로컬스토리지에 저장된 사용자 테마(Skin) 및 화면항목설정 로드 및 변경 감지
+  useEffect(() => {
+    try {
+      const savedSkin = (localStorage.getItem("erp_skin") as SkinThemeKey) || "genuine";
+      setCurrentSkin(savedSkin);
+      applyThemeToDocument(savedSkin);
+    } catch {}
+
+    try {
+      const savedUi = localStorage.getItem("erp_ui_item_settings");
+      if (savedUi) {
+        applyUiItemSettingsToDocument(JSON.parse(savedUi));
+      } else {
+        applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS);
+      }
+    } catch {}
+
+    const handleSkinChanged = (e: any) => {
+      if (e?.detail) {
+        setCurrentSkin(e.detail as SkinThemeKey);
+      }
+    };
+    window.addEventListener("erp-skin-changed", handleSkinChanged);
+    return () => window.removeEventListener("erp-skin-changed", handleSkinChanged);
+  }, []);
+
+  const DEFAULT_FAVORITE_FOLDERS: FavoriteFolder[] = [
+    { id: "fld-settle", name: "결산 및 재무관리", isOpen: true },
+    { id: "fld-common", name: "공통 및 시스템", isOpen: true },
+  ];
+
+  const [recentScreens, setRecentScreens] = useState<RecentScreenItem[]>([]);
+  const [favoriteScreens, setFavoriteScreens] = useState<FavoriteScreenItem[]>([]);
+  const [favoriteFolders, setFavoriteFolders] = useState<FavoriteFolder[]>([]);
+  const [toastMessage, setToastMessage] = useState<string | null>(null);
+
+  const showToast = (msg: string) => {
+    setToastMessage(msg);
+    setTimeout(() => {
+      setToastMessage(prev => prev === msg ? null : prev);
+    }, 2500);
+  };
+
+  const favoriteScreenCodes = useMemo(() => new Set(favoriteScreens.map(f => f.code)), [favoriteScreens]);
+
+  const activeTab = tabs.find(t => t.id === activeTabId) || tabs[0];
+
+  // 로컬 스토리지에서 최근 화면 및 즐겨찾기, 즐겨찾기 폴더 불러오기
+  useEffect(() => {
+    try {
+      // 1. 폴더 목록 불러오기
+      const savedFolders = localStorage.getItem("erp_favorite_folders");
+      if (savedFolders) {
+        try {
+          const parsed = JSON.parse(savedFolders);
+          if (Array.isArray(parsed) && parsed.length > 0) {
+            setFavoriteFolders(parsed);
+          } else {
+            setFavoriteFolders(DEFAULT_FAVORITE_FOLDERS);
+            localStorage.setItem("erp_favorite_folders", JSON.stringify(DEFAULT_FAVORITE_FOLDERS));
+          }
+        } catch {
+          setFavoriteFolders(DEFAULT_FAVORITE_FOLDERS);
+        }
+      } else {
+        setFavoriteFolders(DEFAULT_FAVORITE_FOLDERS);
+        try {
+          localStorage.setItem("erp_favorite_folders", JSON.stringify(DEFAULT_FAVORITE_FOLDERS));
+        } catch {}
+      }
+
+      // 2. 즐겨찾기 화면 목록 불러오기 (최초 방문 시 기본 화면을 기본 폴더에 매핑)
+      const savedFavorites = localStorage.getItem("erp_favorite_screens");
+      if (savedFavorites) {
+        setFavoriteScreens(JSON.parse(savedFavorites));
+      } else {
+        const defaults: FavoriteScreenItem[] = [];
+        if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT") || permittedCodeSet.has("P_FIN_INC_01")) {
+          defaults.push({ code: "SIDE_SUB_INCOME_STATEMENT", title: "손익계산서 조회", folderId: "fld-settle" });
+        }
+        if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT_INPUT") || permittedCodeSet.has("P_FIN_INC_02")) {
+          defaults.push({ code: "SIDE_SUB_INCOME_STATEMENT_INPUT", title: "손익계산서 입력", folderId: "fld-settle" });
+        }
+        if (permittedCodeSet.has("P_NOTICE_01")) {
+          defaults.push({ code: "P_NOTICE_01", title: "공지사항_duksan", folderId: "fld-common" });
+        }
+        if (permittedCodeSet.has("SIDE_SUB_BALANCE_SHEET") || permittedCodeSet.has("P_FIN_POS_01")) {
+          defaults.push({ code: "SIDE_SUB_BALANCE_SHEET", title: "재무상태표 조회", folderId: "fld-settle" });
+        }
+        if (defaults.length > 0) {
+          setFavoriteScreens(defaults);
+          try {
+            localStorage.setItem("erp_favorite_screens", JSON.stringify(defaults));
+          } catch {}
+        }
+      }
+
+      // 3. 최근 화면 불러오기
+      const savedRecent = localStorage.getItem("erp_recent_screens");
+      if (savedRecent) {
+        setRecentScreens(JSON.parse(savedRecent));
+      }
+    } catch {}
+  }, [permittedCodeSet]);
+
+  // 활성 탭 방문 시 최근 화면에 자동 기록 (탭 전환, 초기 로드, 화면 열기 모두 연동)
+  useEffect(() => {
+    if (!activeTab || !activeTab.code) return;
+
+    const now = new Date();
+    const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
+
+    let maxLimit = 50;
+    try {
+      const savedCount = localStorage.getItem("erp_recent_count");
+      if (savedCount) {
+        const num = parseInt(savedCount, 10);
+        if (!isNaN(num) && num > 0) maxLimit = num;
+      }
+    } catch {}
+
+    setRecentScreens(prev => {
+      let currentList = prev;
+      if (currentList.length === 0) {
+        try {
+          const saved = localStorage.getItem("erp_recent_screens");
+          if (saved) currentList = JSON.parse(saved);
+        } catch {}
+      }
+
+      const filtered = currentList.filter(item => item.code !== activeTab.code);
+      const updated: RecentScreenItem[] = [
+        {
+          code: activeTab.code,
+          title: activeTab.title,
+          visitedAt: timeStr,
+          path: activeTab.path || undefined,
+        },
+        ...filtered,
+      ].slice(0, maxLimit);
+
+      try {
+        localStorage.setItem("erp_recent_screens", JSON.stringify(updated));
+        window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: updated }));
+      } catch {}
+
+      return updated;
+    });
+  }, [activeTab?.id, activeTab?.code, activeTab?.title, activeTab?.path]);
+
+  // 탭 열기 (기존 탭이 있으면 활성화, 없으면 새로 추가)
+  const handleOpenScreen = (code: string, title: string, path?: string | null) => {
+    if (code === "SETTINGS") {
+      setIsSettingsModalOpen(true);
+      return;
+    }
+
+    const existing = tabs.find(t => t.code === code);
+    if (existing) {
+      setActiveTabId(existing.id);
+    } else {
+      const newTab: ErpTab = {
+        id: `tab-${Date.now()}`,
+        title,
+        code,
+        path: path || undefined,
+        closable: code !== "HOME",
+      };
+      setTabs([...tabs, newTab]);
+      setActiveTabId(newTab.id);
+    }
+
+    setIsScreenPickerOpen(false);
+  };
+
+  // 최근 화면 개별 삭제
+  const handleRemoveRecentScreen = (code: string) => {
+    setRecentScreens(prev => {
+      const updated = prev.filter(r => r.code !== code);
+      try {
+        localStorage.setItem("erp_recent_screens", JSON.stringify(updated));
+      } catch {}
+      return updated;
+    });
+  };
+
+  // 최근 화면 전체 비우기
+  const handleClearRecentScreens = () => {
+    setRecentScreens([]);
+    try {
+      localStorage.removeItem("erp_recent_screens");
+    } catch {}
+  };
+
+  // 탭 닫기
+  const handleCloseTab = (tabId: string) => {
+    if (tabs.length <= 1) return;
+    const tabIndex = tabs.findIndex(t => t.id === tabId);
+    const newTabs = tabs.filter(t => t.id !== tabId);
+    setTabs(newTabs);
+
+    if (activeTabId === tabId) {
+      const nextActive = newTabs[Math.max(0, tabIndex - 1)];
+      if (nextActive) setActiveTabId(nextActive.id);
+    }
+  };
+
+  // 모든 탭 닫기 (Home 제외)
+  const handleCloseAllTabs = () => {
+    const homeTab = tabs.find(t => t.code === "HOME") || {
+      id: "tab-home",
+      title: "Home",
+      code: "HOME",
+      closable: false
+    };
+    setTabs([homeTab]);
+    setActiveTabId(homeTab.id);
+  };
+
+  // 다른 탭 닫기
+  const handleCloseOtherTabs = (tabId: string) => {
+    const target = tabs.find(t => t.id === tabId);
+    if (!target) return;
+    setTabs([target]);
+    setActiveTabId(target.id);
+  };
+
+  // 1. 폴더 생성
+  const handleCreateFolder = (name: string) => {
+    const trimmed = name.trim();
+    if (!trimmed) return;
+    const newFolder: FavoriteFolder = {
+      id: `fld_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+      name: trimmed,
+      isOpen: true,
+    };
+    setFavoriteFolders(prev => {
+      const next = [...prev, newFolder];
+      try {
+        localStorage.setItem("erp_favorite_folders", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    showToast(`📁 '${trimmed}' 폴더가 생성되었습니다.`);
+  };
+
+  // 2. 폴더명 변경
+  const handleRenameFolder = (folderId: string, newName: string) => {
+    const trimmed = newName.trim();
+    if (!trimmed) return;
+    setFavoriteFolders(prev => {
+      const next = prev.map(f => f.id === folderId ? { ...f, name: trimmed } : f);
+      try {
+        localStorage.setItem("erp_favorite_folders", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    showToast(`폴더명이 '${trimmed}'(으)로 변경되었습니다.`);
+  };
+
+  // 3. 폴더 삭제 (내부 항목은 미분류로 안전 이동)
+  const handleDeleteFolder = (folderId: string) => {
+    const target = favoriteFolders.find(f => f.id === folderId);
+    const folderName = target ? target.name : "폴더";
+    setFavoriteFolders(prev => {
+      const next = prev.filter(f => f.id !== folderId);
+      try {
+        localStorage.setItem("erp_favorite_folders", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    setFavoriteScreens(prev => {
+      const next = prev.map(item => item.folderId === folderId ? { ...item, folderId: null } : item);
+      try {
+        localStorage.setItem("erp_favorite_screens", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    showToast(`'${folderName}' 폴더가 삭제되었습니다. (항목은 미분류로 유지)`);
+  };
+
+  // 4. 폴더 접기/펼치기 토글
+  const handleToggleFolderOpen = (folderId: string) => {
+    setFavoriteFolders(prev => {
+      const next = prev.map(f => f.id === folderId ? { ...f, isOpen: !f.isOpen } : f);
+      try {
+        localStorage.setItem("erp_favorite_folders", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  // 5. 항목 폴더 이동
+  const handleMoveFavoriteItem = (code: string, targetFolderId: string | null) => {
+    setFavoriteScreens(prev => {
+      const next = prev.map(item => item.code === code ? { ...item, folderId: targetFolderId } : item);
+      try {
+        localStorage.setItem("erp_favorite_screens", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    const targetFolderName = targetFolderId ? favoriteFolders.find(f => f.id === targetFolderId)?.name : "미분류";
+    showToast(`해당 프로그램이 '${targetFolderName}'(으)로 이동되었습니다.`);
+  };
+
+  // 6. 특정 폴더에 프로그램 메뉴 추가 (또는 변경)
+  const handleAddMenuToFolder = (code: string, folderId: string | null, customTitle?: string) => {
+    const screenTitle = 
+      (customTitle && customTitle !== "현재 화면") 
+        ? customTitle 
+        : tabs.find(t => t.code === code)?.title 
+        || menus.find(m => m.code === code)?.name 
+        || code;
+    const screenPath = 
+      tabs.find(t => t.code === code)?.path 
+      || menus.find(m => m.code === code)?.path 
+      || undefined;
+    const folderName = folderId ? favoriteFolders.find(f => f.id === folderId)?.name : "미분류";
+
+    setFavoriteScreens(prev => {
+      const existsIndex = prev.findIndex(p => p.code === code);
+      let next: FavoriteScreenItem[];
+      if (existsIndex >= 0) {
+        next = prev.map((p, idx) => idx === existsIndex ? { ...p, folderId, title: screenTitle, path: screenPath || p.path } : p);
+      } else {
+        next = [...prev, { code, title: screenTitle, path: screenPath, folderId }];
+      }
+      try {
+        localStorage.setItem("erp_favorite_screens", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+    showToast(`⭐ '${screenTitle}'이(가) '${folderName}'에 추가되었습니다.`);
+  };
+
+  // 7. 폴더 순서 변경 (드래그 앤 드롭)
+  const handleReorderFolders = (newFolders: FavoriteFolder[]) => {
+    setFavoriteFolders(newFolders);
+    try {
+      localStorage.setItem("erp_favorite_folders", JSON.stringify(newFolders));
+    } catch {}
+  };
+
+  // 8. 즐겨찾기 항목 순서 및 폴더 변경 (드래그 앤 드롭)
+  const handleReorderFavorites = (newFavorites: FavoriteScreenItem[]) => {
+    setFavoriteScreens(newFavorites);
+    try {
+      localStorage.setItem("erp_favorite_screens", JSON.stringify(newFavorites));
+    } catch {}
+  };
+
+  // 즐겨찾기 토글 (토스트 안내 및 로컬스토리지 동기화)
+  const handleToggleFavorite = (code: string, customTitle?: string, targetFolderId?: string | null) => {
+    setFavoriteScreens(prev => {
+      const exists = prev.some(p => p.code === code);
+      let next: FavoriteScreenItem[];
+      const screenTitle = 
+        (customTitle && customTitle !== "현재 화면") 
+          ? customTitle 
+          : tabs.find(t => t.code === code)?.title 
+          || menus.find(m => m.code === code)?.name 
+          || code;
+
+      if (exists && targetFolderId === undefined) {
+        next = prev.filter(p => p.code !== code);
+        showToast(`'${screenTitle}' 즐겨찾기에서 해제되었습니다.`);
+      } else if (exists && targetFolderId !== undefined) {
+        next = prev.map(p => p.code === code ? { ...p, folderId: targetFolderId } : p);
+        const folderName = targetFolderId ? favoriteFolders.find(f => f.id === targetFolderId)?.name : "미분류";
+        showToast(`'${screenTitle}' 화면의 폴더가 '${folderName}'(으)로 변경되었습니다.`);
+      } else {
+        const screenPath = 
+          tabs.find(t => t.code === code)?.path 
+          || menus.find(m => m.code === code)?.path 
+          || undefined;
+        next = [...prev, { code, title: screenTitle, path: screenPath, folderId: targetFolderId || null }];
+        const folderName = targetFolderId ? favoriteFolders.find(f => f.id === targetFolderId)?.name : null;
+        showToast(
+          folderName 
+            ? `⭐ '${screenTitle}'이(가) '${folderName}' 폴더에 등록되었습니다.`
+            : `⭐ '${screenTitle}' 즐겨찾기에 등록되었습니다.`
+        );
+      }
+      try {
+        localStorage.setItem("erp_favorite_screens", JSON.stringify(next));
+      } catch {}
+      return next;
+    });
+  };
+
+  // 즐겨찾기 전체 비우기
+  const handleClearFavoriteScreens = () => {
+    if (confirm("즐겨찾기 목록과 폴더를 모두 비우시겠습니까?")) {
+      setFavoriteScreens([]);
+      setFavoriteFolders([]);
+      try {
+        localStorage.setItem("erp_favorite_screens", JSON.stringify([]));
+        localStorage.setItem("erp_favorite_folders", JSON.stringify([]));
+      } catch {}
+      showToast("즐겨찾기 목록이 모두 비워졌습니다.");
+    }
+  };
+
+  // 권한이 부여된 화면 목록 (모달용)
+  const availableScreens = useMemo(() => {
+    const list = [
+      { code: "HOME", title: "Home", category: "공통" },
+      ...menus.map(m => ({
+        code: m.code,
+        title: m.name,
+        category: m.type.includes("TOP") ? "경영정보" : "재무/시스템",
+      }))
+    ];
+    return list;
+  }, [menus]);
+
+  // 활성 탭에 대한 권한 검사
+  const isCurrentScreenPermitted = activeTab ? permittedCodeSet.has(activeTab.code) : true;
+
+  return (
+    <div 
+      className="flex h-screen w-screen overflow-hidden font-sans transition-colors"
+      style={{ 
+        backgroundColor: "var(--erp-content-bg, #ffffff)", 
+        color: "var(--foreground, #211f1c)" 
+      }}
+    >
+      {/* 1. Left Slim Lavender Sidebar (권한 부여된 메뉴만 전달, collapseTrigger 연동) */}
+      <ErpSidebar
+        activeScreenCode={activeTab?.code || ""}
+        activeScreenTitle={activeTab?.title || ""}
+        onOpenScreen={handleOpenScreen}
+        recentScreens={recentScreens}
+        favoriteScreens={favoriteScreens}
+        favoriteFolders={favoriteFolders}
+        onCreateFolder={handleCreateFolder}
+        onRenameFolder={handleRenameFolder}
+        onDeleteFolder={handleDeleteFolder}
+        onToggleFolderOpen={handleToggleFolderOpen}
+        onMoveFavoriteItem={handleMoveFavoriteItem}
+        onAddMenuToFolder={handleAddMenuToFolder}
+        onReorderFolders={handleReorderFolders}
+        onReorderFavorites={handleReorderFavorites}
+        onToggleFavorite={handleToggleFavorite}
+        onRemoveRecentScreen={handleRemoveRecentScreen}
+        onClearRecentScreens={handleClearRecentScreens}
+        onClearFavoriteScreens={handleClearFavoriteScreens}
+        onLogout={onLogout}
+        menus={menus}
+        onOpenSettings={() => setIsSettingsModalOpen(true)}
+        collapseTrigger={sidebarCollapseTrigger}
+      />
+
+      {/* 2. Main Workspace Area: Top Tab Sheet + Active Screen */}
+      <div className="flex-1 flex flex-col h-full overflow-hidden">
+        {/* Top Tab Sheet Header */}
+        <ErpTabSheet
+          tabs={tabs}
+          activeTabId={activeTabId}
+          onSelectTab={handleSelectTab}
+          onCloseTab={(id) => {
+            handleCloseTab(id);
+            setSidebarCollapseTrigger(prev => prev + 1);
+          }}
+          onCloseAllTabs={() => {
+            handleCloseAllTabs();
+            setSidebarCollapseTrigger(prev => prev + 1);
+          }}
+          onCloseOtherTabs={(id) => {
+            handleCloseOtherTabs(id);
+            setSidebarCollapseTrigger(prev => prev + 1);
+          }}
+          onAddNewTab={() => setIsScreenPickerOpen(true)}
+          database={database}
+          userName={userName}
+          favoriteScreenCodes={favoriteScreenCodes}
+          onToggleFavorite={handleToggleFavorite}
+        />
+
+        {/* Active Tab Screen Content - 모든 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 */}
+        <div 
+          className="flex-1 overflow-hidden relative transition-colors"
+          style={{ backgroundColor: "var(--erp-content-bg, #ffffff)" }}
+        >
+          {tabs.map((tab) => {
+            const isActive = tab.id === activeTabId;
+            const isPermitted = permittedCodeSet.has(tab.code);
+
+            return (
+              <div
+                key={tab.id}
+                className="h-full w-full overflow-hidden"
+                style={{ display: isActive ? "block" : "none" }}
+              >
+                {!isPermitted ? (
+                  <div className="h-full flex items-center justify-center p-8 bg-gray-50">
+                    <div className="bg-white p-8 rounded-xl border border-rose-200 shadow-md text-center max-w-md space-y-4">
+                      <div className="size-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto border border-rose-200">
+                        <ShieldAlert className="size-6" />
+                      </div>
+                      <div>
+                        <h3 className="text-base font-bold text-gray-900">화면 접근 권한 없음 (403 Forbidden)</h3>
+                        <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
+                          현재 로그인한 계정은 <strong>[{tab.title}]</strong> 화면에 대한 접근 권한이 부여되지 않았습니다.
+                        </p>
+                      </div>
+                      <div className="bg-gray-50 rounded-lg p-3 text-[11px] text-gray-600 text-left border border-gray-100">
+                        <div>• 사용자: <span className="font-semibold text-gray-800">{userName}</span></div>
+                        <div>• 대상 화면 코드: <span className="font-mono text-purple-600 font-bold">{tab.code}</span></div>
+                        <div>• 문의: 관리자 포털(<span className="font-mono text-purple-600">:3003</span>)에서 메뉴 권한을 설정하세요.</div>
+                      </div>
+                      <button
+                        onClick={() => handleCloseTab(tab.id)}
+                        className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-semibold hover:bg-rose-700 transition-colors w-full"
+                      >
+                        현재 탭 닫기
+                      </button>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    {/* 프로그램명 수정 화면 */}
+                    {tab.code === "PRG_SYS_001" && <ProgramManagementScreen menus={menus} />}
+
+                    {/* 공지사항 화면 */}
+                    {tab.code === "P_NOTICE_01" && <NoticeScreen />}
+
+                    {/* 홈 대시보드 화면 */}
+                    {tab.code === "HOME" && (
+                      <HomeScreen 
+                        onOpenTab={handleOpenScreen} 
+                        userName={userName} 
+                        recentScreens={recentScreens}
+                        onClearRecentScreens={handleClearRecentScreens}
+                        menus={menus}
+                      />
+                    )}
+
+                    {/* 손익계산서 조회 화면 */}
+                    {(tab.code === "SIDE_SUB_INCOME_STATEMENT" || tab.code === "P_FIN_INC_01") && (
+                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
+                        <div className="max-w-7xl mx-auto space-y-4">
+                          <div className="flex items-center justify-between border-b pb-3">
+                            <div>
+                              <h2 className="text-xl font-bold text-gray-900">손익계산서 조회</h2>
+                              <p className="text-xs text-gray-500">연도별/월별 매출 및 영업이익 추이와 YoY 비교</p>
+                            </div>
+                          </div>
+                          <IncomeStatementViewer />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 손익계산서 입력 화면 (작업 내용 유지) */}
+                    {(tab.code === "SIDE_SUB_INCOME_STATEMENT_INPUT" || tab.code === "P_FIN_INC_02" || tab.title.includes("손익계산서 입력") || tab.title.includes("손익계산서 등록")) && (
+                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
+                        <div className="max-w-7xl mx-auto space-y-4">
+                          <IncomeStatementForm />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 재무상태표 조회 화면 */}
+                    {(tab.code === "SIDE_SUB_BALANCE_SHEET" || tab.code === "P_FIN_POS_01") && (
+                      <div className="h-full flex items-center justify-center p-8 bg-gray-50">
+                        <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
+                          <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">
+                            <FileSpreadsheet className="size-6" />
+                          </div>
+                          <h3 className="text-lg font-bold text-gray-900">월별 재무상태표</h3>
+                          <p className="text-xs text-gray-500">
+                            수평식 대차대조표(자산 vs 부채/자본) 및 대사 검증 시트입니다.
+                          </p>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 재무상태표 입력 화면 (작업 내용 유지) */}
+                    {(tab.code === "SIDE_SUB_FINANCIAL_POSITION_INPUT" || tab.code === "P_FIN_POS_02" || tab.title.includes("재무상태표 입력") || tab.title.includes("재무상태표 등록")) && (
+                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
+                        <div className="max-w-7xl mx-auto space-y-4">
+                          <FinancialPositionForm />
+                        </div>
+                      </div>
+                    )}
+
+                    {/* 기타 허용된 메뉴 화면 */}
+                    {![
+                      "PRG_SYS_001",
+                      "P_NOTICE_01",
+                      "HOME",
+                      "SIDE_SUB_INCOME_STATEMENT",
+                      "P_FIN_INC_01",
+                      "SIDE_SUB_INCOME_STATEMENT_INPUT",
+                      "P_FIN_INC_02",
+                      "SIDE_SUB_BALANCE_SHEET",
+                      "P_FIN_POS_01",
+                      "SIDE_SUB_FINANCIAL_POSITION_INPUT",
+                      "P_FIN_POS_02"
+                    ].includes(tab.code) && !tab.title.includes("손익계산서") && !tab.title.includes("재무상태표") && (
+                      <div className="h-full flex flex-col items-center justify-center p-8 bg-gray-50">
+                        <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
+                          <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">
+                            <Layers className="size-6" />
+                          </div>
+                          <h3 className="text-base font-bold text-gray-900">{tab.title}</h3>
+                          <p className="text-xs text-gray-500">
+                            코드: <span className="font-mono font-bold text-[#7c4dff]">{tab.code}</span>
+                          </p>
+                          <p className="text-xs text-emerald-600 font-semibold flex items-center justify-center gap-1">
+                            <CheckCircle2 className="size-3.5" /> 메뉴 권한 확인 완료
+                          </p>
+                        </div>
+                      </div>
+                    )}
+                  </>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Screen Picker Modal (새 탭 열기 - 권한 있는 화면만 표시) */}
+      {isScreenPickerOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4 animate-in fade-in">
+          <div className="bg-white rounded-xl shadow-2xl border border-gray-200 w-full max-w-md overflow-hidden">
+            <div className="flex items-center justify-between px-4 py-3 bg-[#4a4d52] text-white">
+              <h4 className="font-bold text-xs flex items-center gap-1.5">
+                <Layers className="size-4 text-[#a855f7]" />
+                권한 부여된 화면 선택 ({availableScreens.length}개)
+              </h4>
+              <button
+                onClick={() => setIsScreenPickerOpen(false)}
+                className="text-white/70 hover:text-white"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="p-3">
+              <div className="relative mb-3">
+                <Search className="size-3.5 absolute left-2.5 top-2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="화면명 또는 코드 검색..."
+                  value={pickerSearch}
+                  onChange={e => setPickerSearch(e.target.value)}
+                  className="w-full h-8 pl-8 pr-3 text-xs bg-gray-50 border border-gray-200 rounded focus:outline-none focus:border-[#7c4dff]"
+                />
+              </div>
+
+              <div className="max-h-72 overflow-y-auto space-y-1 text-xs">
+                {availableScreens.filter(s =>
+                  !pickerSearch ||
+                  s.title.toLowerCase().includes(pickerSearch.toLowerCase()) ||
+                  s.code.toLowerCase().includes(pickerSearch.toLowerCase())
+                ).map((screen) => {
+                  const isAlreadyOpen = tabs.some(t => t.code === screen.code);
+                  const isFav = favoriteScreenCodes.has(screen.code);
+                  return (
+                    <div
+                      key={screen.code}
+                      className="w-full flex items-center justify-between p-2 rounded-lg hover:bg-purple-50 text-left transition-colors border border-transparent hover:border-purple-200 group"
+                    >
+                      <button
+                        onClick={() => {
+                          handleOpenScreen(screen.code, screen.title);
+                          setSidebarCollapseTrigger(prev => prev + 1);
+                        }}
+                        className="flex-1 truncate text-left cursor-pointer"
+                      >
+                        <div className="font-semibold text-gray-800 group-hover:text-[#7c4dff]">
+                          {screen.title}
+                        </div>
+                        <div className="text-[10px] text-gray-400 font-mono mt-0.5">
+                          [{screen.category}] {screen.code}
+                        </div>
+                      </button>
+
+                      <div className="flex items-center gap-1.5 shrink-0 ml-2">
+                        {isAlreadyOpen && (
+                          <span className="text-[10px] text-emerald-600 bg-emerald-50 px-1.5 py-0.5 rounded font-bold">
+                            열려있음
+                          </span>
+                        )}
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleToggleFavorite(screen.code, screen.title);
+                          }}
+                          className={`p-1 rounded hover:bg-gray-200 transition-opacity cursor-pointer ${
+                            isFav ? "opacity-100 text-amber-500" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-amber-500"
+                          }`}
+                          title={isFav ? `'${screen.title}' 즐겨찾기 해제` : `'${screen.title}' 즐겨찾기 추가`}
+                        >
+                          <Star className={`size-3.5 ${isFav ? "fill-amber-500" : ""}`} />
+                        </button>
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 4. 환경설정 & 비밀번호 관리 모달 (그림과 동일한 기능) */}
+      <ErpSettingsModal
+        isOpen={isSettingsModalOpen}
+        onClose={() => setIsSettingsModalOpen(false)}
+        user={user}
+        userName={userName}
+        database={database}
+        onLogout={onLogout}
+        onCloseAllTabs={handleCloseAllTabs}
+        availablePrograms={menus.map(m => ({ code: m.code, name: m.name }))}
+      />
+
+      {/* 5. 플로팅 토스트 알림 (즐겨찾기 추가/해제 피드백) */}
+      {toastMessage && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-gray-900/95 text-white px-4 py-2.5 rounded-xl shadow-2xl text-xs font-semibold backdrop-blur-md border border-gray-700 animate-in fade-in slide-in-from-bottom-3 duration-200">
+          <Star className="size-4 fill-amber-400 text-amber-400 shrink-0" />
+          <span>{toastMessage}</span>
+        </div>
+      )}
+    </div>
+  );
+}
