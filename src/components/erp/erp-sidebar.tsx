@@ -106,8 +106,8 @@ export function ErpSidebar({
   // 네비게이션 고정(Pin) 상태
   const [isPinned, setIsPinned] = useState<boolean>(false);
 
-  // 네비게이션 너비 조절 상태 (기본 288px, 최소 220px, 최대 600px)
-  const [drawerWidth, setDrawerWidth] = useState<number>(288);
+  // 네비게이션 너비 조절 상태 (기본 340px, 최소 280px, 최대 650px)
+  const [drawerWidth, setDrawerWidth] = useState<number>(340);
   const [isResizing, setIsResizing] = useState(false);
 
   // 로컬 스토리지 Fallback 상태 (props가 지연될 경우 대비)
@@ -135,8 +135,10 @@ export function ErpSidebar({
       const savedWidth = localStorage.getItem("erp_nav_width");
       if (savedWidth) {
         const num = parseInt(savedWidth, 10);
-        if (!isNaN(num) && num >= 220 && num <= 600) {
+        if (!isNaN(num) && num >= 280 && num <= 650) {
           setDrawerWidth(num);
+        } else if (!isNaN(num) && num < 280) {
+          setDrawerWidth(340);
         }
       }
       const savedRecent = localStorage.getItem("erp_recent_screens");
@@ -465,8 +467,8 @@ export function ErpSidebar({
     if (!isResizing) return;
 
     const handleMouseMove = (e: MouseEvent) => {
-      // 사이드바 레일 너비(60px)를 뺀 나머지가 드로어의 너비
-      const newWidth = Math.max(220, Math.min(600, e.clientX - 60));
+      // 사이드바 레일 너비(60px)를 뺀 나머지가 드로어의 너비 (최소 280px, 최대 650px)
+      const newWidth = Math.max(280, Math.min(650, e.clientX - 60));
       setDrawerWidth(newWidth);
     };
 
@@ -700,16 +702,16 @@ export function ErpSidebar({
         >
           {/* Drawer Header with Title, Pin button and Close button */}
           <div 
-            className="h-10 px-3 text-white flex items-center justify-between shrink-0 transition-colors"
+            className="h-10 px-3 text-white flex items-center justify-between shrink-0 transition-colors gap-2"
             style={{ backgroundColor: "var(--erp-accent, #7c4dff)" }}
           >
-            <span className="text-xs font-bold flex items-center gap-1.5 truncate">
-              {activeDrawer === "MENU" && <><FileText className="size-3.5" /> 권한 부여된 메뉴 ({menus.length}개)</>}
-              {activeDrawer === "RECENT" && <><History className="size-3.5 text-orange-300" /> 최근 열어본 화면 ({displayRecent.length})</>}
-              {activeDrawer === "FAVORITES" && <><Star className="size-3.5 text-amber-300" /> 즐겨찾기 ({displayFavorites.length})</>}
+            <span className="text-xs font-bold flex items-center gap-1.5 truncate min-w-0 mr-1">
+              {activeDrawer === "MENU" && <><FileText className="size-3.5 shrink-0" /> <span className="truncate">권한 부여된 메뉴 ({menus.length}개)</span></>}
+              {activeDrawer === "RECENT" && <><History className="size-3.5 text-orange-300 shrink-0" /> <span className="truncate">최근 열어본 화면 ({displayRecent.length})</span></>}
+              {activeDrawer === "FAVORITES" && <><Star className="size-3.5 text-amber-300 shrink-0" /> <span className="truncate">즐겨찾기 ({displayFavorites.length})</span></>}
             </span>
 
-            <div className="flex items-center gap-1">
+            <div className="flex items-center gap-1 shrink-0 whitespace-nowrap">
               {/* 즐겨찾기 폴더 추가 버튼 */}
               {activeDrawer === "FAVORITES" && (
                 <button
@@ -717,10 +719,10 @@ export function ErpSidebar({
                     setIsCreatingFolder(true);
                     setNewFolderName("");
                   }}
-                  className="inline-flex items-center gap-1 text-[11px] bg-white/20 hover:bg-white/30 text-white px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer mr-0.5"
+                  className="inline-flex items-center gap-1 text-[11px] bg-white/20 hover:bg-white/30 text-white px-2 py-0.5 rounded font-semibold transition-colors cursor-pointer shrink-0 whitespace-nowrap"
                   title="새 즐겨찾기 폴더 추가"
                 >
-                  <FolderPlus className="size-3" />
+                  <FolderPlus className="size-3 shrink-0" />
                   <span>+ 폴더</span>
                 </button>
               )}
@@ -729,7 +731,7 @@ export function ErpSidebar({
               {activeDrawer === "RECENT" && displayRecent.length > 0 && onClearRecentScreens && (
                 <button
                   onClick={onClearRecentScreens}
-                  className="text-[10px] text-white/80 hover:text-white underline mr-1 cursor-pointer"
+                  className="text-[10px] text-white/80 hover:text-white underline mr-1 cursor-pointer shrink-0 whitespace-nowrap"
                   title="최근 기록 전체 비우기"
                 >
                   비우기
@@ -739,7 +741,7 @@ export function ErpSidebar({
               {activeDrawer === "FAVORITES" && (displayFavorites.length > 0 || displayFolders.length > 0) && onClearFavoriteScreens && (
                 <button
                   onClick={onClearFavoriteScreens}
-                  className="text-[10px] text-white/80 hover:text-white underline mr-1 cursor-pointer"
+                  className="text-[10px] text-white/80 hover:text-white underline mr-1 cursor-pointer shrink-0 whitespace-nowrap"
                   title="즐겨찾기 전체 비우기"
                 >
                   비우기
@@ -748,7 +750,7 @@ export function ErpSidebar({
               {/* 고정 / 고정 해제 (Pin) 버튼 */}
               <button
                 onClick={togglePin}
-                className={`p-1.5 rounded transition-all flex items-center justify-center ${
+                className={`p-1.5 rounded transition-all flex items-center justify-center shrink-0 ${
                   isPinned 
                     ? "bg-white/30 text-white shadow-xs" 
                     : "text-white/80 hover:text-white hover:bg-white/10"
@@ -767,7 +769,7 @@ export function ErpSidebar({
                     try { localStorage.setItem("erp_nav_pinned", "false"); } catch {}
                   }
                 }}
-                className="p-1.5 rounded text-white/80 hover:text-white hover:bg-white/10"
+                className="p-1.5 rounded text-white/80 hover:text-white hover:bg-white/10 shrink-0"
                 title="네비게이션 닫기"
               >
                 <X className="size-3.5" />
@@ -1192,27 +1194,27 @@ export function ErpSidebar({
                                 </button>
                               </div>
                             ) : (
-                              <span className="font-bold text-xs text-gray-800 truncate flex items-center gap-1">
+                              <div className="font-bold text-xs text-gray-800 truncate flex items-center gap-1 min-w-0 flex-1">
                                 <span className="truncate">{folder.name}</span>
                                 <span className="text-[10px] text-gray-400 font-normal shrink-0">({items.length})</span>
-                              </span>
+                              </div>
                             )}
                           </div>
 
                           {/* 헤더 우측 메뉴 추가 및 편집/삭제 버튼 */}
                           {!isEditing && (
-                            <div className="flex items-center gap-0.5 shrink-0 opacity-80 group-hover:opacity-100" onClick={e => e.stopPropagation()}>
+                            <div className="flex items-center gap-0.5 shrink-0" onClick={e => e.stopPropagation()}>
                               {/* 메뉴 추가 버튼 */}
                               <button
                                 onClick={() => {
                                   setActiveMenuPickerFolderId(folder.id);
                                   setMenuPickerSearch("");
                                 }}
-                                className="px-1.5 py-0.5 text-[#7c4dff] hover:bg-purple-100/80 rounded text-[10px] font-bold flex items-center gap-0.5 cursor-pointer border border-purple-200 bg-purple-50/60"
+                                className="px-1.5 py-0.5 text-[#7c4dff] hover:bg-purple-100 rounded text-[10px] font-semibold flex items-center gap-0.5 cursor-pointer border border-purple-200 bg-purple-50/60 shrink-0 whitespace-nowrap"
                                 title="이 폴더에 프로그램 메뉴 추가"
                               >
                                 <Plus className="size-2.5" />
-                                <span>메뉴추가</span>
+                                <span>추가</span>
                               </button>
                               {/* 이름 수정 */}
                               <button
@@ -1281,7 +1283,7 @@ export function ErpSidebar({
                                         : "hover:bg-purple-50/70 text-gray-700 hover:text-[#7c4dff]"
                                     }`}
                                   >
-                                    <div className="flex items-center gap-1 flex-1 truncate mr-1">
+                                    <div className="flex items-center gap-1.5 flex-1 min-w-0 mr-1">
                                       {/* 메뉴 드래그 핸들 */}
                                       <span 
                                         className="cursor-grab active:cursor-grabbing p-0.5 text-gray-300 group-hover/item:text-gray-500 hover:text-gray-700 rounded transition-colors shrink-0"
@@ -1292,35 +1294,38 @@ export function ErpSidebar({
 
                                       <button
                                         onClick={() => handleSelectScreen(item.code, item.title, item.path)}
-                                        className="flex items-center gap-1.5 flex-1 truncate text-left cursor-pointer"
+                                        className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                                        title={item.title}
                                       >
-                                        <Star className="size-3 fill-amber-400 text-amber-400 shrink-0" />
-                                        <span className="truncate text-xs">{item.title}</span>
+                                        <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                                        <span className="truncate text-xs font-medium text-gray-700 group-hover/item:text-[#7c4dff]">{item.title}</span>
                                       </button>
                                     </div>
 
-                                    <div className="flex items-center gap-1 shrink-0 ml-1.5 opacity-0 group-hover/item:opacity-100 transition-opacity">
+                                    <div className="hidden group-hover/item:flex items-center gap-1 shrink-0 ml-1">
                                       {/* 다른 폴더로 이동 셀렉트 */}
-                                      <select
-                                        value={folder.id}
-                                        onChange={(e) => {
-                                          const targetId = e.target.value || null;
-                                          if (onMoveFavoriteItem) onMoveFavoriteItem(item.code, targetId);
-                                        }}
-                                        className="h-5 text-[10px] bg-gray-50 border border-gray-200 rounded text-gray-600 px-1 focus:outline-none cursor-pointer"
-                                        title="다른 폴더로 이동"
-                                      >
-                                        <option value={folder.id}>폴더 이동...</option>
-                                        <option value="">미분류</option>
-                                        {displayFolders.filter(f => f.id !== folder.id).map(f => (
-                                          <option key={f.id} value={f.id}>{f.name}</option>
-                                        ))}
-                                      </select>
+                                      {displayFolders.filter(f => f.id !== folder.id).length > 0 && (
+                                        <select
+                                          value={folder.id}
+                                          onChange={(e) => {
+                                            const targetId = e.target.value || null;
+                                            if (onMoveFavoriteItem) onMoveFavoriteItem(item.code, targetId);
+                                          }}
+                                          className="h-5 text-[10px] bg-gray-50 border border-gray-200 rounded text-gray-600 px-1 focus:outline-none cursor-pointer max-w-[80px]"
+                                          title="다른 폴더로 이동"
+                                        >
+                                          <option value={folder.id}>이동...</option>
+                                          <option value="">미분류</option>
+                                          {displayFolders.filter(f => f.id !== folder.id).map(f => (
+                                            <option key={f.id} value={f.id}>{f.name}</option>
+                                          ))}
+                                        </select>
+                                      )}
 
                                       {/* 즐겨찾기 제거 */}
                                       <button
                                         onClick={() => onToggleFavorite(item.code, item.title)}
-                                        className="p-0.5 text-gray-400 hover:text-rose-500 rounded cursor-pointer"
+                                        className="p-1 text-gray-400 hover:text-rose-500 hover:bg-rose-50 rounded cursor-pointer transition-colors"
                                         title="즐겨찾기에서 제거"
                                       >
                                         <X className="size-3" />
@@ -1394,7 +1399,7 @@ export function ErpSidebar({
                                   : "hover:bg-purple-50/60 text-gray-700 hover:text-[#7c4dff]"
                               }`}
                             >
-                              <div className="flex items-center gap-1 flex-1 truncate mr-1">
+                              <div className="flex items-center gap-1.5 flex-1 min-w-0 mr-1">
                                 {/* 메뉴 드래그 핸들 */}
                                 <span 
                                   className="cursor-grab active:cursor-grabbing p-0.5 text-gray-300 group-hover/unfiled:text-gray-500 hover:text-gray-700 rounded transition-colors shrink-0"
@@ -1405,14 +1410,15 @@ export function ErpSidebar({
 
                                 <button
                                   onClick={() => handleSelectScreen(item.code, item.title, item.path)}
-                                  className="flex items-center gap-1.5 flex-1 truncate text-left cursor-pointer"
+                                  className="flex items-center gap-1.5 flex-1 min-w-0 text-left cursor-pointer"
+                                  title={item.title}
                                 >
-                                  <Star className="size-3 fill-amber-400 text-amber-400 shrink-0" />
-                                  <span className="truncate text-xs">{item.title}</span>
+                                  <Star className="size-3.5 fill-amber-400 text-amber-400 shrink-0" />
+                                  <span className="truncate text-xs font-medium text-gray-700 group-hover/unfiled:text-[#7c4dff]">{item.title}</span>
                                 </button>
                               </div>
 
-                              <div className="flex items-center gap-1 shrink-0 ml-1.5 opacity-0 group-hover/unfiled:opacity-100 transition-opacity">
+                              <div className="hidden group-hover/unfiled:flex items-center gap-1 shrink-0 ml-1">
                                 {displayFolders.length > 0 && (
                                   <select
                                     value=""
@@ -1421,10 +1427,10 @@ export function ErpSidebar({
                                         onMoveFavoriteItem(item.code, e.target.value);
                                       }
                                     }}
-                                    className="h-5 text-[10px] bg-white border border-gray-200 rounded text-gray-600 px-1 focus:outline-none cursor-pointer"
+                                    className="h-5 text-[10px] bg-white border border-gray-200 rounded text-gray-600 px-1 focus:outline-none cursor-pointer max-w-[80px]"
                                     title="폴더로 이동"
                                   >
-                                    <option value="">폴더 지정...</option>
+                                    <option value="">폴더...</option>
                                     {displayFolders.map(f => (
                                       <option key={f.id} value={f.id}>{f.name}</option>
                                     ))}
@@ -1433,7 +1439,7 @@ export function ErpSidebar({
 
                                 <button
                                   onClick={() => onToggleFavorite(item.code, item.title)}
-                                  className="p-0.5 text-gray-400 hover:text-rose-500 rounded cursor-pointer"
+                                  className="p-1 text-gray-400 hover:text-rose-500 hover:bg-rose-50 rounded cursor-pointer transition-colors"
                                   title="즐겨찾기에서 제거"
                                 >
                                   <X className="size-3" />
