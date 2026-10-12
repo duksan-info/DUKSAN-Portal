@@ -3,6 +3,7 @@ import { ArrowLeft, ShieldCheck } from "lucide-react";
 import { redirect } from "next/navigation";
 import { signIn } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
+import { getDatabaseOptions } from "@/lib/db-config";
 
 type LoginPageProps = {
   searchParams?: Promise<{
@@ -15,6 +16,8 @@ type LoginPageProps = {
 export default async function LoginPage({ searchParams }: LoginPageProps) {
   const user = await getCurrentUser();
   const params = await searchParams;
+  const dbOptions = getDatabaseOptions();
+  const selectedDb = params?.database || dbOptions[0]?.key || "default";
 
   if (user) {
     redirect("/admin");
@@ -61,12 +64,14 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
               <select
                 id="database"
                 name="database"
-                defaultValue={params?.database || "erpdb"}
+                defaultValue={selectedDb}
                 className="w-full h-12 bg-slate-950 border border-slate-800 rounded-xl px-4 text-slate-200 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-colors"
               >
-                <option value="erpdb">ERP 데이터베이스 (erpdb)</option>
-                <option value="default">DATABASE1 (duksanbi_admin)</option>
-                <option value="db2">DATABASE2 (duksanbi_admin_2)</option>
+                {dbOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 

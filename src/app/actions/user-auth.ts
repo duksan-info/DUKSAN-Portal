@@ -2,6 +2,7 @@
 
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
+import { getDatabaseDisplayName } from "@/lib/db-config";
 import { createSession, clearSession } from "@/lib/auth";
 
 export async function signInUser(formData: FormData) {
@@ -45,9 +46,12 @@ export async function signInUser(formData: FormData) {
       email: userData.UserId,
       role: "USER",
       database: database,
+      databaseName: getDatabaseDisplayName(database),
     });
-  } catch (e: any) {
-    if (e?.digest?.startsWith?.("NEXT_REDIRECT")) throw e;
+  } catch (e: unknown) {
+    if (typeof e === "object" && e !== null && "digest" in e && typeof (e as { digest?: string }).digest === "string" && (e as { digest: string }).digest.startsWith("NEXT_REDIRECT")) {
+      throw e;
+    }
     console.error("User Login Error:", e);
     redirect(`/user-login?error=invalid${dbQuery}`);
   }

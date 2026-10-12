@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
 import { getCurrentUser } from "@/lib/auth";
+import { getDatabaseDisplayName } from "@/lib/db-config";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -13,12 +14,16 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  const user = await getCurrentUser();
   let dbUrl = process.env.DATABASE_URL || "";
   
-  const user = await getCurrentUser();
   if (user?.database === "db2") {
-    dbUrl = dbUrl.replace("duksanbi_admin", "duksanbi_admin_2");
+    dbUrl = process.env.DATABASE_URL_2 || dbUrl;
+  } else if (user?.database === "erpdb") {
+    dbUrl = process.env.ERP_DATABASE_URL || dbUrl;
   }
+
+  const dbDisplayName = user ? (user.databaseName || getDatabaseDisplayName(user.database)) : "";
 
   let dbInfo = "Unknown DB";
   try {
@@ -37,7 +42,7 @@ export default async function RootLayout({
         </div>
         <div className="fixed bottom-0 left-0 w-full bg-gray-900 text-gray-400 text-[10px] px-3 py-1 flex justify-between z-50 opacity-90 border-t border-gray-800 pointer-events-none">
           <span>WEB: {host}</span>
-          <span>DB: {dbInfo}</span>
+          <span>DB: {dbDisplayName ? `[${dbDisplayName}] ` : ""}{dbInfo}</span>
         </div>
       </body>
     </html>

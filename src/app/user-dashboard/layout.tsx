@@ -27,6 +27,7 @@ export default async function UserDashboardLayout({
       user={user}
       userName={user.name}
       database={user.database}
+      databaseName={user.databaseName}
       menus={menus}
       onLogout={signOutUser}
     >

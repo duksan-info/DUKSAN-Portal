@@ -17,11 +17,13 @@ type Menu = {
 export function UserTopNav({ 
   userName, 
   database,
+  databaseName,
   onLogout,
   menus 
 }: { 
   userName: string, 
   database?: string,
+  databaseName?: string,
   onLogout: () => void,
   menus: Menu[]
 }) {
@@ -110,7 +112,7 @@ export function UserTopNav({
         <div className="flex items-center gap-4">
           <div className="hidden sm:flex items-center gap-1.5 px-2.5 py-1 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/60 text-xs font-semibold text-[var(--foreground)]">
             <Database className="size-3 text-[var(--brand)]" />
-            <span>{database === "db2" ? "보조 데이터베이스" : "기본 데이터베이스"}</span>
+            <span>{databaseName || (database === "db2" ? "보조 데이터베이스" : "기본 데이터베이스")}</span>
           </div>
 
           <div className="flex items-center gap-2.5">

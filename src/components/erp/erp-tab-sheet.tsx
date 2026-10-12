@@ -13,6 +13,7 @@ type ErpTabSheetProps = {
   onCloseOtherTabs: (tabId: string) => void;
   onAddNewTab: () => void;
   database?: string;
+  databaseName?: string;
   userName?: string;
   favoriteScreenCodes?: Set<string>;
   onToggleFavorite?: (code: string, title?: string) => void;
@@ -27,6 +28,7 @@ export function ErpTabSheet({
   onCloseOtherTabs,
   onAddNewTab,
   database = "default",
+  databaseName,
   userName = "사용자",
   favoriteScreenCodes,
   onToggleFavorite
@@ -128,7 +130,7 @@ export function ErpTabSheet({
         {/* Database Badge */}
         <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/25 text-[11px] font-semibold text-gray-200 border border-white/10">
           <Database className="size-3" style={{ color: "var(--erp-accent, #a855f7)" }} />
-          <span>{database === "db2" ? "보조 DB" : "기본 DB"}</span>
+          <span>{databaseName || (database === "db2" ? "보조 DB" : "기본 DB")}</span>
         </div>
 
         {/* User Info */}

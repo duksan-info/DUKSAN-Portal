@@ -19,21 +19,16 @@ import {
   Star
 } from "lucide-react";
 
+import { getDatabaseDisplayName } from "@/lib/db-config";
+
 export type AdminUser = {
   id: string;
   name: string;
   email: string;
   role: string;
   database: string;
+  databaseName?: string;
 };
-
-export function getDatabaseDisplayName(dbKey: string = "default"): string {
-  const normalizedKey = (dbKey || "").toLowerCase().trim();
-  if (normalizedKey === "db2" || normalizedKey === "secondary") {
-    return "보조 DB";
-  }
-  return "기본 DB";
-}
 
 export type AdminTab = {
   id: string;
@@ -294,7 +289,7 @@ export function AdminTabSheet({
           {/* Database Badge */}
           <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/30 text-[11px] font-semibold text-gray-200 border border-white/10">
             <Database className="size-3 text-[var(--brand,#0d9488)]" />
-            <span>{getDatabaseDisplayName(user.database)}</span>
+            <span>{user.databaseName || getDatabaseDisplayName(user.database)}</span>
           </div>
 
           {/* User Info Avatar & Name */}

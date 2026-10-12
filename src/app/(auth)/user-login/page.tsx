@@ -1,6 +1,7 @@
 import Link from "next/link";
 import { ArrowLeft, Shield } from "lucide-react";
 import { signInUser } from "@/app/actions/user-auth";
+import { getDatabaseOptions } from "@/lib/db-config";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
@@ -10,11 +11,15 @@ export const metadata: Metadata = {
 type Props = {
   searchParams?: Promise<{
     error?: string;
+    userId?: string;
+    database?: string;
   }>;
 };
 
 export default async function UserLoginPage({ searchParams }: Props) {
   const params = await searchParams;
+  const dbOptions = getDatabaseOptions();
+  const selectedDb = params?.database || dbOptions[0]?.key || "default";
   const errorMessage = params?.error === "invalid" ? "이메일 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다." : null;
 
   return (
@@ -49,11 +54,14 @@ export default async function UserLoginPage({ searchParams }: Props) {
               <select
                 id="database"
                 name="database"
+                defaultValue={selectedDb}
                 className="w-full h-12 bg-slate-950 border border-slate-800 rounded-xl px-4 text-slate-200 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-colors"
               >
-                <option value="erpdb">ERP 데이터베이스 (erpdb)</option>
-                <option value="default">DATABASE1 (duksanbi_admin)</option>
-                <option value="db2">DATABASE2 (duksanbi_admin_2)</option>
+                {dbOptions.map((opt) => (
+                  <option key={opt.key} value={opt.key}>
+                    {opt.label}
+                  </option>
+                ))}
               </select>
             </div>
 

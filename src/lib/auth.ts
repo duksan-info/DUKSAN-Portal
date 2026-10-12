@@ -2,6 +2,7 @@ import { createHmac, timingSafeEqual } from "node:crypto";
 import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
+import { getDatabaseDisplayName } from "@/lib/db-config";
 
 export const SESSION_ADMIN_COOKIE = "duksanbi_admin_session";
 export const SESSION_USER_COOKIE = "duksanbi_user_session";
@@ -17,6 +18,7 @@ export type AuthUser = {
   email: string;
   role: AuthRole;
   database: string;
+  databaseName?: string;
 };
 
 type SessionPayload = {
@@ -125,6 +127,7 @@ export async function authenticateAdmin(userId: string, password: string, databa
       email: user.UserId,
       role: "ADMIN" as AuthRole,
       database,
+      databaseName: getDatabaseDisplayName(database),
     };
   } catch (err) {
     console.error("authenticateAdmin error:", err);
@@ -186,15 +189,22 @@ export async function getCurrentUser(preferredRole?: "ADMIN" | "USER"): Promise<
   const cookieStore = await cookies();
   const port = await getRequestPort();
 
+  const returnUserWithDbName = (u: AuthUser | null) => {
+    if (u) {
+      u.databaseName = u.databaseName || getDatabaseDisplayName(u.database);
+    }
+    return u;
+  };
+
   if (preferredRole === "ADMIN" || (!preferredRole && (port === 3001 || port === 3003))) {
     const adminToken = cookieStore.get(SESSION_ADMIN_COOKIE)?.value;
     const adminPayload = readToken(adminToken);
     if (adminPayload?.user && adminPayload.user.role !== "USER") {
-      return adminPayload.user;
+      return returnUserWithDbName(adminPayload.user);
     }
     const legacyPayload = readToken(cookieStore.get(SESSION_COOKIE)?.value);
     if (legacyPayload?.user && legacyPayload.user.role !== "USER") {
-      return legacyPayload.user;
+      return returnUserWithDbName(legacyPayload.user);
     }
     return null;
   }
@@ -203,28 +213,28 @@ export async function getCurrentUser(preferredRole?: "ADMIN" | "USER"): Promise<
     const userToken = cookieStore.get(SESSION_USER_COOKIE)?.value;
     const userPayload = readToken(userToken);
     if (userPayload?.user && userPayload.user.role === "USER") {
-      return userPayload.user;
+      return returnUserWithDbName(userPayload.user);
     }
     const legacyPayload = readToken(cookieStore.get(SESSION_COOKIE)?.value);
     if (legacyPayload?.user && legacyPayload.user.role === "USER") {
-      return legacyPayload.user;
+      return returnUserWithDbName(legacyPayload.user);
     }
     return null;
   }
 
   const adminPayload = readToken(cookieStore.get(SESSION_ADMIN_COOKIE)?.value);
   if (adminPayload?.user && adminPayload.user.role !== "USER") {
-    return adminPayload.user;
+    return returnUserWithDbName(adminPayload.user);
   }
 
   const userPayload = readToken(cookieStore.get(SESSION_USER_COOKIE)?.value);
   if (userPayload?.user && userPayload.user.role === "USER") {
-    return userPayload.user;
+    return returnUserWithDbName(userPayload.user);
   }
 
   const legacyPayload = readToken(cookieStore.get(SESSION_COOKIE)?.value);
   if (legacyPayload?.user) {
-    return legacyPayload.user;
+    return returnUserWithDbName(legacyPayload.user);
   }
 
   return null;

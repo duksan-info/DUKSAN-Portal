@@ -17,6 +17,7 @@ type ErpWorkspaceProps = {
   user?: any;
   userName?: string;
   database?: string;
+  databaseName?: string;
   onLogout?: () => void;
   menus?: AccessibleMenu[];
   children?: React.ReactNode;
@@ -26,6 +27,7 @@ export function ErpWorkspace({
   user,
   userName = "사용자",
   database = "default",
+  databaseName,
   onLogout,
   menus = [],
   children
@@ -613,6 +615,7 @@ export function ErpWorkspace({
           }}
           onAddNewTab={() => setIsScreenPickerOpen(true)}
           database={database}
+          databaseName={databaseName || user?.databaseName}
           userName={userName}
           favoriteScreenCodes={favoriteScreenCodes}
           onToggleFavorite={handleToggleFavorite}
@@ -854,6 +857,7 @@ export function ErpWorkspace({
         user={user}
         userName={userName}
         database={database}
+        databaseName={databaseName || user?.databaseName}
         onLogout={onLogout}
         onCloseAllTabs={handleCloseAllTabs}
         availablePrograms={menus.map(m => ({ code: m.code, name: m.name }))}

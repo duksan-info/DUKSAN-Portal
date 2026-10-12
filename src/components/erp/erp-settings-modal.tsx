@@ -369,6 +369,7 @@ type ErpSettingsModalProps = {
   user?: any;
   userName?: string;
   database?: string;
+  databaseName?: string;
   onLogout?: () => void;
   onCloseAllTabs?: () => void;
   availablePrograms?: { code: string; name: string }[];
@@ -390,6 +391,7 @@ export function ErpSettingsModal({
   user,
   userName = "사용자",
   database = "default",
+  databaseName,
   onLogout,
   onCloseAllTabs,
   availablePrograms = [
@@ -1087,7 +1089,7 @@ export function ErpSettingsModal({
                   </div>
                   <div className="flex justify-between py-1 border-b border-gray-200">
                     <span className="font-bold text-gray-600">데이터베이스 인스턴스</span>
-                    <span className="font-mono text-gray-800">{database === "db2" ? "보조 DB (yhparksoft_admin_2)" : "주 DB (yhparksoft_admin)"}</span>
+                    <span className="font-mono text-gray-800">{databaseName || (database === "db2" ? "보조 DB" : "기본 DB")}</span>
                   </div>
                   <div className="flex justify-between py-1">
                     <span className="font-bold text-gray-600">소속 법인 / 사이트</span>
