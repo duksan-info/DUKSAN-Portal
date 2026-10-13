@@ -11,6 +11,7 @@ export {
 
 const globalForPrisma = globalThis as unknown as {
   prismaClients?: Map<string, PrismaClient>;
+  prismaUrls?: Map<string, string>;
   prismaDefault?: PrismaClient;
   prismaDb2?: PrismaClient;
   prismaErp?: PrismaClient;
@@ -22,14 +23,22 @@ export function getPrisma(database: string = "default"): PrismaClient {
   if (!globalForPrisma.prismaClients) {
     globalForPrisma.prismaClients = new Map();
   }
-
-  if (globalForPrisma.prismaClients.has(normalizedKey)) {
-    return globalForPrisma.prismaClients.get(normalizedKey)!;
+  if (!globalForPrisma.prismaUrls) {
+    globalForPrisma.prismaUrls = new Map();
   }
 
   let url = "";
 
-  if (normalizedKey === "db2" || normalizedKey === "secondary") {
+  const dbNumMatch = normalizedKey.match(/^db(\d+)$/);
+  if (dbNumMatch) {
+    const num = dbNumMatch[1];
+    url =
+      process.env[`DATABASE_URL_${num}`] ||
+      process.env[`DATABASE_${num}_URL`] ||
+      process.env[`DATABASE_URL_DB${num}`] ||
+      process.env.DATABASE_URL ||
+      "";
+  } else if (normalizedKey === "secondary") {
     url = process.env.DATABASE_URL_2 || process.env.DATABASE_URL || "";
   } else if (normalizedKey === "erpdb") {
     url = process.env.ERP_DATABASE_URL || process.env.DATABASE_URL || "";
@@ -40,6 +49,13 @@ export function getPrisma(database: string = "default"): PrismaClient {
     url = process.env[dynamicKey] || process.env[fallbackDynamicKey] || process.env.DATABASE_URL || process.env.ERP_DATABASE_URL || "";
   }
 
+  if (
+    globalForPrisma.prismaClients.has(normalizedKey) &&
+    globalForPrisma.prismaUrls.get(normalizedKey) === url
+  ) {
+    return globalForPrisma.prismaClients.get(normalizedKey)!;
+  }
+
   if (!url) {
     throw new Error(`DATABASE_URL is missing for database key '${database}'`);
   }
@@ -48,6 +64,7 @@ export function getPrisma(database: string = "default"): PrismaClient {
   const client = new PrismaClient({ adapter });
 
   globalForPrisma.prismaClients.set(normalizedKey, client);
+  globalForPrisma.prismaUrls.set(normalizedKey, url);
 
   // 이전 호환성 유지
   if (normalizedKey === "default") globalForPrisma.prismaDefault = client;

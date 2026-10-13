@@ -63,12 +63,17 @@ export async function getPermissionGroups(): Promise<PermissionGroupItem[]> {
         name: m.menu.name,
         type: m.menu.type,
       })),
-      users: g.users.map((u) => ({
-        id: u.user.userId,
-        name: u.user.userName || u.user.userId,
-        email: u.user.userId,
-        role: u.user.userId.toLowerCase() === "admin" ? "ADMIN" : "USER",
-      })),
+      users: g.users
+        .filter((u) => u.user || u.userId)
+        .map((u) => {
+          const uid = u.user?.userId || u.userId || "";
+          return {
+            id: uid,
+            name: u.user?.userName || uid,
+            email: uid,
+            role: uid.toLowerCase() === "admin" ? "ADMIN" : "USER",
+          };
+        }),
     }));
   } catch (error) {
     console.error("Failed to fetch permission groups:", error);

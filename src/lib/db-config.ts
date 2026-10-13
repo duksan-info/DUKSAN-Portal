@@ -68,21 +68,23 @@ export function getDatabaseOptions(): DatabaseOption[] {
     label: defaultName,
   });
 
-  // 보조 / 개발용 DB (db2)
-  const db2Url = process.env.DATABASE_URL_2 || "";
-  const db2Extracted = extractDatabaseNameFromUrl(db2Url);
-  const db2Name =
-    process.env.DATABASE_NAME_2 ||
-    process.env.DATABASE_2_NAME ||
-    process.env.DATABASE_LABEL_2 ||
-    process.env.NEXT_PUBLIC_DATABASE_NAME_2 ||
-    (db2Extracted ? `${db2Extracted} (보조)` : (db2Url ? "보조 데이터베이스" : ""));
+  // 번호 기반 추가 DB (db2, db3, db4, ... 최대 10개까지 자동 탐색)
+  for (let i = 2; i <= 10; i++) {
+    const url = process.env[`DATABASE_URL_${i}`] || process.env[`DATABASE_${i}_URL`] || "";
+    const extracted = extractDatabaseNameFromUrl(url);
+    const name =
+      process.env[`DATABASE_NAME_${i}`] ||
+      process.env[`DATABASE_${i}_NAME`] ||
+      process.env[`DATABASE_LABEL_${i}`] ||
+      process.env[`NEXT_PUBLIC_DATABASE_NAME_${i}`] ||
+      (extracted ? `${extracted} (DB ${i})` : (url ? `데이터베이스 ${i}` : ""));
 
-  if (db2Url || process.env.DATABASE_NAME_2 || process.env.DATABASE_2_NAME) {
-    options.push({
-      key: "db2",
-      label: db2Name || "보조 데이터베이스",
-    });
+    if (url || process.env[`DATABASE_NAME_${i}`] || process.env[`DATABASE_${i}_NAME`]) {
+      options.push({
+        key: `db${i}`,
+        label: name || `데이터베이스 ${i}`,
+      });
+    }
   }
 
   // ERP DB (erpdb) - 별도 URL이 있거나 ERP_DATABASE_NAME이 명시된 경우 노출
@@ -115,8 +117,19 @@ export function getDatabaseDisplayName(databaseKey: string = "default"): string 
     return found.label;
   }
 
-  // 매핑되지 않은 키에 대한 안전한 폴백
-  if (normalizedKey === "db2" || normalizedKey === "secondary") {
+  // 매핑되지 않은 번호형 키 (db2, db3, ...)에 대한 폴백
+  const dbNumMatch = normalizedKey.match(/^db(\d+)$/);
+  if (dbNumMatch) {
+    const num = dbNumMatch[1];
+    return (
+      process.env[`DATABASE_NAME_${num}`] ||
+      process.env[`DATABASE_${num}_NAME`] ||
+      extractDatabaseNameFromUrl(process.env[`DATABASE_URL_${num}`]) ||
+      `데이터베이스 ${num}`
+    );
+  }
+
+  if (normalizedKey === "secondary") {
     return (
       process.env.DATABASE_NAME_2 ||
       process.env.DATABASE_2_NAME ||
