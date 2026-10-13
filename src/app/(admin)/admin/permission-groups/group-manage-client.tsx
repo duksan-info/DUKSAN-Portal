@@ -25,6 +25,7 @@ import {
   updatePermissionGroup, 
   deletePermissionGroup 
 } from "@/app/actions/admin-groups";
+import { showConfirm } from "@/components/ui/confirm-modal";
 
 type Menu = {
   id: string;
@@ -60,11 +61,13 @@ export function GroupManageClient({
   const [createCode, setCreateCode] = useState("");
   const [createName, setCreateName] = useState("");
   const [createDesc, setCreateDesc] = useState("");
+  const [createIsAdmin, setCreateIsAdmin] = useState(false);
   const [createSelectedMenuIds, setCreateSelectedMenuIds] = useState<Set<string>>(new Set());
 
   // Form States for Edit
   const [editName, setEditName] = useState("");
   const [editDesc, setEditDesc] = useState("");
+  const [editIsAdmin, setEditIsAdmin] = useState(false);
 
   // Menu Selection for Menu Modal
   const [selectedMenuIds, setSelectedMenuIds] = useState<Set<string>>(new Set());
@@ -85,11 +88,15 @@ export function GroupManageClient({
       return;
     }
 
+    const finalDesc = createIsAdmin
+      ? `${createDesc.trim() ? createDesc.trim() + " " : ""}[관리자 콘솔 접근 권한]`
+      : createDesc.trim();
+
     startTransition(async () => {
       const res = await createPermissionGroup({
         code: createCode,
         name: createName,
-        description: createDesc,
+        description: finalDesc,
         menuIds: Array.from(createSelectedMenuIds)
       });
 
@@ -99,6 +106,7 @@ export function GroupManageClient({
         setCreateCode("");
         setCreateName("");
         setCreateDesc("");
+        setCreateIsAdmin(false);
         setCreateSelectedMenuIds(new Set());
         router.refresh();
       } else {
@@ -112,16 +120,23 @@ export function GroupManageClient({
     e.preventDefault();
     if (!editingGroup || !editName.trim()) return;
 
+    let finalDesc = editDesc.trim();
+    if (editIsAdmin && !finalDesc.includes("관리자 콘솔")) {
+      finalDesc = `${finalDesc ? finalDesc + " " : ""}[관리자 콘솔 접근 권한]`;
+    } else if (!editIsAdmin && finalDesc.includes("[관리자 콘솔 접근 권한]")) {
+      finalDesc = finalDesc.replace("[관리자 콘솔 접근 권한]", "").trim();
+    }
+
     startTransition(async () => {
       const res = await updatePermissionGroup(editingGroup.id, {
         name: editName,
-        description: editDesc,
+        description: finalDesc,
         menuIds: editingGroup.menus.map(m => m.id)
       });
 
       if (res.success) {
         showToast("그룹 정보가 수정되었습니다.");
-        setGroups(prev => prev.map(g => g.id === editingGroup.id ? { ...g, name: editName, description: editDesc || null } : g));
+        setGroups(prev => prev.map(g => g.id === editingGroup.id ? { ...g, name: editName, description: finalDesc || null } : g));
         setEditingGroup(null);
         router.refresh();
       } else {
@@ -157,10 +172,14 @@ export function GroupManageClient({
   };
 
   // Delete Group
-  const handleDeleteGroup = (group: PermissionGroupItem) => {
-    if (!confirm(`정말로 '${group.name}' 권한 그룹을 삭제하시겠습니까?\n소속된 사용자들의 해당 그룹 권한도 일괄 해제됩니다.`)) {
-      return;
-    }
+  const handleDeleteGroup = async (group: PermissionGroupItem) => {
+    const ok = await showConfirm({
+      title: "권한 그룹 삭제",
+      message: `정말로 '${group.name}' 권한 그룹을 삭제하시겠습니까?\n소속된 사용자들의 해당 그룹 권한도 일괄 해제됩니다.`,
+      confirmText: "삭제",
+      variant: "danger",
+    });
+    if (!ok) return;
 
     startTransition(async () => {
       const res = await deletePermissionGroup(group.id);
@@ -274,11 +293,22 @@ export function GroupManageClient({
               {/* Header: Code & Action Buttons */}
               <div className="flex items-start justify-between gap-2 mb-2">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2">
+                  <div className="flex items-center gap-2 flex-wrap">
                     <span className="font-mono text-[11px] font-bold px-2 py-0.5 rounded bg-purple-50 text-purple-700 border border-purple-200">
                       {group.code}
                     </span>
                     <h3 className="text-base font-bold text-gray-900">{group.name}</h3>
+                    {(group.code === "GRP_SYSTEM" ||
+                      group.code === "GRP_ADMIN" ||
+                      group.code.startsWith("GRP_ADMIN_") ||
+                      group.name.includes("시스템/운영") ||
+                      group.name.includes("시스템 관리자") ||
+                      group.name.includes("관리자") ||
+                      Boolean(group.description && group.description.includes("관리자 콘솔"))) && (
+                      <span className="inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 border border-amber-300">
+                        👑 관리자 콘솔 접근 권한
+                      </span>
+                    )}
                   </div>
                   {group.description && (
                     <p className="text-xs text-gray-500 leading-relaxed">
@@ -293,8 +323,17 @@ export function GroupManageClient({
                       setEditingGroup(group);
                       setEditName(group.name);
                       setEditDesc(group.description || "");
+                      setEditIsAdmin(
+                        group.code === "GRP_SYSTEM" ||
+                        group.code === "GRP_ADMIN" ||
+                        group.code.startsWith("GRP_ADMIN_") ||
+                        group.name.includes("시스템/운영") ||
+                        group.name.includes("시스템 관리자") ||
+                        group.name.includes("관리자") ||
+                        Boolean(group.description && group.description.includes("관리자 콘솔"))
+                      );
                     }}
-                    className="p-1.5 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100"
+                    className="p-1.5 rounded text-gray-400 hover:text-gray-700 hover:bg-gray-100 cursor-pointer"
                     title="그룹 정보 수정"
                   >
                     <Edit3 className="size-3.5" />
@@ -436,6 +475,28 @@ export function GroupManageClient({
                 />
               </div>
 
+              {/* 관리자 콘솔 접근 권한 설정 체크박스 */}
+              <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/60 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="createIsAdmin"
+                  checked={createIsAdmin}
+                  onChange={(e) => {
+                    setCreateIsAdmin(e.target.checked);
+                    if (e.target.checked && !createCode.startsWith("GRP_ADMIN")) {
+                      setCreateCode((prev) => (prev ? `GRP_ADMIN_${prev.replace(/^GRP_/, "")}` : "GRP_ADMIN_"));
+                    }
+                  }}
+                  className="w-4 h-4 mt-0.5 text-amber-600 rounded border-amber-300 focus:ring-amber-500 cursor-pointer"
+                />
+                <label htmlFor="createIsAdmin" className="cursor-pointer">
+                  <span className="font-bold text-gray-900 block text-xs">👑 관리자 콘솔(:3001) 접근 허용 그룹으로 지정</span>
+                  <span className="text-[11px] text-gray-500 block mt-0.5 leading-relaxed">
+                    이 그룹에 배정된 모든 사용자는 시스템 관리자(ADMIN) 권한을 획득하며 포트 3001 관리자 콘솔에 로그인할 수 있습니다.
+                  </span>
+                </label>
+              </div>
+
               <div className="flex justify-end gap-2 pt-2">
                 <button
                   type="button"
@@ -501,6 +562,26 @@ export function GroupManageClient({
                   onChange={e => setEditDesc(e.target.value)}
                   className="w-full h-20 p-2 mt-1 bg-gray-50 border border-gray-300 rounded focus:outline-none focus:border-[#7c4dff]"
                 />
+              </div>
+
+              {/* 관리자 콘솔 접근 권한 수정 체크박스 */}
+              <div className="p-3 rounded-lg border border-amber-200 bg-amber-50/60 flex items-start gap-2.5">
+                <input
+                  type="checkbox"
+                  id="editIsAdmin"
+                  checked={editIsAdmin}
+                  disabled={editingGroup.code === "GRP_SYSTEM"}
+                  onChange={(e) => setEditIsAdmin(e.target.checked)}
+                  className="w-4 h-4 mt-0.5 text-amber-600 rounded border-amber-300 focus:ring-amber-500 cursor-pointer disabled:opacity-50"
+                />
+                <label htmlFor="editIsAdmin" className="cursor-pointer">
+                  <span className="font-bold text-gray-900 block text-xs">👑 관리자 콘솔(:3001) 접근 허용 그룹으로 지정</span>
+                  <span className="text-[11px] text-gray-500 block mt-0.5 leading-relaxed">
+                    {editingGroup.code === "GRP_SYSTEM"
+                      ? "기본 시스템/운영 관리 그룹은 항상 관리자 콘솔 접근 권한을 가집니다."
+                      : "체크 시 이 그룹에 배정된 사원들에게 관리자 콘솔(:3001) 로그인 및 관리 권한이 부여됩니다."}
+                  </span>
+                </label>
               </div>
 
               <div className="flex justify-end gap-2 pt-2">

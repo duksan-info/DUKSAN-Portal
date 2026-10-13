@@ -1,6 +1,7 @@
 "use server";
 
 import { getSessionPrisma } from "@/lib/db";
+import { serializeBigInt } from "@/lib/serialize";
 
 export async function getIncomeStatementsByYear(year: string) {
   try {
@@ -16,20 +17,9 @@ export async function getIncomeStatementsByYear(year: string) {
       },
     });
 
-    // Convert BigInts to Strings so they can be passed to Client Components safely
     return {
       success: true,
-      data: statements.map(s => ({
-        ...s,
-        revenue: s.revenue.toString(),
-        cogs: s.cogs.toString(),
-        grossProfit: s.grossProfit.toString(),
-        operatingExpenses: s.operatingExpenses.toString(),
-        operatingIncome: s.operatingIncome.toString(),
-        nonOperatingIncome: s.nonOperatingIncome.toString(),
-        nonOperatingExpenses: s.nonOperatingExpenses.toString(),
-        netIncome: s.netIncome.toString(),
-      })),
+      data: serializeBigInt(statements),
     };
   } catch (error) {
     console.error("Failed to fetch income statements:", error);
@@ -46,20 +36,9 @@ export async function getAllIncomeStatements() {
       },
     });
 
-    // Convert BigInts to Strings so they can be passed to Client Components safely
     return {
       success: true,
-      data: statements.map(s => ({
-        ...s,
-        revenue: s.revenue.toString(),
-        cogs: s.cogs.toString(),
-        grossProfit: s.grossProfit.toString(),
-        operatingExpenses: s.operatingExpenses.toString(),
-        operatingIncome: s.operatingIncome.toString(),
-        nonOperatingIncome: s.nonOperatingIncome.toString(),
-        nonOperatingExpenses: s.nonOperatingExpenses.toString(),
-        netIncome: s.netIncome.toString(),
-      })),
+      data: serializeBigInt(statements),
     };
   } catch (error) {
     console.error("Failed to fetch all income statements:", error);

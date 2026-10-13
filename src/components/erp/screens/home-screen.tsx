@@ -31,6 +31,7 @@ import {
   CreditCard,
   Building2
 } from "lucide-react";
+import { showConfirm } from "@/components/ui/confirm-modal";
 
 type Notice = {
   id: number;
@@ -365,14 +366,17 @@ export function HomeScreen({
   // 실시간 최근 화면 변경 이벤트 감지
   useEffect(() => {
     const handleRecentChange = (e: any) => {
-      if (e?.detail) {
-        setLocalRecent(e.detail);
-      } else {
-        try {
-          const saved = localStorage.getItem("erp_recent_screens");
-          if (saved) setLocalRecent(JSON.parse(saved));
-        } catch {}
-      }
+      const detail = e?.detail;
+      setTimeout(() => {
+        if (detail) {
+          setLocalRecent(detail);
+        } else {
+          try {
+            const saved = localStorage.getItem("erp_recent_screens");
+            if (saved) setLocalRecent(JSON.parse(saved));
+          } catch {}
+        }
+      }, 0);
     };
     window.addEventListener("erp_recent_screens_changed", handleRecentChange);
     window.addEventListener("storage", handleRecentChange);
@@ -382,15 +386,23 @@ export function HomeScreen({
     };
   }, []);
 
-  const handleClearRecent = () => {
-    if (confirm("최근 사용한 프로그램 기록을 모두 지우시겠습니까?")) {
+  const handleClearRecent = async () => {
+    const ok = await showConfirm({
+      title: "최근 사용 기록 초기화",
+      message: "최근 사용한 프로그램 기록을 모두 지우시겠습니까?",
+      confirmText: "초기화",
+      variant: "danger",
+    });
+    if (ok) {
       if (onClearRecentScreens) {
         onClearRecentScreens();
       } else {
         try {
           localStorage.removeItem("erp_recent_screens");
           setLocalRecent([]);
-          window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: [] }));
+          setTimeout(() => {
+            window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: [] }));
+          }, 0);
         } catch {}
       }
     }
@@ -866,8 +878,14 @@ export function HomeScreen({
             <span>💡 체크박스를 클릭해 완료하거나 연관 화면을 바로 열 수 있습니다.</span>
             {completedCount > 0 && (
               <button
-                onClick={() => {
-                  if (confirm("완료된 할 일을 모두 삭제하시겠습니까?")) {
+                onClick={async () => {
+                  const ok = await showConfirm({
+                    title: "완료된 할 일 정리",
+                    message: "완료된 할 일을 모두 삭제하시겠습니까?",
+                    confirmText: "정리",
+                    variant: "warning",
+                  });
+                  if (ok) {
                     saveTodos(todos.filter(t => !t.completed));
                   }
                 }}

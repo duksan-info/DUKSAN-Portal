@@ -26,6 +26,8 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
   const errorMessage =
     params?.error === "invalid"
       ? "아이디 또는 비밀번호가 올바르지 않습니다."
+      : params?.error === "not_admin"
+        ? "관리자 콘솔 접근 권한이 없습니다. 관리자 권한 그룹에 등록된 사용자만 로그인할 수 있습니다."
       : params?.error === "unauthorized"
         ? "관리자 권한이 있는 활성 계정만 접근할 수 있습니다."
         : params?.error === "database"

@@ -234,7 +234,9 @@ export function AdminShell({
       const filtered = list.filter((item: any) => item.href !== activeHref);
       const updated = [{ href: activeHref, title, visitedAt: timeStr }, ...filtered].slice(0, 30);
       localStorage.setItem("admin_recent_screens", JSON.stringify(updated));
-      window.dispatchEvent(new CustomEvent("admin_recent_screens_changed", { detail: updated }));
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("admin_recent_screens_changed", { detail: updated }));
+      }, 0);
     } catch {}
   }, [activeHref]);
 

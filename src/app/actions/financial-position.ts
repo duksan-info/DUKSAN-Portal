@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getSessionPrisma } from "@/lib/db";
+import { serializeBigInt } from "@/lib/serialize";
 
 export type FinancialPositionInput = {
   yearMonth: string;
@@ -31,19 +32,7 @@ export async function getFinancialPositionsByYear(year: string) {
 
     return {
       success: true,
-      data: records.map(r => ({
-        ...r,
-        currentAssets: r.currentAssets.toString(),
-        nonCurrentAssets: r.nonCurrentAssets.toString(),
-        totalAssets: r.totalAssets.toString(),
-        currentLiabilities: r.currentLiabilities.toString(),
-        nonCurrentLiabilities: r.nonCurrentLiabilities.toString(),
-        totalLiabilities: r.totalLiabilities.toString(),
-        capitalStock: r.capitalStock.toString(),
-        capitalAdjustment: r.capitalAdjustment.toString(),
-        retainedEarnings: r.retainedEarnings.toString(),
-        totalEquity: r.totalEquity.toString(),
-      })),
+      data: serializeBigInt(records),
     };
   } catch (error) {
     console.error("Failed to fetch financial positions:", error);

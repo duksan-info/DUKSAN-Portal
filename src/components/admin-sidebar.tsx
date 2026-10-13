@@ -35,6 +35,7 @@ import {
 } from "lucide-react";
 import { ADMIN_AVAILABLE_SCREENS, type AdminUser as AuthUser } from "@/components/admin-tab-sheet";
 import { type AdminFavoriteFolder, type AdminFavoriteScreen } from "@/components/admin-shell";
+import { showConfirm } from "@/components/ui/confirm-modal";
 
 type AdminMenuItem = {
   code: string;
@@ -714,8 +715,14 @@ export function AdminSidebar({
               {/* 즐겨찾기 비우기 버튼 */}
               {activeDrawer === "FAVORITES" && (displayFavorites.length > 0 || displayFolders.length > 0) && (
                 <button
-                  onClick={() => {
-                    if (confirm("즐겨찾기를 모두 초기화하시겠습니까?")) {
+                  onClick={async () => {
+                    const ok = await showConfirm({
+                      title: "즐겨찾기 초기화",
+                      message: "즐겨찾기 목록과 폴더를 모두 초기화하시겠습니까?",
+                      confirmText: "초기화",
+                      variant: "danger",
+                    });
+                    if (ok) {
                       if (onClearFavoriteScreens) {
                         onClearFavoriteScreens();
                       } else {
@@ -1201,8 +1208,14 @@ export function AdminSidebar({
                               </button>
                               {/* 폴더 삭제 */}
                               <button
-                                onClick={() => {
-                                  if (confirm(`'${folder.name}' 폴더를 삭제하시겠습니까? (내부 화면은 미분류로 보존됩니다)`)) {
+                                onClick={async () => {
+                                  const ok = await showConfirm({
+                                    title: "폴더 삭제",
+                                    message: `'${folder.name}' 폴더를 삭제하시겠습니까?\n내부 화면은 미분류로 안전하게 보존됩니다.`,
+                                    confirmText: "삭제",
+                                    variant: "danger",
+                                  });
+                                  if (ok) {
                                     if (onDeleteFolder) onDeleteFolder(folder.id);
                                     else {
                                       const updatedFolders = displayFolders.filter(f => f.id !== folder.id);

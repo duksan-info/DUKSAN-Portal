@@ -59,7 +59,7 @@ export function PerformanceDashboard() {
         <div className="lg:col-span-2 bg-[var(--surface)] border border-[var(--line)] p-6 rounded-2xl shadow-sm flex flex-col">
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-6">목표 대비 달성 및 이익률 추이</h3>
           <div className="h-[350px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <ComposedChart data={kpiData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
                 <XAxis dataKey="month" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
@@ -82,7 +82,7 @@ export function PerformanceDashboard() {
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-2">사업 부문별 비중</h3>
           <p className="text-sm text-[var(--muted)] mb-4">현재 누적 기준</p>
           <div className="h-[300px] w-full flex-1 flex items-center justify-center">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <PieChart>
                 <Pie
                   data={segmentData}

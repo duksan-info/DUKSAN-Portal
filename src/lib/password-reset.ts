@@ -1,6 +1,15 @@
 import { createHmac, timingSafeEqual, randomInt } from "node:crypto";
 
-const RESET_SECRET = process.env.AUTH_SECRET ?? "yhparksoft-reset-dev-secret";
+function getResetSecret(): string {
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret === "dev-secret-change-me" || secret === "replace-with-a-long-random-secret") {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("FATAL: AUTH_SECRET environment variable must be set to a secure secret in production!");
+    }
+    return "duksanbi-reset-dev-secret";
+  }
+  return secret;
+}
 
 function encode(value: string): string {
   return Buffer.from(value).toString("base64url");
@@ -11,7 +20,7 @@ function decode(value: string): string {
 }
 
 function sign(value: string): string {
-  return createHmac("sha256", RESET_SECRET).update(value).digest("base64url");
+  return createHmac("sha256", getResetSecret()).update(value).digest("base64url");
 }
 
 export type ResetVerificationPayload = {
@@ -32,7 +41,7 @@ export type ResetAuthorizedPayload = {
 };
 
 function hashOtpCode(code: string): string {
-  return createHmac("sha256", RESET_SECRET).update(`otp:${code}`).digest("hex");
+  return createHmac("sha256", getResetSecret()).update(`otp:${code}`).digest("hex");
 }
 
 /**

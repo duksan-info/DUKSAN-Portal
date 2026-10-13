@@ -100,7 +100,7 @@ export function SalesDashboard() {
         <div className="bg-[var(--surface)] border border-[var(--line)] p-6 rounded-2xl shadow-sm flex flex-col">
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-6">채널별 월 매출 추이</h3>
           <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <BarChart data={monthlyData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="var(--line)" />
                 <XAxis dataKey="month" stroke="var(--muted)" fontSize={12} tickLine={false} axisLine={false} />
@@ -122,7 +122,7 @@ export function SalesDashboard() {
         <div className="bg-[var(--surface)] border border-[var(--line)] p-6 rounded-2xl shadow-sm flex flex-col">
           <h3 className="text-lg font-bold text-[var(--foreground)] mb-6">분기별 매출 추이</h3>
           <div className="h-[300px] w-full">
-            <ResponsiveContainer width="100%" height="100%">
+            <ResponsiveContainer width="100%" height="100%" minWidth={0}>
               <AreaChart data={totalSalesData} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
                 <defs>
                   <linearGradient id="colorSales" x1="0" y1="0" x2="0" y2="1">

@@ -4,6 +4,7 @@ import { useState, useEffect, useTransition } from "react";
 import { saveBulkIncomeStatements, type IncomeStatementInput } from "@/app/actions/income-statement";
 import { getIncomeStatementsByYear } from "@/app/actions/get-income-statements";
 import { Save, Loader2, Calculator, Calendar, Download } from "lucide-react";
+import { showConfirm } from "@/components/ui/confirm-modal";
 
 type MonthData = IncomeStatementInput;
 
@@ -159,7 +160,13 @@ export function IncomeStatementForm() {
 
   // DB 원본 데이터로 새로고침(임시작성 취소)
   const handleResetToDatabase = async () => {
-    if (!confirm("작성 중인 내용을 지우고 저장된 DB 데이터로 새로고침하시겠습니까?")) return;
+    const ok = await showConfirm({
+      title: "DB 원본 데이터로 새로고침",
+      message: "작성 중인 내용을 지우고 저장된 DB 데이터로 새로고침하시겠습니까?",
+      confirmText: "새로고침",
+      variant: "warning",
+    });
+    if (!ok) return;
     try {
       sessionStorage.removeItem(`draft_income_statement_${selectedYear}`);
     } catch {}

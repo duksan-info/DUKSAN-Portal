@@ -118,7 +118,7 @@ export async function getRecentActivity() {
     orderBy: {
       createdAt: "desc",
     },
-    take: 3,
+    take: 6,
   });
 
   return activity.map((item) => ({
@@ -148,7 +148,21 @@ export async function getAdminUsers() {
     name: user.userName || user.userId,
     initials: getInitials(user.userName || user.userId),
     email: user.userId,
-    role: user.userId.toLowerCase() === "admin" ? "ADMIN" : "USER",
+    role: (
+      user.userId.toLowerCase() === "admin" ||
+      user.groups.some(
+        (g) =>
+          g.group.code === "GRP_SYSTEM" ||
+          g.group.code === "GRP_ADMIN" ||
+          g.group.code === "ADMIN" ||
+          g.group.code.startsWith("GRP_ADMIN_") ||
+          g.group.name.includes("시스템/운영") ||
+          g.group.name.includes("관리자") ||
+          (g.group.description && g.group.description.includes("관리자 콘솔"))
+      )
+    )
+      ? "ADMIN"
+      : "USER",
     rawStatus: "ACTIVE",
     status: "활성",
     lastSeen: "-",

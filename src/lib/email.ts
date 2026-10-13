@@ -43,13 +43,13 @@ export async function sendPasswordResetEmail(
   // 1. SMTP가 환경변수에 설정되어 있는 경우 실제 메일 발송
   if (transporter) {
     try {
-      const from = process.env.SMTP_FROM || `"YHParkSoft 보안팀" <${process.env.SMTP_USER}>`;
+      const from = process.env.SMTP_FROM || `"덕산약품 BI 시스템" <${process.env.SMTP_USER}>`;
       
       const htmlContent = `
         <div style="font-family: 'Apple SD Gothic Neo', 'Malgun Gothic', sans-serif; max-width: 540px; margin: 0 auto; padding: 32px 24px; border: 1px solid #e2e8f0; border-radius: 16px; background-color: #ffffff; color: #1e293b;">
           <div style="margin-bottom: 24px;">
-            <h2 style="color: #0f766e; margin: 0; font-size: 22px; font-weight: 800;">YHParkSoft</h2>
-            <p style="color: #64748b; margin-top: 4px; font-size: 13px;">차세대 비즈니스 관리 플랫폼</p>
+            <h2 style="color: #7c4dff; margin: 0; font-size: 22px; font-weight: 800;">덕산약품 DuksanBI</h2>
+            <p style="color: #64748b; margin-top: 4px; font-size: 13px;">비즈니스 인텔리전스 및 ERP 통합 포털</p>
           </div>
           
           <h3 style="font-size: 18px; margin: 0 0 16px 0; color: #0f172a;">비밀번호 재설정 보안 인증번호</h3>
@@ -60,9 +60,9 @@ export async function sendPasswordResetEmail(
             웹사이트의 인증번호 입력란에 아래 번호를 정확히 입력해주세요.
           </p>
           
-          <div style="background-color: #f0fdfa; border: 1px solid #ccfbf1; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
-            <span style="font-size: 12px; font-weight: 600; color: #0f766e; display: block; margin-bottom: 8px;">인증번호 (유효시간: 10분)</span>
-            <div style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #0f766e; font-family: monospace;">
+          <div style="background-color: #f5f3ff; border: 1px solid #ddd6fe; border-radius: 12px; padding: 20px; text-align: center; margin-bottom: 24px;">
+            <span style="font-size: 12px; font-weight: 600; color: #7c4dff; display: block; margin-bottom: 8px;">인증번호 (유효시간: 10분)</span>
+            <div style="font-size: 32px; font-weight: 800; letter-spacing: 6px; color: #6d28d9; font-family: monospace;">
               ${otpCode}
             </div>
           </div>
@@ -74,7 +74,7 @@ export async function sendPasswordResetEmail(
           
           <hr style="border: none; border-top: 1px solid #e2e8f0; margin: 28px 0 16px 0;" />
           <p style="font-size: 11px; color: #94a3b8; margin: 0; text-align: center;">
-            본 메일은 발신 전용 메일이며 회신되지 않습니다. © YHParkSoft. All rights reserved.
+            본 메일은 발신 전용 메일이며 회신되지 않습니다. © 덕산약품공업 DuksanBI. All rights reserved.
           </p>
         </div>
       `;
@@ -82,8 +82,8 @@ export async function sendPasswordResetEmail(
       await transporter.sendMail({
         from,
         to: toEmail,
-        subject: `[YHParkSoft] 비밀번호 재설정 인증번호 [${otpCode}]`,
-        text: `[YHParkSoft] 비밀번호 재설정 인증번호는 [${otpCode}] 입니다. 10분 이내에 입력해주세요.`,
+        subject: `[덕산약품 DuksanBI] 비밀번호 재설정 인증번호 [${otpCode}]`,
+        text: `[덕산약품 DuksanBI] 비밀번호 재설정 인증번호는 [${otpCode}] 입니다. 10분 이내에 입력해주세요.`,
         html: htmlContent,
       });
 
@@ -104,7 +104,7 @@ export async function sendPasswordResetEmail(
   console.log(`[EMAIL SIMULATION] SMTP 미설정 상태 - 개발 모드 인증코드 안내`);
   console.log(`수신자: ${toEmail} (${name})`);
   console.log(`보안 인증번호: [ ${otpCode} ] (유효시간 10분)`);
-  console.log(`실제 메일을 발송하려면 .env.local에 SMTP_HOST, SMTP_USER, SMTP_PASS를 설정하세요.`);
+  console.log(`실제 메일을 발송하려면 .env에 SMTP_HOST, SMTP_USER, SMTP_PASS를 설정하세요.`);
   console.log("==========================================================");
 
   return { success: true, isConfigured: false };

@@ -43,7 +43,14 @@ export async function getRequestPort(): Promise<number | null> {
 }
 
 function getSecret() {
-  return process.env.AUTH_SECRET ?? "dev-secret-change-me";
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret === "dev-secret-change-me" || secret === "replace-with-a-long-random-secret") {
+    if (process.env.NODE_ENV === "production") {
+      throw new Error("FATAL: AUTH_SECRET environment variable must be set to a secure secret in production!");
+    }
+    return "dev-secret-change-me";
+  }
+  return secret;
 }
 
 function encode(value: string) {
@@ -98,7 +105,16 @@ function readToken(token: string | undefined): SessionPayload | null {
   }
 }
 
-export async function authenticateAdmin(userId: string, password: string, database: string = "default"): Promise<AuthUser | null> {
+export type AuthenticateAdminResponse = {
+  user: AuthUser | null;
+  error?: "invalid" | "not_admin" | "database";
+};
+
+export async function authenticateAdmin(
+  userId: string, 
+  password: string, 
+  database: string = "default"
+): Promise<AuthenticateAdminResponse> {
   const db = getPrisma(database);
   
   try {
@@ -117,21 +133,53 @@ export async function authenticateAdmin(userId: string, password: string, databa
     console.log("Admin Login Attempt:", { userId, database, LoginStatus: user?.LoginStatus });
 
     if (!user || user.LoginStatus !== 1) {
-      return null;
+      return { user: null, error: "invalid" };
+    }
+
+    // 1. 슈퍼 관리자 계정('admin')은 기본 허용
+    const isSuperAdmin = user.UserId.toLowerCase() === "admin";
+
+    // 2. DB 권한 그룹(DuksanBI_UserGroupAssignment)에서 관리자 권한 부여 여부 확인
+    // 대상 그룹: code가 GRP_SYSTEM, GRP_ADMIN 이거나 명칭에 관리자가 포함된 그룹
+    const adminAssignment = isSuperAdmin
+      ? true
+      : await db.userGroupAssignment.findFirst({
+          where: {
+            userId: user.UserId,
+            group: {
+              OR: [
+                { code: "GRP_SYSTEM" },
+                { code: "GRP_ADMIN" },
+                { code: "ADMIN" },
+                { code: { startsWith: "GRP_ADMIN_" } },
+                { name: { contains: "시스템/운영" } },
+                { name: { contains: "시스템 관리자" } },
+                { name: { contains: "관리자" } },
+                { description: { contains: "관리자 콘솔" } },
+              ],
+            },
+          },
+        });
+
+    if (!adminAssignment) {
+      console.warn(`[Admin Login Denied] User '${user.UserId}' is valid in ERP, but not assigned to an Admin Permission Group.`);
+      return { user: null, error: "not_admin" };
     }
 
     return {
-      id: user.UserId,
-      name: user.UserName || user.UserId,
-      userId: user.UserId,
-      email: user.UserId,
-      role: "ADMIN" as AuthRole,
-      database,
-      databaseName: getDatabaseDisplayName(database),
+      user: {
+        id: user.UserId,
+        name: user.UserName || user.UserId,
+        userId: user.UserId,
+        email: user.UserId,
+        role: "ADMIN" as AuthRole,
+        database,
+        databaseName: getDatabaseDisplayName(database),
+      },
     };
   } catch (err) {
     console.error("authenticateAdmin error:", err);
-    return null;
+    return { user: null, error: "database" };
   }
 }
 

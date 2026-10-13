@@ -12,6 +12,7 @@ import { IncomeStatementForm } from "@/app/user-dashboard/settlement/income-stat
 import { FinancialPositionForm } from "@/app/user-dashboard/settlement/financial-position-input/financial-position-form";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
 import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
+import { showConfirm } from "@/components/ui/confirm-modal";
 
 type ErpWorkspaceProps = {
   user?: any;
@@ -246,9 +247,9 @@ export function ErpWorkspace({
     } catch {}
   }, [permittedCodeSet]);
 
-  // 활성 탭 방문 시 최근 화면에 자동 기록 (탭 전환, 초기 로드, 화면 열기 모두 연동)
+  // 활성 탭 방문 시 최근 화면에 자동 기록 (탭 전환, 화면 열기 연동, 홈 대시보드는 제외)
   useEffect(() => {
-    if (!activeTab || !activeTab.code) return;
+    if (!activeTab || !activeTab.code || activeTab.code === "HOME") return;
 
     const now = new Date();
     const timeStr = `${String(now.getHours()).padStart(2, "0")}:${String(now.getMinutes()).padStart(2, "0")}`;
@@ -284,8 +285,12 @@ export function ErpWorkspace({
 
       try {
         localStorage.setItem("erp_recent_screens", JSON.stringify(updated));
-        window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: updated }));
       } catch {}
+
+      // React 렌더링 사이클과 충돌하지 않도록 다음 틱으로 안전하게 비동기 전송
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: updated }));
+      }, 0);
 
       return updated;
     });
@@ -323,6 +328,9 @@ export function ErpWorkspace({
       try {
         localStorage.setItem("erp_recent_screens", JSON.stringify(updated));
       } catch {}
+      setTimeout(() => {
+        window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: updated }));
+      }, 0);
       return updated;
     });
   };
@@ -333,6 +341,9 @@ export function ErpWorkspace({
     try {
       localStorage.removeItem("erp_recent_screens");
     } catch {}
+    setTimeout(() => {
+      window.dispatchEvent(new CustomEvent("erp_recent_screens_changed", { detail: [] }));
+    }, 0);
   };
 
   // 탭 닫기
@@ -532,8 +543,14 @@ export function ErpWorkspace({
   };
 
   // 즐겨찾기 전체 비우기
-  const handleClearFavoriteScreens = () => {
-    if (confirm("즐겨찾기 목록과 폴더를 모두 비우시겠습니까?")) {
+  const handleClearFavoriteScreens = async () => {
+    const ok = await showConfirm({
+      title: "즐겨찾기 초기화",
+      message: "즐겨찾기 목록과 폴더를 모두 비우시겠습니까?",
+      confirmText: "초기화",
+      variant: "danger",
+    });
+    if (ok) {
       setFavoriteScreens([]);
       setFavoriteFolders([]);
       try {

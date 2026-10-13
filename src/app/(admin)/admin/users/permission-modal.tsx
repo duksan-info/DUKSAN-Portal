@@ -14,7 +14,9 @@ import {
   Users,
   Layers,
   Info,
-  CheckCircle2
+  CheckCircle2,
+  ShieldCheck,
+  Crown
 } from "lucide-react";
 import { saveUserPermissions, getUserPermissions } from "@/app/actions/admin-menus";
 import { 
@@ -38,12 +40,14 @@ export function PermissionModal({
   allMenus,
   availableGroups = [],
   initialAssignedGroupIds = [],
+  onSuccess,
 }: { 
   userId: string;
   userName: string;
   allMenus: Menu[];
   availableGroups?: PermissionGroupItem[];
   initialAssignedGroupIds?: string[];
+  onSuccess?: () => void;
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -89,6 +93,34 @@ export function PermissionModal({
       return next;
     });
   }
+
+  // 관리자 그룹(GRP_SYSTEM / GRP_ADMIN) 탐색 및 관리자 권한 상태 계산
+  const adminGroup = useMemo(() => {
+    return availableGroups.find(
+      (g) =>
+        g.code === "GRP_SYSTEM" ||
+        g.code === "GRP_ADMIN" ||
+        g.name.includes("시스템/운영") ||
+        g.name.includes("관리자")
+    );
+  }, [availableGroups]);
+
+  const isSuperAdmin = userId.toLowerCase() === "admin";
+  const isAdmin = isSuperAdmin || (adminGroup ? selectedGroupIds.has(adminGroup.id) : false);
+
+  const handleToggleAdminRole = () => {
+    if (isSuperAdmin) return;
+    if (!adminGroup) return;
+    setSelectedGroupIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(adminGroup.id)) {
+        next.delete(adminGroup.id);
+      } else {
+        next.add(adminGroup.id);
+      }
+      return next;
+    });
+  };
 
   function toggleExpand(nodeId: string) {
     setExpandedNodes(prev => {
@@ -167,7 +199,10 @@ export function PermissionModal({
 
         if (groupRes.success && menuRes.success) {
           setMessage({ type: "success", text: "권한 그룹 및 메뉴 권한이 성공적으로 저장되었습니다." });
-          setTimeout(() => setIsOpen(false), 1200);
+          setTimeout(() => {
+            setIsOpen(false);
+            onSuccess?.();
+          }, 1200);
         } else {
           const errorMsg = groupRes.error || menuRes.error || "권한 저장 중 오류가 발생했습니다.";
           setMessage({ type: "error", text: errorMsg });
@@ -290,10 +325,71 @@ export function PermissionModal({
               ) : activeTab === "groups" ? (
                 /* Tab 1: Group Assignment */
                 <div className="space-y-4">
+                  {/* 시스템 관리자(ADMIN) 권한 퀵 설정 카드 */}
+                  <div className={`p-4 rounded-xl border transition-all ${
+                    isAdmin
+                      ? "bg-amber-50/70 border-amber-300 shadow-xs"
+                      : "bg-[var(--surface-soft)]/60 border-[var(--line)]"
+                  }`}>
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div className={`p-2.5 rounded-lg shrink-0 ${isAdmin ? "bg-amber-500 text-white shadow-xs" : "bg-gray-200 text-gray-500"}`}>
+                          <Crown className="size-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2">
+                            <h4 className="font-bold text-sm text-[var(--foreground)]">시스템 관리자(ADMIN) 권한</h4>
+                            {isAdmin ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
+                                <ShieldCheck className="size-3" />
+                                👑 관리자 권한 활성화됨
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                                일반 사용자 (USER)
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
+                            {isAdmin
+                              ? "포트 3001 관리자 콘솔 로그인, 사용자 계정 및 권한 설정, 사이트 관리 권한이 모두 활성화되어 있습니다."
+                              : "현재 일반 ERP 사용자 권한입니다. 스위치를 켜면 포트 3001 관리자 콘솔에 접근할 수 있습니다."}
+                          </p>
+                        </div>
+                      </div>
+
+                      {/* Toggle Switch */}
+                      <div className="shrink-0 flex items-center gap-2">
+                        {isSuperAdmin ? (
+                          <span className="text-xs font-semibold px-2.5 py-1 rounded bg-amber-200/80 text-amber-900 border border-amber-300">
+                            최고 관리자 (고정)
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={isAdmin}
+                            onClick={handleToggleAdminRole}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              isAdmin ? "bg-amber-500" : "bg-gray-300 hover:bg-gray-400"
+                            }`}
+                            title={isAdmin ? "관리자 권한 해제" : "관리자 권한 부여"}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                                isAdmin ? "translate-x-5" : "translate-x-0"
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
                   <div className="flex items-start gap-2.5 p-3.5 rounded-lg bg-[var(--brand)]/5 border border-[var(--brand)]/20 text-xs text-[var(--foreground)]">
                     <Info className="size-4 text-[var(--brand)] shrink-0 mt-0.5" />
                     <div>
-                      <p className="font-semibold text-[var(--brand)]">권한 그룹(역할) 방식 안내</p>
+                      <p className="font-semibold text-[var(--brand)]">소속 권한 그룹 배정 안내</p>
                       <p className="text-[var(--muted)] mt-0.5 leading-relaxed">
                         사용자가 속한 그룹에 포함된 모든 메뉴는 자동으로 권한이 부여됩니다. 여러 그룹에 동시 가입할 수 있으며, 메뉴 권한은 합집합으로 누적 적용됩니다.
                       </p>
@@ -312,13 +408,21 @@ export function PermissionModal({
                     <div className="grid grid-cols-1 gap-3">
                       {availableGroups.map((group) => {
                         const isAssigned = selectedGroupIds.has(group.id);
+                        const isAdminGroup =
+                          group.code === "GRP_SYSTEM" ||
+                          group.code === "GRP_ADMIN" ||
+                          group.name.includes("시스템/운영") ||
+                          group.name.includes("관리자");
+
                         return (
                           <div
                             key={group.id}
                             onClick={() => toggleGroup(group.id)}
                             className={`p-4 rounded-xl border transition-all cursor-pointer select-none flex flex-col gap-3 ${
                               isAssigned
-                                ? "bg-[var(--surface)] border-[var(--brand)] shadow-sm ring-1 ring-[var(--brand)]/20"
+                                ? isAdminGroup
+                                  ? "bg-amber-50/50 border-amber-400 shadow-sm ring-1 ring-amber-300"
+                                  : "bg-[var(--surface)] border-[var(--brand)] shadow-sm ring-1 ring-[var(--brand)]/20"
                                 : "bg-[var(--surface)] border-[var(--line)] hover:border-[var(--brand)]/50 opacity-80 hover:opacity-100"
                             }`}
                           >
@@ -329,15 +433,24 @@ export function PermissionModal({
                                     type="checkbox"
                                     checked={isAssigned}
                                     onChange={() => {}} // Handled by container onClick
-                                    className="w-4 h-4 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] cursor-pointer"
+                                    className={`w-4 h-4 rounded cursor-pointer ${
+                                      isAdminGroup
+                                        ? "border-amber-400 text-amber-500 focus:ring-amber-400"
+                                        : "border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)]"
+                                    }`}
                                   />
                                 </div>
                                 <div>
-                                  <div className="flex items-center gap-2">
+                                  <div className="flex items-center gap-2 flex-wrap">
                                     <h4 className="font-bold text-sm text-[var(--foreground)]">{group.name}</h4>
                                     <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-soft)] text-[var(--muted)] border border-[var(--line)]">
                                       {group.code}
                                     </span>
+                                    {isAdminGroup && (
+                                      <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-bold bg-amber-100 text-amber-900 border border-amber-300">
+                                        👑 관리자 콘솔 접근 권한 그룹
+                                      </span>
+                                    )}
                                   </div>
                                   {group.description && (
                                     <p className="text-xs text-[var(--muted)] mt-1">{group.description}</p>
