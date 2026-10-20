@@ -48,6 +48,23 @@ export async function fetchMenusData() {
   return await getMenus();
 }
 
+export async function fetchProgramsScreenData() {
+  const { getPrograms } = await import("@/app/actions/admin-programs");
+  const [programs, menus] = await Promise.all([
+    getPrograms(),
+    getMenus(),
+  ]);
+  const mainMenus = menus.filter(
+    (m) => (m.type.includes("MAIN") || (!m.parentId && !m.path)) && m.type !== "PROGRAM"
+  );
+  return { programs, mainMenus };
+}
+
+export async function fetchMenuTreeScreenData() {
+  const { getMenuTreeData } = await import("@/app/actions/admin-menus");
+  return await getMenuTreeData();
+}
+
 export async function fetchLoginPolicyData() {
   return await getLoginPolicy();
 }
@@ -60,3 +77,4 @@ export async function updateLoginPolicyAction(policy: Partial<LoginPolicy>) {
 export async function fetchThemeData() {
   return await getThemeConfig();
 }
+

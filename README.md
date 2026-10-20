@@ -66,15 +66,16 @@ node scripts/sync-to-testdb.mjs
 ### 동기화 대상 객체:
 1. **저장 프로시저 (Stored Procedures):**
    - `DuksanBI_USER` (로그인 인증 및 패스워드 검증)
-   - `DuksanBI_SP_GetAccessibleMenus` (사용자/그룹별 메뉴 접근 권한 조회)
+   - `DuksanBI_SP_GetAccessibleMenus` (사용자/그룹별 메뉴 접근 권한 실시간 조회)
    - `DuksanBI_SP_GetMonthlyFinancialPosition` (월별 재무상태표 조회)
    - `DuksanBI_SP_GetMonthlyIncomeStatement` (월별 손익계산서 조회)
-2. **DuksanBI 전용 테이블 및 기본 데이터:**
-   - `DuksanBI_Menu` (메뉴 구조 24개 항목)
-   - `DuksanBI_PermissionGroup` (권한 그룹)
-   - `DuksanBI_GroupMenuPermission` / `DuksanBI_UserMenuPermission`
-   - `DuksanBI_UserGroupAssignment` (사용자-그룹 매핑)
-   - `DuksanBI_SystemSetting`, `DuksanBI_RevenueChannel`, `DuksanBI_AuditEvent`, 재무 테이블 등
+2. **DuksanBI 전용 테이블 (13종):**
+   - **K-System 3-Tier 메뉴 체계:** `DuksanBI_MenuFunction` (기능), `DuksanBI_MenuProcess` (프로세스 트리), `DuksanBI_Program` (화면 카탈로그), `DuksanBI_Menu` (메뉴 배포)
+   - **RBAC 역할 기반 권한:** `DuksanBI_PermissionGroup`, `DuksanBI_UserGroupAssignment`, `DuksanBI_GroupMenuPermission`, `DuksanBI_UserMenuPermission`
+   - **시스템 설정 및 보안 감사:** `DuksanBI_SystemSetting`, `DuksanBI_AuditEvent`
+   - **경영분석 및 재무 지표:** `DuksanBI_RevenueChannel`, `DuksanBI_MonthlyIncomeStatement`, `DuksanBI_MonthlyFinancialPosition`
+3. **데이터베이스 뷰 (3종):**
+   - `DuksanBI_V_ActiveMenuTree`, `DuksanBI_V_UserMenuAccessible`, `DuksanBI_V_MonthlyFinancialSummary`
 
 ---
 

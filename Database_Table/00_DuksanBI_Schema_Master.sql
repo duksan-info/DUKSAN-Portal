@@ -1,0 +1,592 @@
+/****** 
+    DuksanBI Enterprise Database Master Schema Script
+    Target DBMS : Microsoft SQL Server 2016+ (MSSQL)
+    Target DB   : DUKSAN / DuksanBI
+    Author      : DuksanBI Architecture Team
+    Date        : 2026-10-20
+    Version     : 1.0.0
+    Description : DuksanBI 시스템에서 사용되는 모든 테이블, 인덱스, 뷰, 제약조건, 프로시저 연동 스키마 통합 정의서
+******/
+
+SET ANSI_NULLS ON;
+GO
+SET QUOTED_IDENTIFIER ON;
+GO
+
+/* ==============================================================================
+   [스키마 총괄 목차 - Schema Catalog]
+   ------------------------------------------------------------------------------
+   No.  객체 유형  객체명                             용도 및 설명
+   ---  ---------  ---------------------------------  ----------------------------------
+   01.  TABLE      dbo.DuksanBI_SystemSetting         시스템 전역 환경설정 및 보안 정책
+   02.  TABLE      dbo.DuksanBI_MenuFunction          메뉴 대분류 기능 정의 (영업, 생산, 회계 등)
+   03.  TABLE      dbo.DuksanBI_MenuProcess           중/소분류 프로세스 계층 트리 구조
+   04.  TABLE      dbo.DuksanBI_Program               등록 가능한 웹 BI 화면 및 리포트 자산 카탈로그
+   05.  TABLE      dbo.DuksanBI_Menu                  3-Tier 연동 및 계층형 메뉴 배포 구조
+   06.  TABLE      dbo.DuksanBI_PermissionGroup      RBAC 역할 기반 권한 그룹 마스터
+   07.  TABLE      dbo.DuksanBI_UserGroupAssignment   사용자-권한 그룹 매핑 관계
+   08.  TABLE      dbo.DuksanBI_GroupMenuPermission   권한 그룹별 메뉴 인가 권한 매핑
+   09.  TABLE      dbo.DuksanBI_UserMenuPermission    사용자별 개별 직접 메뉴 권한 매핑
+   10.  TABLE      dbo.DuksanBI_AuditEvent            시스템 보안 및 데이터 변경 감사 로그
+   11.  TABLE      dbo.DuksanBI_RevenueChannel        채널별 매출 실적 및 전환율 분석 데이터
+   12.  TABLE      dbo.DuksanBI_MonthlyIncomeStatement 월별 손익계산서 (매출/원가/영업이익/순이익)
+   13.  TABLE      dbo.DuksanBI_MonthlyFinancialPosition 월별 재무상태표 (자산/부채/자본 대차대조표)
+   14.  REF_TABLE  dbo._TCAUser                       ERP 사용자 계정 마스터 (외래키 및 인증 연동)
+   15.  VIEW       dbo.DuksanBI_V_ActiveMenuTree      대메뉴-하위프로그램 계층 메뉴 트리 결합 뷰
+   16.  VIEW       dbo.DuksanBI_V_UserMenuAccessible  사용자별 인가 메뉴 및 권한 취득 경로 실시간 뷰
+   17.  VIEW       dbo.DuksanBI_V_MonthlyFinancialSummary 손익+재무상태표 통합 경영분석 지표 뷰
+   18.  PROCEDURE  dbo.DuksanBI_USER                  사용자 로그인 인증 및 SHA2_512 검증 프로시저
+   19.  PROCEDURE  dbo.DuksanBI_SP_GetAccessibleMenus 사용자 인가 메뉴 목록 반환 프로시저
+   20.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyFinancialPosition 월별 재무상태표 조회 프로시저
+   21.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyIncomeStatement   월별 손익계산서 조회 프로시저
+   ============================================================================== */
+
+PRINT N'>>> DuksanBI 스키마 배포를 시작합니다...';
+GO
+
+
+/* ==============================================================================
+   1. [TABLE] DuksanBI_SystemSetting
+   - 시스템 전역 환경설정, 패스워드 정책, 세션 정책 저장
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_SystemSetting', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_SystemSetting (
+        [key]       NVARCHAR(100)  NOT NULL,
+        [value]     NVARCHAR(MAX)  NOT NULL,
+        [updatedAt] DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_SystemSetting_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_SystemSetting PRIMARY KEY CLUSTERED ([key] ASC)
+    );
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_SystemSetting 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   2. [TABLE] DuksanBI_MenuFunction
+   - 메뉴 대분류 기능 정의 (영업관리, 생산관리, 회계관리, 구매관리 등)
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_MenuFunction', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_MenuFunction (
+        [functionId]   NVARCHAR(30)   NOT NULL,
+        [functionCode] NVARCHAR(50)   NOT NULL,
+        [functionName] NVARCHAR(100)  NOT NULL,
+        [sortOrder]    INT            NOT NULL CONSTRAINT DF_DuksanBI_MenuFunction_sortOrder DEFAULT (1000),
+        [wordName]     NVARCHAR(100)  NULL,
+        [isVisible]    BIT            NOT NULL CONSTRAINT DF_DuksanBI_MenuFunction_isVisible DEFAULT (1),
+        [appType]      NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanBI_MenuFunction_appType DEFAULT ('Web'),
+        [remark]       NVARCHAR(500)  NULL,
+        [lastUserId]   NVARCHAR(50)   NULL,
+        [updatedAt]    DATETIME2      NOT NULL CONSTRAINT DF_DuksanBI_MenuFunction_updatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanBI_MenuFunction PRIMARY KEY CLUSTERED ([functionId] ASC),
+        CONSTRAINT UQ_DuksanBI_MenuFunction_code UNIQUE NONCLUSTERED ([functionCode] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_MenuFunction_sortOrder 
+        ON dbo.DuksanBI_MenuFunction ([sortOrder] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_MenuFunction 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   3. [TABLE] DuksanBI_MenuProcess
+   - 중/소분류 프로세스 계층 트리 구조 (기본정보, 영업계획, 국내영업 등)
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_MenuProcess', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_MenuProcess (
+        [processId]         NVARCHAR(30)   NOT NULL,
+        [functionId]        NVARCHAR(30)   NOT NULL,
+        [parentProcessId]   NVARCHAR(30)   NULL,
+        [processName]       NVARCHAR(100)  NOT NULL,
+        [processSort]       INT            NOT NULL CONSTRAINT DF_DuksanBI_MenuProcess_processSort DEFAULT (1),
+        [wordName]          NVARCHAR(100)  NULL,
+        [defaultProgramId]  NVARCHAR(100)  NULL,
+        [remark]            NVARCHAR(500)  NULL,
+        CONSTRAINT PK_DuksanBI_MenuProcess PRIMARY KEY CLUSTERED ([processId] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_MenuProcess_func_parent 
+        ON dbo.DuksanBI_MenuProcess ([functionId] ASC, [parentProcessId] ASC, [processSort] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_MenuProcess 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   4. [TABLE] DuksanBI_Program
+   - 웹 BI 화면 및 리포트 자산 카탈로그 마스터
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_Program', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_Program (
+        [programId]    NVARCHAR(100)  NOT NULL,
+        [programCode]  NVARCHAR(100)  NOT NULL,
+        [programName]  NVARCHAR(200)  NOT NULL,
+        [category]     NVARCHAR(50)   NULL,     -- 업무 영역 ('sale', 'product', 'finance', 'system' 등)
+        [path]         NVARCHAR(500)  NOT NULL, -- Next.js 라우트 경로 (/user-dashboard/...)
+        [icon]         NVARCHAR(100)  NULL,
+        [description]  NVARCHAR(500)  NULL,
+        [isActive]     BIT            NOT NULL CONSTRAINT DF_DuksanBI_Program_isActive DEFAULT (1),
+        CONSTRAINT PK_DuksanBI_Program PRIMARY KEY CLUSTERED ([programId] ASC),
+        CONSTRAINT UQ_DuksanBI_Program_code UNIQUE NONCLUSTERED ([programCode] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_Program_cat_name 
+        ON dbo.DuksanBI_Program ([category] ASC, [programName] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_Program 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   5. [TABLE] DuksanBI_Menu
+   - 3-Tier K-System 아키텍처 연동 및 최종 메뉴 배치/트리 구조
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_Menu (
+        [id]         NVARCHAR(30)   NOT NULL,
+        [code]       NVARCHAR(100)  NOT NULL,
+        [name]       NVARCHAR(200)  NOT NULL,
+        [type]       NVARCHAR(50)   NOT NULL, -- 'SIDE_MAIN', 'SIDE_SUB', 'TOP_MAIN', 'TOP_SUB'
+        [category]   NVARCHAR(50)   NULL,     -- 업무 구분 ('sale', 'product', 'finance', 'system' 등)
+        [parentId]   NVARCHAR(100)  NULL,     -- 상위 메뉴 코드
+        [path]       NVARCHAR(500)  NULL,     -- 라우팅 경로
+        [icon]       NVARCHAR(100)  NULL,
+        [sortOrder]  INT            NOT NULL CONSTRAINT DF_DuksanBI_Menu_sortOrder DEFAULT (0),
+        -- 3-Tier K-System 매핑 컬럼
+        [functionId] NVARCHAR(30)   NULL,
+        [processId]  NVARCHAR(30)   NULL,
+        [programId]  NVARCHAR(100)  NULL,
+        [isVisible]  BIT            NOT NULL CONSTRAINT DF_DuksanBI_Menu_isVisible DEFAULT (1),
+        CONSTRAINT PK_DuksanBI_Menu PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_Menu_code UNIQUE NONCLUSTERED ([code] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_Menu_func_proc 
+        ON dbo.DuksanBI_Menu ([functionId] ASC, [processId] ASC, [programId] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_Menu_parentId 
+        ON dbo.DuksanBI_Menu ([parentId] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_Menu_type_sortOrder 
+        ON dbo.DuksanBI_Menu ([type] ASC, [sortOrder] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_Menu 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   3. [TABLE] DuksanBI_PermissionGroup
+   - 역할 기반 접근 제어 (RBAC) 권한 그룹
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_PermissionGroup', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_PermissionGroup (
+        [id]          NVARCHAR(30)   NOT NULL,
+        [code]        NVARCHAR(50)   NOT NULL,
+        [name]        NVARCHAR(100)  NOT NULL,
+        [description] NVARCHAR(500)  NULL,
+        [createdAt]   DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_PermissionGroup_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt]   DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_PermissionGroup_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_PermissionGroup PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_PermissionGroup_code UNIQUE NONCLUSTERED ([code] ASC)
+    );
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_PermissionGroup 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   4. [TABLE] DuksanBI_UserGroupAssignment
+   - 사용자(_TCAUser)와 권한 그룹(DuksanBI_PermissionGroup) 간 다대다 할당
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_UserGroupAssignment', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_UserGroupAssignment (
+        [id]      NVARCHAR(30)   NOT NULL,
+        [userId]  NVARCHAR(100)  NOT NULL,
+        [groupId] NVARCHAR(30)   NOT NULL,
+        CONSTRAINT PK_DuksanBI_UserGroupAssignment PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_UserGroupAssignment UNIQUE NONCLUSTERED ([userId] ASC, [groupId] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_UserGroupAssignment_userId 
+        ON dbo.DuksanBI_UserGroupAssignment ([userId] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_UserGroupAssignment_groupId 
+        ON dbo.DuksanBI_UserGroupAssignment ([groupId] ASC);
+
+    -- 외래키 (관계 제약조건)
+    IF OBJECT_ID(N'dbo.DuksanBI_PermissionGroup', N'U') IS NOT NULL
+    BEGIN
+        ALTER TABLE dbo.DuksanBI_UserGroupAssignment
+            ADD CONSTRAINT FK_DuksanBI_UserGroupAssignment_groupId 
+            FOREIGN KEY ([groupId]) REFERENCES dbo.DuksanBI_PermissionGroup([id]) ON DELETE CASCADE;
+    END
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_UserGroupAssignment 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   5. [TABLE] DuksanBI_GroupMenuPermission
+   - 권한 그룹별 메뉴 접근 권한 매핑
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_GroupMenuPermission', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_GroupMenuPermission (
+        [id]      NVARCHAR(30)  NOT NULL,
+        [groupId] NVARCHAR(30)  NOT NULL,
+        [menuId]  NVARCHAR(30)  NOT NULL,
+        CONSTRAINT PK_DuksanBI_GroupMenuPermission PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_GroupMenuPermission UNIQUE NONCLUSTERED ([groupId] ASC, [menuId] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_GroupMenuPermission_groupId 
+        ON dbo.DuksanBI_GroupMenuPermission ([groupId] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_GroupMenuPermission_menuId 
+        ON dbo.DuksanBI_GroupMenuPermission ([menuId] ASC);
+
+    IF OBJECT_ID(N'dbo.DuksanBI_PermissionGroup', N'U') IS NOT NULL
+    BEGIN
+        ALTER TABLE dbo.DuksanBI_GroupMenuPermission
+            ADD CONSTRAINT FK_DuksanBI_GroupMenuPermission_groupId 
+            FOREIGN KEY ([groupId]) REFERENCES dbo.DuksanBI_PermissionGroup([id]) ON DELETE CASCADE;
+    END
+
+    IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NOT NULL
+    BEGIN
+        ALTER TABLE dbo.DuksanBI_GroupMenuPermission
+            ADD CONSTRAINT FK_DuksanBI_GroupMenuPermission_menuId 
+            FOREIGN KEY ([menuId]) REFERENCES dbo.DuksanBI_Menu([id]) ON DELETE CASCADE;
+    END
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_GroupMenuPermission 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   6. [TABLE] DuksanBI_UserMenuPermission
+   - 특정 사용자에게 개별적으로 부여된 직접 메뉴 권한 매핑
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_UserMenuPermission', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_UserMenuPermission (
+        [id]     NVARCHAR(30)   NOT NULL,
+        [userId] NVARCHAR(100)  NOT NULL,
+        [menuId] NVARCHAR(30)   NOT NULL,
+        CONSTRAINT PK_DuksanBI_UserMenuPermission PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_UserMenuPermission UNIQUE NONCLUSTERED ([userId] ASC, [menuId] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_UserMenuPermission_userId 
+        ON dbo.DuksanBI_UserMenuPermission ([userId] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_UserMenuPermission_menuId 
+        ON dbo.DuksanBI_UserMenuPermission ([menuId] ASC);
+
+    IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NOT NULL
+    BEGIN
+        ALTER TABLE dbo.DuksanBI_UserMenuPermission
+            ADD CONSTRAINT FK_DuksanBI_UserMenuPermission_menuId 
+            FOREIGN KEY ([menuId]) REFERENCES dbo.DuksanBI_Menu([id]) ON DELETE CASCADE;
+    END
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_UserMenuPermission 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   7. [TABLE] DuksanBI_AuditEvent
+   - 시스템 내 관리자 작업, 권한 변경, 로그인 등 감사 추적 로그
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_AuditEvent', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_AuditEvent (
+        [id]         NVARCHAR(30)   NOT NULL,
+        [action]     NVARCHAR(100)  NOT NULL,
+        [actorEmail] NVARCHAR(200)  NOT NULL,
+        [target]     NVARCHAR(200)  NOT NULL,
+        [createdAt]  DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_AuditEvent_createdAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_AuditEvent PRIMARY KEY CLUSTERED ([id] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_AuditEvent_actorEmail 
+        ON dbo.DuksanBI_AuditEvent ([actorEmail] ASC);
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_AuditEvent_createdAt 
+        ON dbo.DuksanBI_AuditEvent ([createdAt] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_AuditEvent 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   8. [TABLE] DuksanBI_RevenueChannel
+   - 매출 채널별 통계 및 구매 전환율 실적 데이터
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_RevenueChannel', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_RevenueChannel (
+        [id]             NVARCHAR(30)   NOT NULL,
+        [channel]        NVARCHAR(100)  NOT NULL,
+        [orders]         INT            NOT NULL,
+        [conversionRate] DECIMAL(5, 2)  NOT NULL,
+        [revenueKrw]     BIGINT         NOT NULL,
+        [status]         NVARCHAR(50)   NOT NULL CONSTRAINT DF_DuksanBI_RevenueChannel_status DEFAULT (N'정상'),
+        [createdAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_RevenueChannel_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_RevenueChannel_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_RevenueChannel PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_RevenueChannel_channel UNIQUE NONCLUSTERED ([channel] ASC)
+    );
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_RevenueChannel 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   9. [TABLE] DuksanBI_MonthlyIncomeStatement
+   - 월별 손익계산서 재무 데이터 (매출액, 매출원가, 판관비, 영업이익, 순이익)
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_MonthlyIncomeStatement', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_MonthlyIncomeStatement (
+        [id]                   NVARCHAR(30)   NOT NULL,
+        [yearMonth]            NVARCHAR(10)   NOT NULL, -- 포맷: 'YYYY-MM' (예: '2026-03')
+        [revenue]              BIGINT         NOT NULL, -- 매출액
+        [cogs]                 BIGINT         NOT NULL, -- 매출원가 (Cost of Goods Sold)
+        [grossProfit]          BIGINT         NOT NULL, -- 매출총이익 (매출액 - 매출원가)
+        [operatingExpenses]    BIGINT         NOT NULL, -- 판매비와 관리비
+        [operatingIncome]      BIGINT         NOT NULL, -- 영업이익 (매출총이익 - 판관비)
+        [nonOperatingIncome]   BIGINT         NOT NULL CONSTRAINT DF_DuksanBI_MonthlyIncomeStatement_nonOperatingIncome DEFAULT (0), -- 영업외수익
+        [nonOperatingExpenses] BIGINT         NOT NULL CONSTRAINT DF_DuksanBI_MonthlyIncomeStatement_nonOperatingExpenses DEFAULT (0), -- 영업외비용
+        [netIncome]            BIGINT         NOT NULL, -- 당기순이익
+        [notes]                NVARCHAR(500)  NULL,     -- 특이사항 및 비고
+        [createdAt]            DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_MonthlyIncomeStatement_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt]            DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_MonthlyIncomeStatement_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_MonthlyIncomeStatement PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_MonthlyIncomeStatement_yearMonth UNIQUE NONCLUSTERED ([yearMonth] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_MonthlyIncomeStatement_yearMonth 
+        ON dbo.DuksanBI_MonthlyIncomeStatement ([yearMonth] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_MonthlyIncomeStatement 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   10. [TABLE] DuksanBI_MonthlyFinancialPosition
+   - 월별 재무상태표 (대차대조표: 자산총계, 부채총계, 자본총계)
+   ============================================================================== */
+IF OBJECT_ID(N'dbo.DuksanBI_MonthlyFinancialPosition', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_MonthlyFinancialPosition (
+        [id]                    NVARCHAR(30)   NOT NULL,
+        [yearMonth]             NVARCHAR(10)   NOT NULL, -- 포맷: 'YYYY-MM' (예: '2026-03')
+        [currentAssets]         BIGINT         NOT NULL, -- 유동자산
+        [nonCurrentAssets]      BIGINT         NOT NULL, -- 비유동자산
+        [totalAssets]           BIGINT         NOT NULL, -- 자산총계 (유동 + 비유동)
+        [currentLiabilities]    BIGINT         NOT NULL, -- 유동부채
+        [nonCurrentLiabilities] BIGINT         NOT NULL, -- 비유동부채
+        [totalLiabilities]      BIGINT         NOT NULL, -- 부채총계 (유동 + 비유동)
+        [capitalStock]          BIGINT         NOT NULL, -- 자본금
+        [capitalAdjustment]     BIGINT         NOT NULL CONSTRAINT DF_DuksanBI_MonthlyFinancialPosition_capitalAdjustment DEFAULT (0), -- 자본조정/기타
+        [retainedEarnings]      BIGINT         NOT NULL, -- 이익잉여금
+        [totalEquity]           BIGINT         NOT NULL, -- 자본총계 (자본금 + 자본조정 + 이익잉여금)
+        [notes]                 NVARCHAR(500)  NULL,     -- 특이사항 및 비고
+        [createdAt]             DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_MonthlyFinancialPosition_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt]             DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_MonthlyFinancialPosition_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_MonthlyFinancialPosition PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_MonthlyFinancialPosition_yearMonth UNIQUE NONCLUSTERED ([yearMonth] ASC)
+    );
+
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_MonthlyFinancialPosition_yearMonth 
+        ON dbo.DuksanBI_MonthlyFinancialPosition ([yearMonth] ASC);
+
+    PRINT N'[CREATE TABLE] dbo.DuksanBI_MonthlyFinancialPosition 생성 완료';
+END
+GO
+
+
+/* ==============================================================================
+   11. [VIEW 1] DuksanBI_V_ActiveMenuTree
+   - 1차 대메뉴와 2차 하위 프로그램을 조인하여 완성형 메뉴 트리를 제공하는 뷰
+   ============================================================================== */
+CREATE OR ALTER VIEW dbo.DuksanBI_V_ActiveMenuTree
+AS
+SELECT 
+    parent.[id]             AS ParentId,
+    parent.[code]           AS ParentCode,
+    parent.[name]           AS ParentName,
+    parent.[type]           AS ParentType,
+    parent.[icon]           AS ParentIcon,
+    parent.[sortOrder]      AS ParentSortOrder,
+    child.[id]              AS MenuId,
+    child.[code]            AS MenuCode,
+    child.[name]            AS MenuName,
+    child.[type]            AS MenuType,
+    child.[path]            AS ProgramPath,
+    child.[icon]            AS MenuIcon,
+    child.[sortOrder]       AS MenuSortOrder,
+    CASE 
+        WHEN child.[path] IS NOT NULL AND child.[path] <> '' THEN 1 
+        ELSE 0 
+    END                     AS HasExecutableRoute
+FROM dbo.[DuksanBI_Menu] parent WITH (NOLOCK)
+LEFT JOIN dbo.[DuksanBI_Menu] child WITH (NOLOCK) ON parent.[code] = child.[parentId]
+WHERE parent.[parentId] IS NULL OR parent.[parentId] = '';
+GO
+PRINT N'[CREATE VIEW] dbo.DuksanBI_V_ActiveMenuTree 생성 완료';
+GO
+
+
+/* ==============================================================================
+   12. [VIEW 2] DuksanBI_V_UserMenuAccessible
+   - 사용자별 인가된 메뉴와 권한 획득 출처(그룹 vs 개인)를 실시간 통합 조회하는 뷰
+   ============================================================================== */
+CREATE OR ALTER VIEW dbo.DuksanBI_V_UserMenuAccessible
+AS
+WITH GroupPermissions AS (
+    SELECT 
+        uga.userId,
+        pg.id       AS GroupId,
+        pg.code     AS GroupCode,
+        pg.name     AS GroupName,
+        gmp.menuId,
+        N'GROUP'    AS PermissionSource
+    FROM dbo.[DuksanBI_UserGroupAssignment] uga WITH (NOLOCK)
+    INNER JOIN dbo.[DuksanBI_PermissionGroup] pg WITH (NOLOCK) ON uga.groupId = pg.id
+    INNER JOIN dbo.[DuksanBI_GroupMenuPermission] gmp WITH (NOLOCK) ON pg.id = gmp.groupId
+),
+DirectPermissions AS (
+    SELECT 
+        ump.userId,
+        NULL        AS GroupId,
+        NULL        AS GroupCode,
+        NULL        AS GroupName,
+        ump.menuId,
+        N'DIRECT'   AS PermissionSource
+    FROM dbo.[DuksanBI_UserMenuPermission] ump WITH (NOLOCK)
+),
+Merged AS (
+    SELECT * FROM GroupPermissions
+    UNION ALL
+    SELECT * FROM DirectPermissions
+)
+SELECT 
+    u.[UserId],
+    u.[UserName],
+    u.[EmpSeq],
+    m.[id]          AS MenuId,
+    m.[code]        AS MenuCode,
+    m.[name]        AS MenuName,
+    m.[type]        AS MenuType,
+    m.[parentId]    AS ParentMenuCode,
+    m.[path]        AS ProgramPath,
+    m.[icon]        AS MenuIcon,
+    m.[sortOrder]   AS SortOrder,
+    p.[PermissionSource],
+    p.[GroupCode],
+    p.[GroupName]
+FROM Merged p
+INNER JOIN dbo.[_TCAUser] u WITH (NOLOCK) ON p.userId = u.UserId
+INNER JOIN dbo.[DuksanBI_Menu] m WITH (NOLOCK) ON p.menuId = m.id;
+GO
+PRINT N'[CREATE VIEW] dbo.DuksanBI_V_UserMenuAccessible 생성 완료';
+GO
+
+
+/* ==============================================================================
+   13. [VIEW 3] DuksanBI_V_MonthlyFinancialSummary
+   - 손익계산서와 재무상태표를 결합하여 수익성/안정성 재무비율을 자동 계산하는 뷰
+   ============================================================================== */
+CREATE OR ALTER VIEW dbo.DuksanBI_V_MonthlyFinancialSummary
+AS
+SELECT 
+    COALESCE(inc.[yearMonth], pos.[yearMonth]) AS YearMonth,
+    -- 손익계산서 지표
+    ISNULL(inc.[revenue], 0)                   AS Revenue,              -- 매출액
+    ISNULL(inc.[cogs], 0)                      AS CostOfGoodsSold,      -- 매출원가
+    ISNULL(inc.[grossProfit], 0)               AS GrossProfit,          -- 매출총이익
+    ISNULL(inc.[operatingExpenses], 0)         AS OperatingExpenses,    -- 판관비
+    ISNULL(inc.[operatingIncome], 0)           AS OperatingIncome,      -- 영업이익
+    ISNULL(inc.[netIncome], 0)                 AS NetIncome,            -- 당기순이익
+    -- 재무상태표 지표
+    ISNULL(pos.[currentAssets], 0)             AS CurrentAssets,        -- 유동자산
+    ISNULL(pos.[nonCurrentAssets], 0)          AS NonCurrentAssets,     -- 비유동자산
+    ISNULL(pos.[totalAssets], 0)               AS TotalAssets,          -- 자산총계
+    ISNULL(pos.[currentLiabilities], 0)        AS CurrentLiabilities,   -- 유동부채
+    ISNULL(pos.[nonCurrentLiabilities], 0)     AS NonCurrentLiabilities,-- 비유동부채
+    ISNULL(pos.[totalLiabilities], 0)          AS TotalLiabilities,     -- 부채총계
+    ISNULL(pos.[totalEquity], 0)               AS TotalEquity,          -- 자본총계
+    -- 파생 경영 분석 비율 (Analysis Ratios)
+    CASE 
+        WHEN ISNULL(inc.[revenue], 0) > 0 
+        THEN ROUND(CAST(inc.[operatingIncome] AS FLOAT) / CAST(inc.[revenue] AS FLOAT) * 100, 2)
+        ELSE 0 
+    END                                        AS OperatingMarginPct,   -- 영업이익률 (%)
+    CASE 
+        WHEN ISNULL(inc.[revenue], 0) > 0 
+        THEN ROUND(CAST(inc.[netIncome] AS FLOAT) / CAST(inc.[revenue] AS FLOAT) * 100, 2)
+        ELSE 0 
+    END                                        AS NetMarginPct,         -- 순이익률 (%)
+    CASE 
+        WHEN ISNULL(pos.[totalEquity], 0) > 0 
+        THEN ROUND(CAST(pos.[totalLiabilities] AS FLOAT) / CAST(pos.[totalEquity] AS FLOAT) * 100, 2)
+        ELSE 0 
+    END                                        AS DebtToEquityPct,      -- 부채비율 (%)
+    CASE 
+        WHEN ISNULL(pos.[currentLiabilities], 0) > 0 
+        THEN ROUND(CAST(pos.[currentAssets] AS FLOAT) / CAST(pos.[currentLiabilities] AS FLOAT) * 100, 2)
+        ELSE 0 
+    END                                        AS CurrentRatioPct       -- 유동비율 (%)
+FROM dbo.[DuksanBI_MonthlyIncomeStatement] inc WITH (NOLOCK)
+FULL OUTER JOIN dbo.[DuksanBI_MonthlyFinancialPosition] pos WITH (NOLOCK) 
+    ON inc.[yearMonth] = pos.[yearMonth];
+GO
+PRINT N'[CREATE VIEW] dbo.DuksanBI_V_MonthlyFinancialSummary 생성 완료';
+GO
+
+
+/* ==============================================================================
+   14. [초기 기본 시드 데이터 삽입 - Initial Seed Settings]
+   ============================================================================== */
+IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_SystemSetting WHERE [key] = N'serviceName')
+BEGIN
+    INSERT INTO dbo.DuksanBI_SystemSetting ([key], [value], [updatedAt])
+    VALUES 
+        (N'serviceName',       N'DuksanBI',          SYSUTCDATETIME()),
+        (N'timeZone',          N'Asia/Seoul',        SYSUTCDATETIME()),
+        (N'alertEmail',        N'ops@duksanbi.local',SYSUTCDATETIME()),
+        (N'sessionExpiry',     N'true',              SYSUTCDATETIME()),
+        (N'auditLog',          N'true',              SYSUTCDATETIME()),
+        (N'roleLimitedMenu',   N'true',              SYSUTCDATETIME()),
+        (N'pwMinLength',       N'8',                 SYSUTCDATETIME()),
+        (N'pwRequireSpecial',  N'true',              SYSUTCDATETIME()),
+        (N'pwRequireNumber',   N'true',              SYSUTCDATETIME()),
+        (N'pwRequireUpper',    N'false',             SYSUTCDATETIME()),
+        (N'pwMaxAgeDays',      N'90',                SYSUTCDATETIME()),
+        (N'pwHistoryCount',    N'3',                 SYSUTCDATETIME());
+    PRINT N'[SEED DATA] dbo.DuksanBI_SystemSetting 기본 설정값 주입 완료';
+END
+GO
+
+PRINT N'==============================================================================';
+PRINT N'>>> DuksanBI 데이터베이스 모든 테이블, 인덱스, 뷰 스키마 배포가 성공적으로 완료되었습니다.';
+PRINT N'==============================================================================';
+GO

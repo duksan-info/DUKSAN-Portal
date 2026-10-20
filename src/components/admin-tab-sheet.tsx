@@ -16,7 +16,9 @@ import {
   ShieldAlert, 
   ExternalLink,
   Lock,
-  Star
+  Star,
+  AppWindow,
+  FolderTree
 } from "lucide-react";
 
 import { getDatabaseDisplayName } from "@/lib/db-config";
@@ -72,11 +74,19 @@ export const ADMIN_AVAILABLE_SCREENS = [
     closable: true 
   },
   { 
+    code: "ADM_PROGRAMS", 
+    title: "프로그램 등록", 
+    href: "/admin/programs", 
+    category: "프로그램 및 환경설정",
+    icon: AppWindow,
+    closable: true 
+  },
+  { 
     code: "ADM_MENUS", 
-    title: "프로그램(메뉴) 관리", 
+    title: "시스템 메뉴 관리", 
     href: "/admin/menus", 
     category: "프로그램 및 환경설정",
-    icon: LayoutDashboard,
+    icon: FolderTree,
     closable: true 
   },
   { 

@@ -37,6 +37,9 @@ async function main() {
 
   // Tables to synchronize
   const tables = [
+    'DuksanBI_MenuFunction',
+    'DuksanBI_MenuProcess',
+    'DuksanBI_Program',
     'DuksanBI_Menu',
     'DuksanBI_PermissionGroup',
     'DuksanBI_UserGroupAssignment',
@@ -132,10 +135,10 @@ ${colDefs.join(',\n')}
   // 2. Install Stored Procedures
   console.log('\n2. Installing Stored Procedures in DUKSANTEST1...');
   const spFiles = [
-    'DuksanBI_USER.sql',
-    'DuksanBI_SP_GetAccessibleMenus.sql',
-    'DuksanBI_SP_GetMonthlyFinancialPosition.sql',
-    'DuksanBI_SP_GetMonthlyIncomeStatement.sql'
+    '01_DuksanBI_USER.sql',
+    '02_DuksanBI_SP_GetAccessibleMenus.sql',
+    '03_DuksanBI_SP_GetMonthlyFinancialPosition.sql',
+    '04_DuksanBI_SP_GetMonthlyIncomeStatement.sql'
   ];
 
   for (const f of spFiles) {

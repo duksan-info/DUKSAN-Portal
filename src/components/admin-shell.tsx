@@ -10,6 +10,7 @@ import { AuditScreen } from "@/components/admin/screens/audit-screen";
 import { UsersScreen } from "@/components/admin/screens/users-screen";
 import { PermissionGroupsScreen } from "@/components/admin/screens/permission-groups-screen";
 import { MenusScreen } from "@/components/admin/screens/menus-screen";
+import { ProgramsScreen } from "@/components/admin/screens/programs-screen";
 import { LoginPolicyScreen } from "@/components/admin/screens/login-policy-screen";
 import { ThemeScreen } from "@/components/admin/screens/theme-screen";
 import { 
@@ -94,6 +95,9 @@ function renderAdminScreenContent(
   }
   if (code === "ADM_GROUPS" || href === "/admin/permission-groups") {
     return <PermissionGroupsScreen refreshKey={refreshKey} />;
+  }
+  if (code === "ADM_PROGRAMS" || href === "/admin/programs") {
+    return <ProgramsScreen refreshKey={refreshKey} />;
   }
   if (code === "ADM_MENUS" || href === "/admin/menus") {
     return <MenusScreen refreshKey={refreshKey} />;

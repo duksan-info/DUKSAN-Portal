@@ -1,16 +1,13 @@
 /****** Object:  StoredProcedure [dbo].[DuksanBI_SP_GetMonthlyFinancialPosition]    
-      DuksanBI Stored Procedure
+      DuksanBI Stored Procedure - 연도/기간별 월별 재무상태표 (대차대조표) 조회
       Database: DUKSAN ERP MSSQL
 ******/
-SET ANSI_NULLS ON
+SET ANSI_NULLS ON;
 GO
-SET QUOTED_IDENTIFIER ON
-GO
-IF OBJECT_ID(N'dbo.DuksanBI_SP_GetMonthlyFinancialPosition', N'P') IS NOT NULL
-    DROP PROCEDURE dbo.DuksanBI_SP_GetMonthlyFinancialPosition;
+SET QUOTED_IDENTIFIER ON;
 GO
 
-CREATE PROCEDURE dbo.DuksanBI_SP_GetMonthlyFinancialPosition
+CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_GetMonthlyFinancialPosition
     @Year NVARCHAR(10) = NULL
 AS
 BEGIN

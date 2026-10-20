@@ -31,7 +31,9 @@ import {
   Trash2,
   Plus,
   FolderPlus,
-  CheckCircle2
+  CheckCircle2,
+  AppWindow,
+  FolderTree
 } from "lucide-react";
 import { ADMIN_AVAILABLE_SCREENS, type AdminUser as AuthUser } from "@/components/admin-tab-sheet";
 import { type AdminFavoriteFolder, type AdminFavoriteScreen } from "@/components/admin-shell";
@@ -72,7 +74,8 @@ const ADMIN_MENU_CATEGORIES: AdminCategory[] = [
     id: "CAT_SYSTEM",
     name: "프로그램 및 환경설정",
     items: [
-      { code: "ADM_MENUS", name: "프로그램(메뉴) 관리", href: "/admin/menus", icon: LayoutDashboard },
+      { code: "ADM_PROGRAMS", name: "프로그램 등록", href: "/admin/programs", icon: AppWindow },
+      { code: "ADM_MENUS", name: "시스템 메뉴 관리", href: "/admin/menus", icon: FolderTree },
       { code: "ADM_POLICY", name: "로그인 보안 정책", href: "/admin/settings/login-policy", icon: ShieldAlert },
       { code: "ADM_THEME", name: "시스템 환경설정", href: "/admin/settings/theme", icon: Sliders },
     ]
