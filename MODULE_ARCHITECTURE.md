@@ -17,6 +17,7 @@ DuksanBI 시스템은 여러 개발자가 각 업무 영역(모듈)을 독립적
 | **예산** | `budget` | `src/components/erp/screens/budget/` | `src/app/actions/budget/` | `/user-dashboard/budget/...` | 부서별 예산 편성, 집행 실적, 예실 대비 분석 |
 | **원가** | `cost` | `src/components/erp/screens/cost/` | `src/app/actions/cost/` | `/user-dashboard/cost/...` | 제조원가명세서, 제품별 원가 분석, 간접비 배부 |
 | **인사** | `hr` | `src/components/erp/screens/hr/` | `src/app/actions/hr/` | `/user-dashboard/hr/...` | 사원 정보 대장, 부서 조직도, 근태 집계 |
+| **실험실** | `lab` | `src/components/erp/screens/lab/` | `src/app/actions/lab/` | `/user-dashboard/lab/...` | 실험 일지, 시험 성적서, 원료/시약 분석, 품질 검사(LIMS) 및 연구 개발(R&D) |
 | **시스템** | `system` | `src/components/erp/screens/system/` | `src/app/actions/system/` | `/admin/...` | 메뉴 관리, 프로그램 등록, 사용자/권한 그룹 설정 |
 | **공통** | `common` | `src/components/erp/screens/common/` | `src/app/actions/common/` | `/user-dashboard` | 포털 대시보드 홈, 통합 공지사항, 개인 환경설정 |
 

@@ -17,7 +17,7 @@ export default async function UserDashboardPage({ searchParams }: Props) {
     return <DefaultDashboard />;
   }
 
-  if (activeMenu === "TOP_PERFORMANCE") {
+  if (activeMenu === "PERFORMANCE") {
     return <PerformanceDashboard />;
   }
 

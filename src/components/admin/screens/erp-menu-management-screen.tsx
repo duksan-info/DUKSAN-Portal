@@ -7,6 +7,7 @@ import {
   Plus,
   Folder,
   FolderOpen,
+  FolderPlus,
   ChevronRight,
   ChevronDown,
   ArrowRight,
@@ -14,7 +15,15 @@ import {
   FileText,
   Layers,
   FilePlus,
-  Scissors
+  Scissors,
+  Trash2,
+  Edit2,
+  ArrowUp,
+  ArrowDown,
+  Check,
+  X,
+  FolderCheck,
+  RefreshCw,
 } from "lucide-react";
 import {
   getBiMenuFunctions,
@@ -24,6 +33,11 @@ import {
   saveBiMenuProcesses,
   deleteBiMenuProcess,
   getBiMenuProgramTree,
+  createBiMenuProcess,
+  renameBiMenuProcess,
+  reorderBiMenuProcess,
+  reorderBiAssignedProgram,
+  createQuickBiMenuFunction,
   searchBiPrograms,
   getBiProgramCatalogMasterTree,
   assignBiProgramToProcess,
@@ -34,7 +48,7 @@ import {
   type BiAssignedProgramItem,
   type BiProgramCatalogCategory,
 } from "@/app/actions/admin-bi-menus";
-import { showConfirm } from "@/components/ui/confirm-modal";
+import { showConfirm, showAlert } from "@/components/ui/confirm-modal";
 
 const APP_TYPE_OPTIONS = [
   { value: "Web", label: "Web (웹 BI)" },
@@ -907,18 +921,52 @@ export function MenuProcessRegistryTab() {
 ========================================================================= */
 export function MenuProgramAssignmentTab() {
   const [functions, setFunctions] = useState<BiMenuFunctionItem[]>([]);
-  const [selectedFuncId, setSelectedFuncId] = useState<string>("FN_SALE");
+  // 기본값을 "ALL"로 하여 전체 대메뉴(기능)부터 중메뉴(프로세스), 화면까지 전체 계층 구조를 한눈에 볼 수 있도록 함
+  const [selectedFuncId, setSelectedFuncId] = useState<string>("ALL");
 
   // 좌측 프로세스 및 할당된 프로그램 트리
   const [processes, setProcesses] = useState<BiMenuProcessItem[]>([]);
   const [assignedPrograms, setAssignedPrograms] = useState<BiAssignedProgramItem[]>([]);
   const [selectedTreeItem, setSelectedTreeItem] = useState<{
-    type: "PROCESS" | "PROGRAM";
-    processId: string;
+    type: "FUNCTION" | "PROCESS" | "PROGRAM";
+    functionId: string;
+    processId?: string;
     menuId?: string;
     programId?: string;
     name?: string;
   } | null>(null);
+
+  // 트리 노드 펼침/접힘 상태
+  const [expandedNodes, setExpandedNodes] = useState<Record<string, boolean>>({});
+
+  // 트리 내 검색 필터
+  const [treeSearchTerm, setTreeSearchTerm] = useState("");
+
+  // 인라인 폴더(프로세스)명 수정 상태
+  const [editingProcessId, setEditingProcessId] = useState<string | null>(null);
+  const [editingProcessName, setEditingProcessName] = useState<string>("");
+
+  // 새 폴더(프로세스) 추가 모달
+  const [addFolderModal, setAddFolderModal] = useState<{
+    isOpen: boolean;
+    functionId: string;
+    parentProcessId: string | null;
+    processName: string;
+  }>({
+    isOpen: false,
+    functionId: "",
+    parentProcessId: null,
+    processName: "",
+  });
+
+  // 새 대메뉴(기능) 추가 모달
+  const [addFuncModal, setAddFuncModal] = useState<{
+    isOpen: boolean;
+    functionName: string;
+  }>({
+    isOpen: false,
+    functionName: "",
+  });
 
   // 중앙 추가조회조건 및 검색 결과
   const [searchQuery, setSearchQuery] = useState("");
@@ -932,37 +980,63 @@ export function MenuProgramAssignmentTab() {
     sale: true,
     finance: true,
     system: true,
+    lab: true,
   });
 
   const [isPending, startTransition] = useTransition();
 
-  // 초기 메뉴기능 및 마스터 카탈로그 로드
+  // 트리 데이터 로드 (기능, 프로세스, 할당 프로그램)
+  const loadMenuTree = useCallback((funcId?: string) => {
+    startTransition(async () => {
+      const res = await getBiMenuProgramTree(funcId || "ALL");
+      if (res.functions && res.functions.length > 0) {
+        setFunctions(res.functions);
+      }
+      setProcesses(res.processes);
+      setAssignedPrograms(res.assignedPrograms);
+
+      // 기본적으로 모든 기능과 최상위 프로세스는 펼쳐둠
+      setExpandedNodes((prev) => {
+        const next = { ...prev };
+        res.functions.forEach((f) => {
+          if (next[f.functionId] === undefined) next[f.functionId] = true;
+        });
+        res.processes.forEach((p) => {
+          if (!p.parentProcessId && next[p.processId] === undefined) {
+            next[p.processId] = true;
+          }
+        });
+        return next;
+      });
+    });
+  }, []);
+
+  // 초기 로드
   useEffect(() => {
     startTransition(async () => {
       const funcs = await getBiMenuFunctions();
       setFunctions(funcs);
-      if (funcs.length > 0 && !funcs.some((f) => f.functionId === "FN_SALE")) {
-        setSelectedFuncId(funcs[0].functionId);
-      }
+      loadMenuTree(selectedFuncId);
       const cats = await getBiProgramCatalogMasterTree();
       setMasterCategories(cats);
     });
-  }, []);
+  }, [loadMenuTree, selectedFuncId]);
 
-  // 선택된 메뉴기능의 좌측 프로세스-프로그램 트리 로드
-  const loadMenuTree = useCallback((funcId: string) => {
-    startTransition(async () => {
-      const res = await getBiMenuProgramTree(funcId);
-      setProcesses(res.processes);
-      setAssignedPrograms(res.assignedPrograms);
-    });
-  }, []);
+  // 트리 노드 접힘/펼침 토글
+  const toggleNode = (nodeId: string) => {
+    setExpandedNodes((prev) => ({
+      ...prev,
+      [nodeId]: !prev[nodeId],
+    }));
+  };
 
-  useEffect(() => {
-    if (selectedFuncId) {
-      loadMenuTree(selectedFuncId);
-    }
-  }, [selectedFuncId, loadMenuTree]);
+  // 모든 노드 펼치기 / 접기
+  const handleExpandAll = (expand: boolean) => {
+    const next: Record<string, boolean> = {};
+    functions.forEach((f) => (next[f.functionId] = expand));
+    processes.forEach((p) => (next[p.processId] = expand));
+    setExpandedNodes(next);
+  };
 
   // 프로그램 검색 실행
   const handleSearchPrograms = () => {
@@ -970,7 +1044,7 @@ export function MenuProgramAssignmentTab() {
       const res = await searchBiPrograms({
         codeOrName: searchQuery,
         unassignedOnly,
-        functionId: selectedFuncId,
+        functionId: selectedFuncId === "ALL" ? undefined : selectedFuncId,
       });
       setSearchResults(res);
       if (res.length > 0) setSelectedSearchPgm(res[0]);
@@ -978,49 +1052,205 @@ export function MenuProgramAssignmentTab() {
   };
 
   // 셔틀 버튼 동작:
-  // [ ← ] : 우측 또는 검색에서 선택된 프로그램을 좌측 선택된 프로세스 노드에 추가
-  const handleAssignProgram = async () => {
-    if (!selectedSearchPgm) {
-      alert("배치할 프로그램을 먼저 선택해 주세요.");
-      return;
-    }
-    if (!selectedTreeItem) {
-      alert("좌측 트리에서 프로그램을 배치할 프로세스 폴더를 선택해 주세요.");
+  // [ ← 할당 ] : 우측 또는 검색에서 선택된 프로그램을 좌측 선택된 프로세스 노드에 추가
+  const handleAssignProgram = async (programToAssign?: BiProgramItem) => {
+    const pgm = programToAssign || selectedSearchPgm;
+    if (!pgm) {
+      await showAlert("배치할 프로그램을 먼저 선택해 주세요.");
       return;
     }
 
+    if (!selectedTreeItem || selectedTreeItem.type !== "PROCESS" || !selectedTreeItem.processId) {
+      await showAlert("좌측 메뉴 계층 구조에서 프로그램을 배치할 프로세스 폴더를 먼저 선택해 주세요.");
+      return;
+    }
+
+    const targetFuncId = selectedTreeItem.functionId;
     const targetProcessId = selectedTreeItem.processId;
+
     const res = await assignBiProgramToProcess({
-      functionId: selectedFuncId,
+      functionId: targetFuncId,
       processId: targetProcessId,
-      programId: selectedSearchPgm.programId,
+      programId: pgm.programId,
     });
+
     if (res.success) {
       loadMenuTree(selectedFuncId);
+      const cats = await getBiProgramCatalogMasterTree();
+      setMasterCategories(cats);
+      handleSearchPrograms();
     } else {
-      alert(res.error || "배치 실패");
+      await showAlert(res.error || "배치 실패");
     }
   };
 
-  // [ → ] : 좌측 트리에서 선택된 프로그램 할당 제외
-  const handleDetachProgram = async () => {
-    if (!selectedTreeItem || selectedTreeItem.type !== "PROGRAM" || !selectedTreeItem.menuId) {
-      alert("제외할 배치 프로그램을 좌측 트리에서 선택해 주세요.");
+  // [ 해제 → ] : 좌측 트리에서 선택된 프로그램 할당 제외
+  const handleDetachProgram = async (specificMenuId?: string) => {
+    const menuId = specificMenuId || (selectedTreeItem?.type === "PROGRAM" ? selectedTreeItem.menuId : null);
+    if (!menuId) {
+      await showAlert("제외할 배치 프로그램을 좌측 트리에서 선택해 주세요.");
       return;
     }
 
-    const res = await detachBiProgramFromProcess(selectedTreeItem.menuId);
+    const confirmed = await showConfirm("선택한 프로그램을 이 프로세스 메뉴에서 제외하시겠습니까?");
+    if (!confirmed) return;
+
+    const res = await detachBiProgramFromProcess(menuId);
     if (res.success) {
-      setSelectedTreeItem(null);
+      if (selectedTreeItem?.menuId === menuId) {
+        setSelectedTreeItem(null);
+      }
       loadMenuTree(selectedFuncId);
+      const cats = await getBiProgramCatalogMasterTree();
+      setMasterCategories(cats);
+      handleSearchPrograms();
     } else {
-      alert(res.error || "제외 실패");
+      await showAlert(res.error || "제외 실패");
     }
   };
 
-  const rootProcesses = useMemo(() => {
-    return processes.filter((p) => !p.parentProcessId);
-  }, [processes]);
+  // 새 폴더(프로세스) 모달 열기
+  const handleOpenAddFolderModal = (funcId?: string, parentProcId?: string | null) => {
+    const targetFunc =
+      funcId ||
+      (selectedTreeItem ? selectedTreeItem.functionId : selectedFuncId !== "ALL" ? selectedFuncId : functions[0]?.functionId || "FN_SALE");
+
+    setAddFolderModal({
+      isOpen: true,
+      functionId: targetFunc,
+      parentProcessId: parentProcId !== undefined ? parentProcId : selectedTreeItem?.type === "PROCESS" ? selectedTreeItem.processId || null : null,
+      processName: "",
+    });
+  };
+
+  // 새 폴더(프로세스) 생성 제출
+  const handleSubmitAddFolder = async () => {
+    if (!addFolderModal.processName.trim()) {
+      await showAlert("폴더(프로세스)명을 입력해 주세요.");
+      return;
+    }
+    if (!addFolderModal.functionId) {
+      await showAlert("소속 메뉴기능을 선택해 주세요.");
+      return;
+    }
+
+    const res = await createBiMenuProcess({
+      functionId: addFolderModal.functionId,
+      processName: addFolderModal.processName.trim(),
+      parentProcessId: addFolderModal.parentProcessId,
+    });
+
+    if (res.success && res.process) {
+      setAddFolderModal((prev) => ({ ...prev, isOpen: false, processName: "" }));
+      // 상위 부모 및 본인 노드 펼침
+      setExpandedNodes((prev) => ({
+        ...prev,
+        [addFolderModal.functionId]: true,
+        ...(addFolderModal.parentProcessId ? { [addFolderModal.parentProcessId]: true } : {}),
+        [res.process!.processId]: true,
+      }));
+      // 새로 만든 폴더 선택
+      setSelectedTreeItem({
+        type: "PROCESS",
+        functionId: res.process.functionId,
+        processId: res.process.processId,
+        name: res.process.processName,
+      });
+      loadMenuTree(selectedFuncId);
+    } else {
+      await showAlert(res.error || "폴더 생성 실패");
+    }
+  };
+
+  // 폴더 이름 변경 시작
+  const handleStartRename = (proc: BiMenuProcessItem) => {
+    setEditingProcessId(proc.processId);
+    setEditingProcessName(proc.processName);
+  };
+
+  // 폴더 이름 변경 저장
+  const handleSaveRename = async (processId: string) => {
+    if (!editingProcessName.trim()) {
+      await showAlert("변경할 폴더명을 입력해 주세요.");
+      return;
+    }
+
+    const res = await renameBiMenuProcess({
+      processId,
+      processName: editingProcessName.trim(),
+    });
+
+    if (res.success) {
+      setEditingProcessId(null);
+      loadMenuTree(selectedFuncId);
+    } else {
+      await showAlert(res.error || "폴더명 변경 실패");
+    }
+  };
+
+  // 폴더 삭제
+  const handleDeleteProcess = async (proc: BiMenuProcessItem) => {
+    const confirmed = await showConfirm({
+      title: "프로세스 폴더 삭제",
+      message: `"${proc.processName}" 폴더를 정말 삭제하시겠습니까?\n하위 하위폴더 및 배치된 프로그램 메뉴 연결이 모두 해제됩니다.`,
+      variant: "danger",
+    });
+    if (!confirmed) return;
+
+    const res = await deleteBiMenuProcess(proc.processId);
+    if (res.success) {
+      if (selectedTreeItem?.processId === proc.processId) {
+        setSelectedTreeItem(null);
+      }
+      loadMenuTree(selectedFuncId);
+    } else {
+      await showAlert(res.error || "폴더 삭제 실패");
+    }
+  };
+
+  // 폴더 순서 이동 (위/아래)
+  const handleReorderProcess = async (processId: string, direction: "UP" | "DOWN") => {
+    const res = await reorderBiMenuProcess({ processId, direction });
+    if (res.success) {
+      loadMenuTree(selectedFuncId);
+    }
+  };
+
+  // 배치 프로그램 순서 이동 (위/아래)
+  const handleReorderProgram = async (menuId: string, direction: "UP" | "DOWN") => {
+    const res = await reorderBiAssignedProgram({ menuId, direction });
+    if (res.success) {
+      loadMenuTree(selectedFuncId);
+    }
+  };
+
+  // 새 대메뉴(기능) 추가 제출
+  const handleSubmitAddFunc = async () => {
+    if (!addFuncModal.functionName.trim()) {
+      await showAlert("메뉴기능명을 입력해 주세요.");
+      return;
+    }
+
+    const res = await createQuickBiMenuFunction({ functionName: addFuncModal.functionName.trim() });
+    if (res.success && res.function) {
+      setAddFuncModal({ isOpen: false, functionName: "" });
+      setExpandedNodes((prev) => ({ ...prev, [res.function!.functionId]: true }));
+      setSelectedTreeItem({
+        type: "FUNCTION",
+        functionId: res.function.functionId,
+        name: res.function.functionName,
+      });
+      loadMenuTree(selectedFuncId);
+    } else {
+      await showAlert(res.error || "기능 생성 실패");
+    }
+  };
+
+  // 필터링된 기능 목록
+  const displayedFunctions = useMemo(() => {
+    if (selectedFuncId === "ALL") return functions;
+    return functions.filter((f) => f.functionId === selectedFuncId);
+  }, [functions, selectedFuncId]);
 
   return (
     <div className="space-y-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 shadow-sm">
@@ -1031,32 +1261,44 @@ export function MenuProgramAssignmentTab() {
             onClick={() => loadMenuTree(selectedFuncId)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] transition-colors cursor-pointer"
           >
-            <Search className="size-3.5 text-blue-600" />
-            <span>조회</span>
+            <RefreshCw className={`size-3.5 text-blue-600 ${isPending ? "animate-spin" : ""}`} />
+            <span>새로고침</span>
           </button>
 
           <button
-            onClick={() => alert("메뉴 구성이 성공적으로 동기화되었습니다.")}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] text-emerald-600 transition-colors cursor-pointer"
+            onClick={() => handleOpenAddFolderModal()}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded bg-amber-500 hover:bg-amber-600 text-white shadow-xs transition-colors cursor-pointer"
           >
-            <Save className="size-3.5" />
-            <span>저장</span>
+            <FolderPlus className="size-3.5" />
+            <span>+ 새 프로세스(폴더) 추가</span>
+          </button>
+
+          <button
+            onClick={() => setAddFuncModal({ isOpen: true, functionName: "" })}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] text-purple-600 transition-colors cursor-pointer"
+          >
+            <Plus className="size-3.5" />
+            <span>+ 대메뉴(기능) 추가</span>
           </button>
         </div>
 
-        {/* 메뉴기능 드롭다운 조회조건 */}
+        {/* 메뉴기능 선택 조회조건 드롭다운 */}
         <div className="flex items-center gap-2 text-xs">
-          <span className="font-semibold text-[var(--muted)]">조회조건</span>
+          <span className="font-semibold text-[var(--muted)]">조회 필터:</span>
           <div className="flex items-center gap-1">
-            <span className="text-[var(--foreground)] font-bold">메뉴기능:</span>
             <select
               value={selectedFuncId}
-              onChange={(e) => setSelectedFuncId(e.target.value)}
-              className="h-7 px-2.5 rounded border border-[var(--line)] bg-[var(--surface-soft)] text-xs font-bold text-blue-600 focus:outline-none focus:border-[var(--brand)] cursor-pointer"
+              onChange={(e) => {
+                const val = e.target.value;
+                setSelectedFuncId(val);
+                loadMenuTree(val);
+              }}
+              className="h-8 px-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] text-xs font-bold text-blue-600 focus:outline-none focus:border-[var(--brand)] cursor-pointer"
             >
+              <option value="ALL">🌐 전체 기능 보기 (All Tree)</option>
               {functions.map((fn) => (
                 <option key={fn.functionId} value={fn.functionId}>
-                  {fn.functionName}
+                  📁 {fn.functionName}
                 </option>
               ))}
             </select>
@@ -1064,155 +1306,602 @@ export function MenuProgramAssignmentTab() {
         </div>
       </div>
 
-      {/* 3단 셔틀 레이아웃: 좌측 트리(4/12) + 중앙 셔틀/검색(4/12) + 우측 시스템 마스터(4/12) */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-[600px]">
-        {/* 좌측 (4/12): 메뉴 프로세스 & 등록된 프로그램 트리 */}
-        <div className="lg:col-span-4 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden">
-          <div className="bg-[var(--surface-soft)] px-3 py-2 border-b border-[var(--line)] text-xs font-bold text-[var(--foreground)] flex items-center justify-between">
+      {/* 3단 셔틀 레이아웃: 좌측 메뉴계층구조(5/12) + 중앙 셔틀/검색(3/12) + 우측 화면 카탈로그(4/12) */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 min-h-[640px]">
+        {/* 좌측 (5/12): 메뉴 계층 구조 (대분류-중분류-화면) & 직접 편집 UI */}
+        <div className="lg:col-span-5 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden bg-[var(--surface)]">
+          {/* 좌측 패널 헤더 */}
+          <div className="bg-[var(--surface-soft)] px-3 py-2 border-b border-[var(--line)] flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <FolderOpen className="size-4 text-amber-500" />
-              <span>메뉴 계층 구조</span>
+              <span className="font-bold text-xs text-[var(--foreground)]">메뉴 계층 구조</span>
+              <span className="text-[10px] text-[var(--muted)] font-normal">
+                (대메뉴 &gt; 프로세스 &gt; 화면)
+              </span>
             </div>
-            <span className="text-[11px] font-normal text-[var(--muted)]">프로세스 & 화면</span>
+            <div className="flex items-center gap-1 text-[11px]">
+              <button
+                onClick={() => handleExpandAll(true)}
+                className="px-1.5 py-0.5 rounded text-[10px] text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface)] cursor-pointer"
+                title="모두 펼치기"
+              >
+                모두 펼침
+              </button>
+              <span className="text-slate-300">|</span>
+              <button
+                onClick={() => handleExpandAll(false)}
+                className="px-1.5 py-0.5 rounded text-[10px] text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--surface)] cursor-pointer"
+                title="모두 접기"
+              >
+                모두 접음
+              </button>
+            </div>
           </div>
 
-          <div className="p-2 overflow-y-auto flex-1 max-h-[600px] text-xs space-y-1">
-            {rootProcesses.map((root) => {
-              const childProcs = processes.filter((p) => p.parentProcessId === root.processId);
-              const rootPrograms = assignedPrograms.filter((m) => m.processId === root.processId);
+          {/* 트리 내부 빠른 검색바 */}
+          <div className="p-2 border-b border-[var(--line)] bg-[var(--surface)]">
+            <div className="relative">
+              <Search className="absolute left-2.5 top-2 size-3.5 text-[var(--muted)]" />
+              <input
+                type="text"
+                value={treeSearchTerm}
+                onChange={(e) => setTreeSearchTerm(e.target.value)}
+                placeholder="계층 트리 내 폴더/화면 검색..."
+                className="w-full h-7 pl-8 pr-2 text-xs rounded border border-[var(--line)] bg-[var(--surface-soft)] focus:outline-none focus:border-[var(--brand)]"
+              />
+              {treeSearchTerm && (
+                <button
+                  onClick={() => setTreeSearchTerm("")}
+                  className="absolute right-2 top-1.5 text-slate-400 hover:text-slate-600 text-xs"
+                >
+                  ✕
+                </button>
+              )}
+            </div>
+          </div>
 
-              return (
-                <div key={root.processId} className="space-y-0.5">
-                  <div
-                    onClick={() =>
-                      setSelectedTreeItem({
-                        type: "PROCESS",
-                        processId: root.processId,
-                        name: root.processName,
-                      })
-                    }
-                    className={`flex items-center gap-1.5 py-1 px-2 rounded cursor-pointer transition-colors ${
-                      selectedTreeItem?.processId === root.processId && selectedTreeItem?.type === "PROCESS"
-                        ? "bg-amber-100 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200 font-bold"
-                        : "hover:bg-[var(--surface-soft)] text-[var(--foreground)] font-semibold"
-                    }`}
-                  >
-                    <Folder className="size-3.5 text-amber-500" />
-                    <span>{root.processName}</span>
-                  </div>
+          {/* 계층 구조 트리 본체 */}
+          <div className="p-2 overflow-y-auto flex-1 max-h-[580px] text-xs space-y-1">
+            {displayedFunctions.length === 0 ? (
+              <div className="p-8 text-center text-xs text-[var(--muted)]">
+                등록된 메뉴기능이 없습니다. 상단 [+ 대메뉴 추가] 버튼을 눌러보세요.
+              </div>
+            ) : (
+              displayedFunctions.map((fn) => {
+                const fnProcs = processes.filter((p) => p.functionId === fn.functionId);
+                const rootProcs = fnProcs.filter((p) => !p.parentProcessId);
+                const fnPrograms = assignedPrograms.filter((m) => m.functionId === fn.functionId);
+                const isFnExpanded = Boolean(expandedNodes[fn.functionId]);
+                const isFnSelected =
+                  selectedTreeItem?.type === "FUNCTION" && selectedTreeItem.functionId === fn.functionId;
 
-                  <div className="pl-4 border-l border-[var(--line)] ml-2 space-y-0.5">
-                    {rootPrograms.map((prog) => {
-                      const isProgSelected =
-                        selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId === prog.menuId;
-                      return (
-                        <div
-                          key={`prog-${prog.menuId}`}
-                          onClick={() =>
-                            setSelectedTreeItem({
-                              type: "PROGRAM",
-                              processId: root.processId,
-                              menuId: prog.menuId,
-                              programId: prog.programId,
-                              name: prog.programName,
-                            })
-                          }
-                          className={`flex items-center gap-1.5 py-0.5 px-2 rounded cursor-pointer text-[11px] ${
-                            isProgSelected
-                              ? "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold"
-                              : "hover:bg-[var(--surface-soft)] text-emerald-700 dark:text-emerald-400"
-                          }`}
+                // 검색어 매칭 필터링
+                if (treeSearchTerm.trim()) {
+                  const s = treeSearchTerm.toLowerCase();
+                  const matchesFn = fn.functionName.toLowerCase().includes(s);
+                  const matchesProc = fnProcs.some((p) => p.processName.toLowerCase().includes(s));
+                  const matchesProg = fnPrograms.some((m) => m.programName.toLowerCase().includes(s));
+                  if (!matchesFn && !matchesProc && !matchesProg) return null;
+                }
+
+                return (
+                  <div key={fn.functionId} className="border border-[var(--line)]/60 rounded-md overflow-hidden bg-[var(--surface-soft)]/20 mb-1.5">
+                    {/* 1단계: 메뉴기능(대분류) 노드 */}
+                    <div
+                      className={`group flex items-center justify-between py-1.5 px-2 cursor-pointer transition-colors border-b ${
+                        isFnSelected
+                          ? "bg-purple-100 dark:bg-purple-950/40 border-purple-300 text-purple-900 dark:text-purple-200 font-extrabold"
+                          : "hover:bg-[var(--surface-soft)] border-transparent text-[var(--foreground)] font-bold"
+                      }`}
+                      onClick={() =>
+                        setSelectedTreeItem({
+                          type: "FUNCTION",
+                          functionId: fn.functionId,
+                          name: fn.functionName,
+                        })
+                      }
+                    >
+                      <div className="flex items-center gap-1.5 min-w-0">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            toggleNode(fn.functionId);
+                          }}
+                          className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/5 text-[var(--muted)]"
                         >
-                          <FileText className="size-3 text-emerald-600 shrink-0" />
-                          <span className="truncate">{prog.programName}</span>
-                        </div>
-                      );
-                    })}
+                          {isFnExpanded ? <ChevronDown className="size-3.5" /> : <ChevronRight className="size-3.5" />}
+                        </button>
+                        <Folder className="size-4 text-purple-600 shrink-0" />
+                        <span className="truncate">{fn.functionName}</span>
+                        <span className="text-[10px] font-mono text-[var(--muted)] font-normal">
+                          ({fnPrograms.length}개 화면)
+                        </span>
+                      </div>
 
-                    {childProcs.map((sub) => {
-                      const isSubSelected =
-                        selectedTreeItem?.type === "PROCESS" && selectedTreeItem.processId === sub.processId;
-                      const subProgs = assignedPrograms.filter((m) => m.processId === sub.processId);
+                      {/* 대메뉴 호버 액션: [+ 폴더] 추가 바로가기 */}
+                      <div className="opacity-0 group-hover:opacity-100 flex items-center gap-1">
+                        <button
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleOpenAddFolderModal(fn.functionId, null);
+                          }}
+                          className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-500 hover:bg-amber-600 text-white flex items-center gap-0.5 shadow-xs cursor-pointer"
+                          title="이 기능 아래에 최상위 프로세스(폴더) 추가"
+                        >
+                          <Plus className="size-2.5" />
+                          <span>폴더추가</span>
+                        </button>
+                      </div>
+                    </div>
 
-                      return (
-                        <div key={sub.processId} className="space-y-0.5">
-                          <div
-                            onClick={() =>
-                              setSelectedTreeItem({
-                                type: "PROCESS",
-                                processId: sub.processId,
-                                name: sub.processName,
-                              })
-                            }
-                            className={`flex items-center gap-1.5 py-1 px-1.5 rounded cursor-pointer text-xs ${
-                              isSubSelected
-                                ? "bg-amber-100/80 dark:bg-amber-950/40 text-amber-900 font-bold"
-                                : "hover:bg-[var(--surface-soft)] text-[var(--foreground)]"
-                            }`}
-                          >
-                            <Folder className="size-3.5 text-amber-600" />
-                            <span>{sub.processName}</span>
+                    {/* 2단계: 프로세스(중/소분류) 및 배치된 화면 목록 */}
+                    {isFnExpanded && (
+                      <div className="p-1 pl-3 space-y-1">
+                        {rootProcs.length === 0 ? (
+                          <div className="py-2 px-3 text-[11px] text-[var(--muted)] italic flex items-center justify-between">
+                            <span>등록된 프로세스 폴더가 없습니다.</span>
+                            <button
+                              onClick={() => handleOpenAddFolderModal(fn.functionId, null)}
+                              className="text-amber-600 hover:underline font-bold text-[10px]"
+                            >
+                              + 첫 폴더 만들기
+                            </button>
                           </div>
+                        ) : (
+                          rootProcs.map((root) => {
+                            const childProcs = fnProcs.filter((p) => p.parentProcessId === root.processId);
+                            const rootPrograms = assignedPrograms.filter((m) => m.processId === root.processId);
+                            const isRootExpanded = Boolean(expandedNodes[root.processId]);
+                            const isRootSelected =
+                              selectedTreeItem?.type === "PROCESS" && selectedTreeItem.processId === root.processId;
+                            const isEditing = editingProcessId === root.processId;
 
-                          <div className="pl-4 border-l border-[var(--line)] ml-2 space-y-0.5">
-                            {subProgs.map((prog) => {
-                              const isProgSelected =
-                                selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId === prog.menuId;
-                              return (
+                            return (
+                              <div key={root.processId} className="space-y-0.5">
+                                {/* 루트 프로세스 폴더 노드 */}
                                 <div
-                                  key={`prog-${prog.menuId}`}
+                                  className={`group flex items-center justify-between py-1 px-2 rounded cursor-pointer transition-colors ${
+                                    isRootSelected
+                                      ? "bg-amber-100 dark:bg-amber-950/50 text-amber-900 dark:text-amber-200 font-bold border border-amber-300 dark:border-amber-700/60"
+                                      : "hover:bg-[var(--surface-soft)] text-[var(--foreground)]"
+                                  }`}
                                   onClick={() =>
                                     setSelectedTreeItem({
-                                      type: "PROGRAM",
-                                      processId: sub.processId,
-                                      menuId: prog.menuId,
-                                      programId: prog.programId,
-                                      name: prog.programName,
+                                      type: "PROCESS",
+                                      functionId: fn.functionId,
+                                      processId: root.processId,
+                                      name: root.processName,
                                     })
                                   }
-                                  className={`flex items-center gap-1.5 py-0.5 px-2 rounded cursor-pointer text-[11px] ${
-                                    isProgSelected
-                                      ? "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold"
-                                      : "hover:bg-[var(--surface-soft)] text-emerald-700 dark:text-emerald-400"
-                                  }`}
                                 >
-                                  <FileText className="size-3 text-emerald-600 shrink-0" />
-                                  <span className="truncate">{prog.programName}</span>
+                                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                    {(childProcs.length > 0 || rootPrograms.length > 0) ? (
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          toggleNode(root.processId);
+                                        }}
+                                        className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/5 text-[var(--muted)]"
+                                      >
+                                        {isRootExpanded ? (
+                                          <ChevronDown className="size-3" />
+                                        ) : (
+                                          <ChevronRight className="size-3" />
+                                        )}
+                                      </button>
+                                    ) : (
+                                      <span className="w-3" />
+                                    )}
+
+                                    <Folder className="size-3.5 text-amber-500 shrink-0" />
+
+                                    {/* 인라인 이름 수정 모드 */}
+                                    {isEditing ? (
+                                      <div
+                                        className="flex items-center gap-1 flex-1"
+                                        onClick={(e) => e.stopPropagation()}
+                                      >
+                                        <input
+                                          autoFocus
+                                          type="text"
+                                          value={editingProcessName}
+                                          onChange={(e) => setEditingProcessName(e.target.value)}
+                                          onKeyDown={(e) => {
+                                            if (e.key === "Enter") handleSaveRename(root.processId);
+                                            if (e.key === "Escape") setEditingProcessId(null);
+                                          }}
+                                          className="h-5 px-1 text-xs rounded border border-amber-500 bg-[var(--surface)] text-[var(--foreground)] w-full"
+                                        />
+                                        <button
+                                          onClick={() => handleSaveRename(root.processId)}
+                                          className="p-0.5 text-emerald-600 hover:text-emerald-700"
+                                          title="저장"
+                                        >
+                                          <Check className="size-3.5" />
+                                        </button>
+                                        <button
+                                          onClick={() => setEditingProcessId(null)}
+                                          className="p-0.5 text-slate-400 hover:text-slate-600"
+                                          title="취소"
+                                        >
+                                          <X className="size-3.5" />
+                                        </button>
+                                      </div>
+                                    ) : (
+                                      <span className="truncate">{root.processName}</span>
+                                    )}
+
+                                    {isRootSelected && (
+                                      <span className="ml-1 px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-500 text-white">
+                                        배치대상
+                                      </span>
+                                    )}
+                                  </div>
+
+                                  {/* 호버 액션 툴바 (하위추가, 수정, 순서이동, 삭제) */}
+                                  {!isEditing && (
+                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 ml-2">
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleOpenAddFolderModal(fn.functionId, root.processId);
+                                        }}
+                                        className="p-1 rounded hover:bg-amber-200/50 text-amber-700 dark:text-amber-400"
+                                        title="하위 폴더 추가"
+                                      >
+                                        <Plus className="size-3" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleStartRename(root);
+                                        }}
+                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                        title="폴더명 변경"
+                                      >
+                                        <Edit2 className="size-3" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleReorderProcess(root.processId, "UP");
+                                        }}
+                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                        title="위로 이동"
+                                      >
+                                        <ArrowUp className="size-3" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleReorderProcess(root.processId, "DOWN");
+                                        }}
+                                        className="p-1 rounded hover:bg-slate-200 dark:hover:bg-slate-700 text-slate-600 dark:text-slate-300"
+                                        title="아래로 이동"
+                                      >
+                                        <ArrowDown className="size-3" />
+                                      </button>
+                                      <button
+                                        onClick={(e) => {
+                                          e.stopPropagation();
+                                          handleDeleteProcess(root);
+                                        }}
+                                        className="p-1 rounded hover:bg-red-100 dark:hover:bg-red-950/50 text-red-600"
+                                        title="폴더 삭제"
+                                      >
+                                        <Trash2 className="size-3" />
+                                      </button>
+                                    </div>
+                                  )}
                                 </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      );
-                    })}
+
+                                {/* 하위 노드 (프로그램 및 서브 프로세스) */}
+                                {isRootExpanded && (
+                                  <div className="pl-4 border-l border-amber-200 dark:border-amber-900/40 ml-2 space-y-0.5">
+                                    {/* 루트에 직접 등록된 화면들 */}
+                                    {rootPrograms.map((prog) => {
+                                      const isProgSelected =
+                                        selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId === prog.menuId;
+                                      return (
+                                        <div
+                                          key={`prog-${prog.menuId}`}
+                                          onClick={() =>
+                                            setSelectedTreeItem({
+                                              type: "PROGRAM",
+                                              functionId: fn.functionId,
+                                              processId: root.processId,
+                                              menuId: prog.menuId,
+                                              programId: prog.programId,
+                                              name: prog.programName,
+                                            })
+                                          }
+                                          className={`group flex items-center justify-between py-0.5 px-2 rounded cursor-pointer text-[11px] ${
+                                            isProgSelected
+                                              ? "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold border border-blue-300"
+                                              : "hover:bg-[var(--surface-soft)] text-emerald-700 dark:text-emerald-400"
+                                          }`}
+                                        >
+                                          <div className="flex items-center gap-1.5 min-w-0">
+                                            <FileText className="size-3 text-emerald-600 shrink-0" />
+                                            <span className="truncate">{prog.programName}</span>
+                                          </div>
+
+                                          <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5">
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleReorderProgram(prog.menuId, "UP");
+                                              }}
+                                              className="p-0.5 hover:text-blue-600"
+                                              title="위로 이동"
+                                            >
+                                              <ArrowUp className="size-2.5" />
+                                            </button>
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleReorderProgram(prog.menuId, "DOWN");
+                                              }}
+                                              className="p-0.5 hover:text-blue-600"
+                                              title="아래로 이동"
+                                            >
+                                              <ArrowDown className="size-2.5" />
+                                            </button>
+                                            <button
+                                              onClick={(e) => {
+                                                e.stopPropagation();
+                                                handleDetachProgram(prog.menuId);
+                                              }}
+                                              className="p-0.5 hover:text-red-600"
+                                              title="메뉴에서 제외"
+                                            >
+                                              <X className="size-3 text-red-500" />
+                                            </button>
+                                          </div>
+                                        </div>
+                                      );
+                                    })}
+
+                                    {/* 3단계: 하위 서브 프로세스들 */}
+                                    {childProcs.map((sub) => {
+                                      const subProgs = assignedPrograms.filter((m) => m.processId === sub.processId);
+                                      const isSubExpanded = Boolean(expandedNodes[sub.processId]);
+                                      const isSubSelected =
+                                        selectedTreeItem?.type === "PROCESS" && selectedTreeItem.processId === sub.processId;
+                                      const isSubEditing = editingProcessId === sub.processId;
+
+                                      return (
+                                        <div key={sub.processId} className="space-y-0.5">
+                                          <div
+                                            onClick={() =>
+                                              setSelectedTreeItem({
+                                                type: "PROCESS",
+                                                functionId: fn.functionId,
+                                                processId: sub.processId,
+                                                name: sub.processName,
+                                              })
+                                            }
+                                            className={`group flex items-center justify-between py-1 px-1.5 rounded cursor-pointer text-xs ${
+                                              isSubSelected
+                                                ? "bg-amber-100 dark:bg-amber-950/50 text-amber-900 font-bold border border-amber-300"
+                                                : "hover:bg-[var(--surface-soft)] text-[var(--foreground)]"
+                                            }`}
+                                          >
+                                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                                              {subProgs.length > 0 ? (
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    toggleNode(sub.processId);
+                                                  }}
+                                                  className="p-0.5 rounded hover:bg-black/5 dark:hover:bg-white/5 text-[var(--muted)]"
+                                                >
+                                                  {isSubExpanded ? (
+                                                    <ChevronDown className="size-3" />
+                                                  ) : (
+                                                    <ChevronRight className="size-3" />
+                                                  )}
+                                                </button>
+                                              ) : (
+                                                <span className="w-3" />
+                                              )}
+
+                                              <Folder className="size-3.5 text-amber-600 shrink-0" />
+
+                                              {isSubEditing ? (
+                                                <div
+                                                  className="flex items-center gap-1 flex-1"
+                                                  onClick={(e) => e.stopPropagation()}
+                                                >
+                                                  <input
+                                                    autoFocus
+                                                    type="text"
+                                                    value={editingProcessName}
+                                                    onChange={(e) => setEditingProcessName(e.target.value)}
+                                                    onKeyDown={(e) => {
+                                                      if (e.key === "Enter") handleSaveRename(sub.processId);
+                                                      if (e.key === "Escape") setEditingProcessId(null);
+                                                    }}
+                                                    className="h-5 px-1 text-xs rounded border border-amber-500 bg-[var(--surface)] text-[var(--foreground)] w-full"
+                                                  />
+                                                  <button
+                                                    onClick={() => handleSaveRename(sub.processId)}
+                                                    className="p-0.5 text-emerald-600 hover:text-emerald-700"
+                                                  >
+                                                    <Check className="size-3.5" />
+                                                  </button>
+                                                  <button
+                                                    onClick={() => setEditingProcessId(null)}
+                                                    className="p-0.5 text-slate-400 hover:text-slate-600"
+                                                  >
+                                                    <X className="size-3.5" />
+                                                  </button>
+                                                </div>
+                                              ) : (
+                                                <span className="truncate">{sub.processName}</span>
+                                              )}
+
+                                              {isSubSelected && (
+                                                <span className="ml-1 px-1 py-0.2 rounded text-[9px] font-extrabold bg-amber-500 text-white">
+                                                  배치대상
+                                                </span>
+                                              )}
+                                            </div>
+
+                                            {!isSubEditing && (
+                                              <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 ml-2">
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleStartRename(sub);
+                                                  }}
+                                                  className="p-1 rounded hover:bg-slate-200 text-slate-600"
+                                                  title="폴더명 변경"
+                                                >
+                                                  <Edit2 className="size-3" />
+                                                </button>
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleReorderProcess(sub.processId, "UP");
+                                                  }}
+                                                  className="p-1 rounded hover:bg-slate-200 text-slate-600"
+                                                  title="위로 이동"
+                                                >
+                                                  <ArrowUp className="size-3" />
+                                                </button>
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleReorderProcess(sub.processId, "DOWN");
+                                                  }}
+                                                  className="p-1 rounded hover:bg-slate-200 text-slate-600"
+                                                  title="아래로 이동"
+                                                >
+                                                  <ArrowDown className="size-3" />
+                                                </button>
+                                                <button
+                                                  onClick={(e) => {
+                                                    e.stopPropagation();
+                                                    handleDeleteProcess(sub);
+                                                  }}
+                                                  className="p-1 rounded hover:bg-red-100 text-red-600"
+                                                  title="삭제"
+                                                >
+                                                  <Trash2 className="size-3" />
+                                                </button>
+                                              </div>
+                                            )}
+                                          </div>
+
+                                          {/* 서브 프로세스 내 화면들 */}
+                                          {isSubExpanded && (
+                                            <div className="pl-4 border-l border-amber-200 ml-2 space-y-0.5">
+                                              {subProgs.map((prog) => {
+                                                const isProgSelected =
+                                                  selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId === prog.menuId;
+                                                return (
+                                                  <div
+                                                    key={`prog-${prog.menuId}`}
+                                                    onClick={() =>
+                                                      setSelectedTreeItem({
+                                                        type: "PROGRAM",
+                                                        functionId: fn.functionId,
+                                                        processId: sub.processId,
+                                                        menuId: prog.menuId,
+                                                        programId: prog.programId,
+                                                        name: prog.programName,
+                                                      })
+                                                    }
+                                                    className={`group flex items-center justify-between py-0.5 px-2 rounded cursor-pointer text-[11px] ${
+                                                      isProgSelected
+                                                        ? "bg-blue-100 dark:bg-blue-900/50 text-blue-700 dark:text-blue-300 font-bold border border-blue-300"
+                                                        : "hover:bg-[var(--surface-soft)] text-emerald-700 dark:text-emerald-400"
+                                                    }`}
+                                                  >
+                                                    <div className="flex items-center gap-1.5 min-w-0">
+                                                      <FileText className="size-3 text-emerald-600 shrink-0" />
+                                                      <span className="truncate">{prog.programName}</span>
+                                                    </div>
+
+                                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5">
+                                                      <button
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          handleDetachProgram(prog.menuId);
+                                                        }}
+                                                        className="p-0.5 hover:text-red-600"
+                                                        title="메뉴에서 제외"
+                                                      >
+                                                        <X className="size-3 text-red-500" />
+                                                      </button>
+                                                    </div>
+                                                  </div>
+                                                );
+                                              })}
+                                            </div>
+                                          )}
+                                        </div>
+                                      );
+                                    })}
+                                  </div>
+                                )}
+                              </div>
+                            );
+                          })
+                        )}
+                      </div>
+                    )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              })
+            )}
           </div>
         </div>
 
-        {/* 중앙 (4/12): 셔틀 컨트롤 및 프로그램 검색 */}
-        <div className="lg:col-span-4 flex flex-col gap-2">
+        {/* 중앙 (3/12): 셔틀 컨트롤 및 프로그램 검색 */}
+        <div className="lg:col-span-3 flex flex-col gap-2">
+          {/* 배치 대상 위치 카드 안내 */}
+          {selectedTreeItem?.type === "PROCESS" ? (
+            <div className="p-2.5 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 text-xs">
+              <div className="flex items-center justify-between">
+                <span className="font-bold text-amber-800 dark:text-amber-300 flex items-center gap-1.5">
+                  <FolderCheck className="size-4 text-amber-600" />
+                  배치 대상 폴더
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-amber-200 dark:bg-amber-900/60 text-amber-900 dark:text-amber-200">
+                  {selectedTreeItem.name}
+                </span>
+              </div>
+              <div className="text-[11px] text-amber-700/90 dark:text-amber-400 mt-1">
+                우측 카탈로그에서 화면을 더블클릭하거나 아래 <b>[← 할당]</b> 버튼을 누르면 즉시 배치됩니다.
+              </div>
+            </div>
+          ) : (
+            <div className="p-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/50 text-xs text-[var(--muted)]">
+              좌측 메뉴 계층 구조에서 화면을 등록할 <b>프로세스 폴더</b>를 먼저 클릭하세요.
+            </div>
+          )}
+
           {/* 셔틀 버튼 바 */}
-          <div className="flex items-center justify-center gap-2 p-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/50">
+          <div className="flex items-center justify-center gap-2 p-2 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/60">
             <button
-              onClick={handleAssignProgram}
-              disabled={!selectedSearchPgm || !selectedTreeItem}
-              className="px-3 py-1 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-[var(--brand)] hover:text-[var(--brand)] disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1"
-              title="선택된 프로세스에 프로그램 추가"
+              onClick={() => handleAssignProgram()}
+              disabled={!selectedSearchPgm || !selectedTreeItem || selectedTreeItem.type !== "PROCESS"}
+              className="flex-1 py-1.5 px-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-30 disabled:hover:bg-blue-600 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+              title="선택된 프로세스 폴더에 프로그램 등록"
             >
               <ArrowLeft className="size-3.5" />
-              <span>할당</span>
+              <span>← 할당 (배치)</span>
             </button>
 
             <button
-              onClick={handleDetachProgram}
+              onClick={() => handleDetachProgram()}
               disabled={!selectedTreeItem || selectedTreeItem.type !== "PROGRAM"}
-              className="px-3 py-1 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-red-500 hover:text-red-500 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center gap-1"
-              title="메뉴에서 제외"
+              className="py-1.5 px-3 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-red-500 hover:text-red-500 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+              title="선택된 프로그램을 메뉴에서 제외"
             >
-              <span>해제</span>
+              <span>해제 →</span>
               <ArrowRight className="size-3.5" />
             </button>
           </div>
@@ -1227,8 +1916,7 @@ export function MenuProgramAssignmentTab() {
             </div>
 
             <div className="grid grid-cols-1 gap-2">
-              <div className="flex items-center gap-2">
-                <span className="w-14 text-[var(--muted)] text-[11px]">검색어:</span>
+              <div className="flex items-center gap-1.5">
                 <input
                   type="text"
                   value={searchQuery}
@@ -1237,9 +1925,16 @@ export function MenuProgramAssignmentTab() {
                   placeholder="화면명, 코드 검색..."
                   className="flex-1 h-7 px-2 rounded border border-[var(--line)] bg-[var(--surface-soft)] text-xs focus:outline-none focus:border-[var(--brand)]"
                 />
+                <button
+                  onClick={handleSearchPrograms}
+                  disabled={isPending}
+                  className="h-7 px-2.5 rounded bg-[var(--surface-soft)] border border-[var(--line)] hover:border-[var(--brand)] text-[var(--foreground)] font-bold text-xs cursor-pointer"
+                >
+                  검색
+                </button>
               </div>
 
-              <div className="flex items-center justify-between pt-1">
+              <div className="flex items-center justify-between pt-0.5">
                 <label className="flex items-center gap-1.5 cursor-pointer text-[11px] text-[var(--muted)]">
                   <input
                     type="checkbox"
@@ -1247,30 +1942,22 @@ export function MenuProgramAssignmentTab() {
                     onChange={(e) => setUnassignedOnly(e.target.checked)}
                     className="size-3.5 accent-blue-600"
                   />
-                  <span>메뉴에 미배치된 화면만</span>
+                  <span>미배치 화면만</span>
                 </label>
-
-                <button
-                  onClick={handleSearchPrograms}
-                  disabled={isPending}
-                  className="h-7 px-3 rounded bg-[var(--surface-soft)] border border-[var(--line)] hover:border-[var(--brand)] text-[var(--foreground)] font-bold text-xs cursor-pointer"
-                >
-                  검색조회
-                </button>
               </div>
             </div>
           </div>
 
           {/* 프로그램 검색 결과 그리드 */}
-          <div className="flex-1 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden max-h-[400px]">
+          <div className="flex-1 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden max-h-[350px] bg-[var(--surface)]">
             <div className="bg-[var(--surface-soft)] px-3 py-1.5 border-b border-[var(--line)] text-[11px] font-bold text-[var(--muted)] flex justify-between">
               <span>화면 코드</span>
-              <span>화면명 (경로)</span>
+              <span>화면명</span>
             </div>
             <div className="overflow-y-auto flex-1 divide-y divide-[var(--line)]">
               {searchResults.length === 0 ? (
-                <div className="p-6 text-center text-xs text-[var(--muted)]">
-                  위 검색조건을 입력 후 [검색조회] 버튼을 누르거나, 우측 탐색기에서 화면을 선택하세요.
+                <div className="p-5 text-center text-xs text-[var(--muted)]">
+                  검색조건을 입력 후 [검색]을 누르거나 우측 카탈로그를 확인하세요.
                 </div>
               ) : (
                 searchResults.map((item) => {
@@ -1279,17 +1966,16 @@ export function MenuProgramAssignmentTab() {
                     <div
                       key={item.programId}
                       onClick={() => setSelectedSearchPgm(item)}
-                      onDoubleClick={handleAssignProgram}
-                      className={`flex items-center justify-between px-3 py-1.5 text-xs cursor-pointer transition-colors ${
+                      onDoubleClick={() => handleAssignProgram(item)}
+                      className={`flex items-center justify-between px-2.5 py-1.5 text-xs cursor-pointer transition-colors ${
                         isSelected
                           ? "bg-blue-100 dark:bg-blue-900/40 text-blue-700 font-bold"
                           : "hover:bg-[var(--surface-soft)]"
                       }`}
                     >
-                      <span className="font-mono text-[11px] truncate max-w-[130px]">{item.programCode}</span>
-                      <div className="flex flex-col text-right truncate max-w-[170px]">
+                      <span className="font-mono text-[11px] truncate max-w-[100px]">{item.programCode}</span>
+                      <div className="flex flex-col text-right truncate max-w-[130px]">
                         <span className="truncate font-semibold">{item.programName}</span>
-                        <span className="font-mono text-[10px] text-[var(--muted)] truncate">{item.path}</span>
                       </div>
                     </div>
                   );
@@ -1300,13 +1986,13 @@ export function MenuProgramAssignmentTab() {
         </div>
 
         {/* 우측 (4/12): 시스템 프로그램 마스터 탐색기 트리 */}
-        <div className="lg:col-span-4 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden">
+        <div className="lg:col-span-4 rounded-lg border border-[var(--line)] flex flex-col overflow-hidden bg-[var(--surface)]">
           <div className="bg-[var(--surface-soft)] px-3 py-2 border-b border-[var(--line)] text-xs font-bold text-[var(--foreground)] flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <Layers className="size-4 text-purple-600" />
               <span>DuksanBI 화면 자산 카탈로그</span>
             </div>
-            <span className="text-[11px] font-normal text-[var(--muted)]">업무 도메인별</span>
+            <span className="text-[11px] font-normal text-[var(--muted)]">더블클릭 시 바로 배치</span>
           </div>
 
           <div className="p-2 overflow-y-auto flex-1 max-h-[600px] text-xs space-y-1">
@@ -1345,20 +2031,33 @@ export function MenuProgramAssignmentTab() {
                           <div
                             key={pgm.programId}
                             onClick={() => setSelectedSearchPgm(pgm)}
-                            onDoubleClick={handleAssignProgram}
-                            className={`flex items-center justify-between py-1 px-1.5 rounded cursor-pointer text-xs transition-colors ${
+                            onDoubleClick={() => handleAssignProgram(pgm)}
+                            className={`group flex items-center justify-between py-1 px-1.5 rounded cursor-pointer text-xs transition-colors ${
                               isPgmSelected
-                                ? "bg-purple-100 dark:bg-purple-950/40 text-purple-900 font-bold"
+                                ? "bg-purple-100 dark:bg-purple-950/40 text-purple-900 dark:text-purple-200 font-bold border border-purple-300"
                                 : "hover:bg-[var(--surface-soft)] text-[var(--foreground)]"
                             }`}
                           >
-                            <div className="flex items-center gap-1.5 min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0 flex-1">
                               <FileText className="size-3 text-purple-600 shrink-0" />
                               <span className="truncate">{pgm.programName}</span>
                             </div>
-                            <span className="font-mono text-[9px] text-[var(--muted)] truncate max-w-[90px]">
-                              {pgm.path}
-                            </span>
+
+                            <div className="flex items-center gap-1">
+                              <span className="font-mono text-[9px] text-[var(--muted)] truncate max-w-[80px]">
+                                {pgm.path}
+                              </span>
+                              <button
+                                onClick={(e) => {
+                                  e.stopPropagation();
+                                  handleAssignProgram(pgm);
+                                }}
+                                className="opacity-0 group-hover:opacity-100 px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-600 hover:bg-blue-700 text-white shadow-xs cursor-pointer"
+                                title="현재 선택된 프로세스에 배치"
+                              >
+                                + 배치
+                              </button>
+                            </div>
                           </div>
                         );
                       })}
@@ -1370,6 +2069,158 @@ export function MenuProgramAssignmentTab() {
           </div>
         </div>
       </div>
+
+      {/* 새 폴더(프로세스) 추가 모달 다이얼로그 */}
+      {addFolderModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-md rounded-xl bg-[var(--surface)] border border-[var(--line)] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+              <div className="flex items-center gap-2">
+                <FolderPlus className="size-5 text-amber-500" />
+                <h3 className="font-bold text-sm text-[var(--foreground)]">새 메뉴 프로세스(폴더) 추가</h3>
+              </div>
+              <button
+                onClick={() => setAddFolderModal((prev) => ({ ...prev, isOpen: false }))}
+                className="text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--foreground)]">
+                  소속 메뉴기능 (대분류)
+                </label>
+                <select
+                  value={addFolderModal.functionId}
+                  onChange={(e) =>
+                    setAddFolderModal((prev) => ({
+                      ...prev,
+                      functionId: e.target.value,
+                      parentProcessId: null,
+                    }))
+                  }
+                  className="w-full h-8 px-2.5 rounded border border-[var(--line)] bg-[var(--surface-soft)] font-bold text-blue-600 focus:outline-none focus:border-[var(--brand)]"
+                >
+                  {functions.map((fn) => (
+                    <option key={fn.functionId} value={fn.functionId}>
+                      {fn.functionName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--foreground)]">
+                  상위 프로세스 (상위 폴더)
+                </label>
+                <select
+                  value={addFolderModal.parentProcessId || ""}
+                  onChange={(e) =>
+                    setAddFolderModal((prev) => ({
+                      ...prev,
+                      parentProcessId: e.target.value || null,
+                    }))
+                  }
+                  className="w-full h-8 px-2.5 rounded border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)]"
+                >
+                  <option value="">(최상위 루트 프로세스로 생성)</option>
+                  {processes
+                    .filter((p) => p.functionId === addFolderModal.functionId)
+                    .map((p) => (
+                      <option key={p.processId} value={p.processId}>
+                        └ {p.processName}
+                      </option>
+                    ))}
+                </select>
+              </div>
+
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--foreground)]">
+                  새 프로세스(폴더)명 <span className="text-red-500">*</span>
+                </label>
+                <input
+                  autoFocus
+                  type="text"
+                  value={addFolderModal.processName}
+                  onChange={(e) => setAddFolderModal((prev) => ({ ...prev, processName: e.target.value }))}
+                  onKeyDown={(e) => e.key === "Enter" && handleSubmitAddFolder()}
+                  placeholder="예: OLAP 분석, 견적관리, 실적분석 등"
+                  className="w-full h-8 px-2.5 rounded border border-[var(--line)] bg-[var(--surface)] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
+              <button
+                onClick={() => setAddFolderModal((prev) => ({ ...prev, isOpen: false }))}
+                className="px-3 py-1.5 text-xs font-semibold rounded border border-[var(--line)] hover:bg-[var(--surface-soft)] cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                onClick={handleSubmitAddFolder}
+                className="px-4 py-1.5 text-xs font-bold rounded bg-amber-500 hover:bg-amber-600 text-white shadow-xs cursor-pointer"
+              >
+                폴더 생성
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 새 대메뉴(기능) 추가 모달 다이얼로그 */}
+      {addFuncModal.isOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4">
+          <div className="w-full max-w-sm rounded-xl bg-[var(--surface)] border border-[var(--line)] shadow-xl p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
+              <div className="flex items-center gap-2">
+                <Plus className="size-5 text-purple-600" />
+                <h3 className="font-bold text-sm text-[var(--foreground)]">새 메뉴기능 (대메뉴) 추가</h3>
+              </div>
+              <button
+                onClick={() => setAddFuncModal({ isOpen: false, functionName: "" })}
+                className="text-[var(--muted)] hover:text-[var(--foreground)]"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="space-y-3 text-xs">
+              <div>
+                <label className="block font-semibold mb-1 text-[var(--foreground)]">
+                  기능명 (대메뉴명) <span className="text-red-500">*</span>
+                </label>
+                <input
+                  autoFocus
+                  type="text"
+                  value={addFuncModal.functionName}
+                  onChange={(e) => setAddFuncModal((prev) => ({ ...prev, functionName: e.target.value }))}
+                  onKeyDown={(e) => e.key === "Enter" && handleSubmitAddFunc()}
+                  placeholder="예: 품질관리, 원가관리, 공통업무 등"
+                  className="w-full h-8 px-2.5 rounded border border-[var(--line)] bg-[var(--surface)] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)]"
+                />
+              </div>
+            </div>
+
+            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
+              <button
+                onClick={() => setAddFuncModal({ isOpen: false, functionName: "" })}
+                className="px-3 py-1.5 text-xs font-semibold rounded border border-[var(--line)] hover:bg-[var(--surface-soft)] cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                onClick={handleSubmitAddFunc}
+                className="px-4 py-1.5 text-xs font-bold rounded bg-purple-600 hover:bg-purple-700 text-white shadow-xs cursor-pointer"
+              >
+                기능 추가
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

@@ -2,7 +2,7 @@ import { getThemeConfig } from "@/app/actions/theme";
 import { ThemeForm } from "./theme-form";
 
 export const metadata = {
-  title: "테마 설정 | YHParkSoft Admin",
+  title: "테마 설정 | DuksanBI Admin",
 };
 
 export default async function ThemeSettingsPage() {

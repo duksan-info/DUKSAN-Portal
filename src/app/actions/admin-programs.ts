@@ -18,6 +18,123 @@ export type ProgramItem = {
 };
 
 /**
+ * OLAP 대메뉴 및 OLAP_TEST 프로그램 기본 데이터 보장
+ */
+export async function ensureOlapMenuAndProgram(db: ReturnType<typeof getPrisma>) {
+  try {
+    // 1. 대메뉴 SIDE_OLAP 보장
+    let olapMenu = await db.menu.findFirst({
+      where: {
+        OR: [{ code: "SIDE_OLAP" }, { code: "OLAP" }],
+      },
+    });
+
+    if (!olapMenu) {
+      olapMenu = await db.menu.create({
+        data: {
+          code: "SIDE_OLAP",
+          name: "OLAP",
+          type: "SIDE_MAIN",
+          category: "lab",
+          icon: "BarChart3",
+          sortOrder: 50,
+        },
+      });
+    }
+
+    // 2. 3-Tier MenuFunction / MenuProcess 보장 (실험실 -> OLAP)
+    let labFunc = await db.menuFunction.findFirst({
+      where: {
+        OR: [
+          { functionName: "실험실" },
+          { functionCode: "FN_LAB" },
+          { functionId: "FN_LAB" },
+        ],
+      },
+    });
+
+    if (!labFunc) {
+      labFunc = await db.menuFunction.create({
+        data: {
+          functionId: "FN_LAB",
+          functionCode: "FN_LAB",
+          functionName: "실험실",
+          sortOrder: 130,
+          isVisible: true,
+          remark: "실험실",
+        },
+      });
+    }
+
+    let olapProc = await db.menuProcess.findFirst({
+      where: {
+        functionId: labFunc.functionId,
+        processName: "OLAP",
+      },
+    });
+
+    if (!olapProc) {
+      olapProc = await db.menuProcess.create({
+        data: {
+          processId: "PROC_LAB_OLAP",
+          functionId: labFunc.functionId,
+          processName: "OLAP",
+          processSort: 1,
+        },
+      });
+    }
+
+    // 3. Program 자산 테이블 (db.program) 보장
+    await db.program.upsert({
+      where: { programCode: "OLAP_TEST" },
+      update: {
+        programName: "OLAP TEST",
+        category: "lab",
+        path: "/user-dashboard/lab/olap-test",
+        icon: "BarChart3",
+        isActive: true,
+      },
+      create: {
+        programId: "PGM_OLAP_TEST",
+        programCode: "OLAP_TEST",
+        programName: "OLAP TEST",
+        category: "lab",
+        path: "/user-dashboard/lab/olap-test",
+        icon: "BarChart3",
+        isActive: true,
+      },
+    });
+
+    // 4. Menu 테이블 (db.menu)의 하위 메뉴로 OLAP_TEST 연결
+    // 주의: 사용자가 메뉴등록 화면에서 프로그램을 자유롭게 배치하거나 제외(해제)할 수 있으므로,
+    // 이미 한 번 생성되었거나 사용자가 조작 중인 경우 processId를 강제로 재연결(덮어쓰기)하지 않습니다.
+    const existingSub = await db.menu.findFirst({
+      where: {
+        OR: [{ code: "OLAP_TEST" }, { code: "SIDE_SUB_OLAP_TEST" }],
+      },
+    });
+
+    if (existingSub) {
+      // 기존 메뉴가 있다면 권한 그룹 연결만 보장
+      try {
+        const groups = await db.permissionGroup.findMany({ select: { id: true } });
+        if (olapMenu && groups.length > 0) {
+          for (const g of groups) {
+            await db.groupMenuPermission.upsert({
+              where: { groupId_menuId: { groupId: g.id, menuId: existingSub.id } },
+              update: {},
+              create: { groupId: g.id, menuId: existingSub.id },
+            }).catch(() => {});
+          }
+        }
+      } catch {}
+    }
+  } catch (e) {
+    console.error("ensureOlapMenuAndProgram failed:", e);
+  }
+}
+
+/**
  * 등록된 전체 프로그램 목록 및 대메뉴 정보 조회
  */
 export async function getPrograms() {
@@ -26,9 +143,19 @@ export async function getPrograms() {
 
   const db = getPrisma(currentUser.database ?? "default");
   try {
-    const allMenus = await db.menu.findMany({
-      orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
-    });
+    await ensureOlapMenuAndProgram(db);
+
+    const [allMenus, allFuncs, allProcs] = await Promise.all([
+      db.menu.findMany({
+        orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+      }),
+      db.menuFunction.findMany({
+        select: { functionId: true, functionName: true },
+      }),
+      db.menuProcess.findMany({
+        select: { processId: true, processName: true, functionId: true },
+      }),
+    ]);
 
     const mainMenusMap = new Map<string, string>();
     allMenus
@@ -37,21 +164,48 @@ export async function getPrograms() {
         mainMenusMap.set(m.code, m.name);
       });
 
+    const funcMap = new Map(allFuncs.map((f) => [f.functionId, f.functionName]));
+    const procMap = new Map(allProcs.map((p) => [p.processId, p]));
+
     // 프로그램 대상: path가 있거나, SUB 타입이거나, PROGRAM 타입인 항목
     const programs: ProgramItem[] = allMenus
       .filter((m) => Boolean(m.path) || m.type.includes("SUB") || m.type === "PROGRAM")
-      .map((p) => ({
-        id: p.id,
-        code: p.code,
-        name: p.name,
-        type: p.type,
-        category: p.category || null,
-        parentId: p.parentId,
-        parentName: p.parentId ? mainMenusMap.get(p.parentId) || p.parentId : null,
-        path: p.path,
-        icon: p.icon,
-        sortOrder: p.sortOrder,
-      }));
+      .map((p) => {
+        let parentName: string | null = null;
+        let parentId: string | null = p.parentId;
+
+        if (p.processId) {
+          const proc = procMap.get(p.processId);
+          const funcName = p.functionId
+            ? funcMap.get(p.functionId)
+            : proc?.functionId
+            ? funcMap.get(proc.functionId)
+            : null;
+          if (funcName && proc) {
+            parentName = `${funcName} > ${proc.processName}`;
+          } else if (proc) {
+            parentName = proc.processName;
+          } else if (funcName) {
+            parentName = funcName;
+          }
+          parentId = p.processId;
+        } else if (p.parentId) {
+          parentName = mainMenusMap.get(p.parentId) || p.parentId;
+        }
+
+        return {
+          id: p.id,
+          code: p.code,
+          name: p.name,
+          type: p.type,
+          category: p.category || null,
+          parentId,
+          parentName,
+          path: p.path,
+          icon: p.icon,
+          sortOrder: p.sortOrder,
+        };
+      });
 
     return programs;
   } catch (err) {
@@ -102,8 +256,8 @@ export async function createProgram(data: {
       return { success: false, error: `이미 등록된 코드입니다: ${code}` };
     }
 
-    // parentId가 있으면 해당 대메뉴의 성격에 맞춰 SIDE_SUB 또는 TOP_SUB 설정, 없으면 PROGRAM
-    const type = data.type || (parentId ? (parentId.startsWith("TOP") ? "TOP_SUB" : "SIDE_SUB") : "PROGRAM");
+    // parentId가 있으면 SIDE_SUB 설정, 없으면 PROGRAM
+    const type = data.type || (parentId ? "SIDE_SUB" : "PROGRAM");
 
     await db.menu.create({
       data: {
@@ -117,6 +271,29 @@ export async function createProgram(data: {
         sortOrder: data.sortOrder ?? 0,
       },
     });
+
+    // 화면 자산 카탈로그(db.program)에도 동기화
+    try {
+      await db.program.upsert({
+        where: { programCode: code },
+        update: {
+          programName: name,
+          category,
+          path: path || "",
+          icon,
+          isActive: true,
+        },
+        create: {
+          programId: `PGM_${code.toUpperCase().replace(/[^A-Z0-9_]/g, "")}`,
+          programCode: code,
+          programName: name,
+          category,
+          path: path || "",
+          icon,
+          isActive: true,
+        },
+      });
+    } catch {}
 
     try {
       await db.auditEvent.create({
@@ -178,7 +355,7 @@ export async function updateProgram(
     let type = existing.type;
     if (parentId !== undefined) {
       if (parentId) {
-        type = parentId.startsWith("TOP") ? "TOP_SUB" : "SIDE_SUB";
+        type = "SIDE_SUB";
       } else {
         type = "PROGRAM";
       }
@@ -195,6 +372,29 @@ export async function updateProgram(
         ...(data.sortOrder !== undefined ? { sortOrder: data.sortOrder } : {}),
       },
     });
+
+    // 화면 자산 카탈로그(db.program)에도 동기화
+    try {
+      await db.program.upsert({
+        where: { programCode: existing.code },
+        update: {
+          programName: name,
+          path: path || existing.path || "",
+          icon,
+          ...(category !== undefined ? { category } : {}),
+          isActive: true,
+        },
+        create: {
+          programId: `PGM_${existing.code.toUpperCase().replace(/[^A-Z0-9_]/g, "")}`,
+          programCode: existing.code,
+          programName: name,
+          category: category !== undefined ? category : existing.category,
+          path: path || existing.path || "",
+          icon,
+          isActive: true,
+        },
+      });
+    } catch {}
 
     try {
       await db.auditEvent.create({

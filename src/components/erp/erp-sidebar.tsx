@@ -26,15 +26,7 @@ import {
   FolderInput,
   GripVertical
 } from "lucide-react";
-import { AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder } from "./types";
-
-type TreeNode = {
-  id: string;
-  code: string;
-  name: string;
-  path?: string | null;
-  children?: TreeNode[];
-};
+import { AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder, TreeNode } from "./types";
 
 type ErpSidebarProps = {
   activeScreenCode: string;
@@ -57,6 +49,7 @@ type ErpSidebarProps = {
   onClearFavoriteScreens?: () => void;
   onLogout?: () => void;
   menus?: AccessibleMenu[];
+  menuTree?: TreeNode[];
   onOpenSettings?: () => void;
   collapseTrigger?: number;
 };
@@ -69,12 +62,8 @@ const CATEGORY_NAMES: Record<string, string> = {
   SIDE_FUNDS: "자금관리",
   SIDE_SYSTEM: "시스템관리",
   SIDE_COMMON: "공통관리",
-  TOP_PERFORMANCE: "경영성과",
-  TOP_FUNDS: "자금현황",
-  TOP_MANPOWER: "인력현황",
-  TOP_RATIO: "경영비율",
-  TOP_HR: "인적정보",
-  TOP_MEETINGS: "지시 및 회의자료",
+  SIDE_OLAP: "OLAP",
+  OLAP: "OLAP",
 };
 
 export function ErpSidebar({
@@ -98,6 +87,7 @@ export function ErpSidebar({
   onClearFavoriteScreens,
   onLogout,
   menus = [],
+  menuTree: menuTreeProp = [],
   onOpenSettings,
   collapseTrigger
 }: ErpSidebarProps) {
@@ -344,8 +334,12 @@ export function ErpSidebar({
     setDragOverFolderHeaderId(null);
   };
 
-  // 권한 기반 동적 메뉴 트리 생성
+  // 권한 기반 동적 메뉴 트리 생성 (서버에서 전달된 3-Tier ERP 메뉴 트리 우선 적용)
   const menuTree = useMemo<TreeNode[]>(() => {
+    if (menuTreeProp && menuTreeProp.length > 0) {
+      return menuTreeProp;
+    }
+
     if (!menus || menus.length === 0) {
       return [];
     }
@@ -365,10 +359,12 @@ export function ErpSidebar({
           id: main.id || main.code,
           code: main.code,
           name: CATEGORY_NAMES[main.code] || main.name,
+          type: "FUNCTION",
           children: children.map(c => ({
             id: c.id || c.code,
             code: c.code,
             name: c.name,
+            type: "PROGRAM",
             path: c.path,
           })),
         });
@@ -377,6 +373,7 @@ export function ErpSidebar({
           id: main.id || main.code,
           code: main.code,
           name: main.name,
+          type: "PROGRAM",
           path: main.path,
         });
       }
@@ -397,17 +394,19 @@ export function ErpSidebar({
         if (existingCategory) {
           existingCategory.children = [
             ...(existingCategory.children || []),
-            ...items.map(c => ({ id: c.id || c.code, code: c.code, name: c.name, path: c.path }))
+            ...items.map(c => ({ id: c.id || c.code, code: c.code, name: c.name, type: "PROGRAM" as const, path: c.path }))
           ];
         } else {
           tree.push({
             id: `inferred-${pCode}`,
             code: pCode,
             name: CATEGORY_NAMES[pCode] || pCode,
+            type: "FUNCTION",
             children: items.map(c => ({
               id: c.id || c.code,
               code: c.code,
               name: c.name,
+              type: "PROGRAM" as const,
               path: c.path,
             })),
           });
@@ -416,15 +415,21 @@ export function ErpSidebar({
     }
 
     return tree;
-  }, [menus]);
+  }, [menuTreeProp, menus]);
 
-  // 메뉴 트리 변경 시 모든 노드 자동 펼침
+  // 메뉴 트리 변경 시 모든 상위 폴더 노드 자동 펼침
   useEffect(() => {
     if (menuTree.length > 0) {
       const initialExpanded: Record<string, boolean> = {};
-      menuTree.forEach(node => {
-        initialExpanded[node.id] = true;
-      });
+      const collectFolderIds = (nodes: TreeNode[]) => {
+        nodes.forEach(node => {
+          if (node.children && node.children.length > 0) {
+            initialExpanded[node.id] = true;
+            collectFolderIds(node.children);
+          }
+        });
+      };
+      collectFolderIds(menuTree);
       setExpandedNodes(initialExpanded);
     }
   }, [menuTree]);
@@ -538,6 +543,117 @@ export function ErpSidebar({
       setActiveDrawer(null);
     }
   };
+
+  // 재귀적 검색 일치 검사 (자신 또는 하위 항목이 검색어와 일치하는지)
+  const checkNodeMatchesSearch = useCallback((node: TreeNode, query: string): boolean => {
+    if (!query) return true;
+    const q = query.toLowerCase();
+    if (node.name.toLowerCase().includes(q) || node.code.toLowerCase().includes(q)) {
+      return true;
+    }
+    if (node.children && node.children.length > 0) {
+      return node.children.some((child) => checkNodeMatchesSearch(child, query));
+    }
+    return false;
+  }, []);
+
+  // 3-Tier 재귀 ERP 메뉴 렌더러 (기능 -> 프로세스 -> 하위프로세스 -> 프로그램)
+  const renderTreeNode = useCallback((node: TreeNode, depth: number = 0): React.ReactNode => {
+    if (menuSearch && !checkNodeMatchesSearch(node, menuSearch)) {
+      return null;
+    }
+
+    const hasChildren = Boolean(node.children && node.children.length > 0);
+    const isExpanded = Boolean(expandedNodes[node.id]);
+
+    if (hasChildren) {
+      const visibleChildren = node.children!.filter((child) =>
+        checkNodeMatchesSearch(child, menuSearch)
+      );
+
+      if (menuSearch && visibleChildren.length === 0) {
+        return null;
+      }
+
+      return (
+        <div key={node.id} className="space-y-0.5">
+          <button
+            onClick={() => toggleNode(node.id)}
+            style={{ paddingLeft: `${depth * 10 + 6}px` }}
+            className="w-full flex items-center justify-between py-1.5 pr-2 rounded hover:bg-[#f1f3f9] text-gray-800 transition-colors cursor-pointer group"
+          >
+            <div className="flex items-center gap-1.5 truncate">
+              {depth === 0 ? (
+                isExpanded ? (
+                  <FolderOpen className="size-4 text-[#7c4dff] shrink-0" />
+                ) : (
+                  <Folder className="size-4 text-[#7c4dff] shrink-0" />
+                )
+              ) : (
+                isExpanded ? (
+                  <FolderOpen className="size-3.5 text-amber-600 shrink-0" />
+                ) : (
+                  <Folder className="size-3.5 text-amber-500 shrink-0" />
+                )
+              )}
+              <span className={`truncate ${depth === 0 ? "font-bold text-gray-900" : "font-semibold text-gray-800"}`}>
+                {node.name}
+              </span>
+              <span className="text-[10px] text-gray-400 font-normal">
+                ({visibleChildren.length})
+              </span>
+            </div>
+            {isExpanded ? (
+              <ChevronDown className="size-3.5 text-gray-400 shrink-0" />
+            ) : (
+              <ChevronRight className="size-3.5 text-gray-400 shrink-0" />
+            )}
+          </button>
+
+          {(isExpanded || Boolean(menuSearch)) && (
+            <div className="border-l border-gray-200/70 ml-3.5 pl-0.5 space-y-0.5">
+              {visibleChildren.map((child) => renderTreeNode(child, depth + 1))}
+            </div>
+          )}
+        </div>
+      );
+    } else {
+      const isActive = activeScreenCode === node.code;
+      const isFav = displayFavorites.some((f) => f.code === node.code);
+
+      return (
+        <div
+          key={node.code || node.id}
+          style={{ paddingLeft: `${depth * 10 + 6}px` }}
+          className={`group flex items-center justify-between py-1 pr-2 rounded transition-colors text-xs ${
+            isActive
+              ? "bg-[#7c4dff]/10 text-[#7c4dff] font-bold"
+              : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
+          }`}
+        >
+          <button
+            onClick={() => handleSelectScreen(node.code, node.name, node.path)}
+            className="flex items-center gap-1.5 flex-1 truncate text-left cursor-pointer"
+          >
+            <FileText className="size-3.5 text-cyan-600 shrink-0" />
+            <span className="truncate">{node.name}</span>
+          </button>
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              onToggleFavorite(node.code, node.name);
+            }}
+            className={`p-0.5 rounded hover:bg-gray-200 transition-opacity ${
+              isFav ? "opacity-100 text-amber-500" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-amber-500"
+            }`}
+            title={isFav ? "즐겨찾기 해제" : "즐겨찾기 추가"}
+          >
+            <Star className={`size-3 ${isFav ? "fill-amber-500" : ""}`} />
+          </button>
+        </div>
+      );
+    }
+  }, [expandedNodes, menuSearch, activeScreenCode, displayFavorites, checkNodeMatchesSearch, handleSelectScreen, onToggleFavorite, toggleNode]);
 
   return (
     <div 
@@ -809,115 +925,9 @@ export function ErpSidebar({
                     </div>
                   </div>
                 ) : (
-                  /* Dynamic Tree Structure */
+                  /* Dynamic 3-Tier ERP Tree Structure */
                   <div className="space-y-1 text-xs">
-                    {menuTree.map((module) => {
-                      const isExpanded = expandedNodes[module.id];
-                      const filteredChildren = module.children?.filter(c => 
-                        !menuSearch || c.name.toLowerCase().includes(menuSearch.toLowerCase())
-                      ) || [];
-
-                      if (menuSearch && filteredChildren.length === 0 && !module.name.toLowerCase().includes(menuSearch.toLowerCase())) {
-                        return null;
-                      }
-
-                      return (
-                        <div key={module.id} className="space-y-0.5">
-                          {module.children && module.children.length > 0 ? (
-                            <>
-                              <button
-                                onClick={() => toggleNode(module.id)}
-                                className="w-full flex items-center justify-between px-2 py-1.5 rounded hover:bg-[#f1f3f9] text-gray-800 font-bold transition-colors"
-                              >
-                                <div className="flex items-center gap-1.5 truncate">
-                                  {isExpanded ? (
-                                    <FolderOpen className="size-4 text-[#7c4dff] shrink-0" />
-                                  ) : (
-                                    <Folder className="size-4 text-gray-400 shrink-0" />
-                                  )}
-                                  <span className="truncate">{module.name}</span>
-                                  <span className="text-[10px] text-gray-400 font-normal">({module.children.length})</span>
-                                </div>
-                                {isExpanded ? <ChevronDown className="size-3.5 text-gray-400 shrink-0" /> : <ChevronRight className="size-3.5 text-gray-400 shrink-0" />}
-                              </button>
-
-                              {(isExpanded || menuSearch) && (
-                                <div className="pl-4 space-y-0.5 border-l border-gray-100 ml-3">
-                                  {filteredChildren.map((item) => {
-                                    const isActive = activeScreenCode === item.code;
-                                    const isFav = displayFavorites.some(f => f.code === item.code);
-                                    return (
-                                      <div
-                                        key={item.code}
-                                        className={`group flex items-center justify-between px-2 py-1 rounded transition-colors ${
-                                          isActive
-                                            ? "bg-[#7c4dff]/10 text-[#7c4dff] font-bold"
-                                            : "text-gray-600 hover:bg-gray-100 hover:text-gray-900"
-                                        }`}
-                                      >
-                                        <button
-                                          onClick={() => handleSelectScreen(item.code, item.name, item.path)}
-                                          className="flex items-center gap-1.5 flex-1 truncate text-left cursor-pointer"
-                                        >
-                                          <span className="size-1 rounded-full bg-gray-400 shrink-0" />
-                                          <span className="truncate">{item.name}</span>
-                                        </button>
-                                        <button
-                                          onClick={(e) => {
-                                            e.stopPropagation();
-                                            onToggleFavorite(item.code, item.name);
-                                          }}
-                                          className={`p-0.5 rounded hover:bg-gray-200 transition-opacity ${
-                                            isFav ? "opacity-100 text-amber-500" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-amber-500"
-                                          }`}
-                                          title={isFav ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-                                        >
-                                          <Star className={`size-3 ${isFav ? "fill-amber-500" : ""}`} />
-                                        </button>
-                                      </div>
-                                    );
-                                  })}
-                                </div>
-                              )}
-                            </>
-                          ) : (
-                            (() => {
-                              const isActive = activeScreenCode === module.code;
-                              const isFav = displayFavorites.some(f => f.code === module.code);
-                              return (
-                                <div
-                                  className={`group flex items-center justify-between px-2 py-1.5 rounded transition-colors ${
-                                    isActive
-                                      ? "bg-[#7c4dff]/10 text-[#7c4dff] font-bold"
-                                      : "text-gray-700 hover:bg-gray-100 hover:text-gray-900 font-semibold"
-                                  }`}
-                                >
-                                  <button
-                                    onClick={() => handleSelectScreen(module.code, module.name, module.path)}
-                                    className="flex items-center gap-1.5 flex-1 truncate text-left cursor-pointer"
-                                  >
-                                    <FileText className="size-3.5 text-purple-500 shrink-0" />
-                                    <span className="truncate">{module.name}</span>
-                                  </button>
-                                  <button
-                                    onClick={(e) => {
-                                      e.stopPropagation();
-                                      onToggleFavorite(module.code, module.name);
-                                    }}
-                                    className={`p-0.5 rounded hover:bg-gray-200 transition-opacity ${
-                                      isFav ? "opacity-100 text-amber-500" : "opacity-0 group-hover:opacity-100 text-gray-400 hover:text-amber-500"
-                                    }`}
-                                    title={isFav ? "즐겨찾기 해제" : "즐겨찾기 추가"}
-                                  >
-                                    <Star className={`size-3 ${isFav ? "fill-amber-500" : ""}`} />
-                                  </button>
-                                </div>
-                              );
-                            })()
-                          )}
-                        </div>
-                      );
-                    })}
+                    {menuTree.map((rootNode) => renderTreeNode(rootNode, 0))}
                   </div>
                 )}
               </div>

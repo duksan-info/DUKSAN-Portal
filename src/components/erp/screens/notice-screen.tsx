@@ -46,7 +46,7 @@ const INITIAL_NOTICES: Notice[] = [
     date: "2026-09-28",
     views: 198,
     hasAttachment: false,
-    content: "주 DB(yhparksoft_admin) 및 보조 DB(yhparksoft_admin_2)의 정기 동기화 및 무결성 점검이 정상 완료되었습니다."
+    content: "주 DB(duksanbi_admin) 및 보조 DB(duksanbi_admin_2)의 정기 동기화 및 무결성 점검이 정상 완료되었습니다."
   },
   {
     id: 101,

@@ -57,7 +57,7 @@ export function MenuForm({ menus }: { menus: any[] }) {
         <div className="grid grid-cols-2 gap-3">
           <div>
             <label className="block text-xs font-semibold text-[var(--muted)] mb-1">코드 (영문)</label>
-            <input name="code" required className="w-full h-9 bg-[var(--surface-soft)] border border-[var(--line)] rounded px-3" placeholder="예: TOP_NEW" />
+            <input name="code" required className="w-full h-9 bg-[var(--surface-soft)] border border-[var(--line)] rounded px-3" placeholder="예: SIDE_NEW" />
           </div>
           <div>
             <label className="block text-xs font-semibold text-[var(--muted)] mb-1">메뉴명 (표시용)</label>
@@ -68,10 +68,8 @@ export function MenuForm({ menus }: { menus: any[] }) {
         <div>
           <label className="block text-xs font-semibold text-[var(--muted)] mb-1">타입</label>
           <select name="type" className="w-full h-9 bg-[var(--surface-soft)] border border-[var(--line)] rounded px-3">
-            <option value="TOP_MAIN">TOP_MAIN (상단 메인)</option>
-            <option value="TOP_SUB">TOP_SUB (상단 서브)</option>
-            <option value="SIDE_MAIN">SIDE_MAIN (측면 메인)</option>
-            <option value="SIDE_SUB">SIDE_SUB (측면 서브)</option>
+            <option value="SIDE_MAIN">SIDE_MAIN (사이드바 메인)</option>
+            <option value="SIDE_SUB">SIDE_SUB (사이드바 서브)</option>
           </select>
         </div>
 

@@ -1,7 +1,7 @@
 import { FinancialPositionForm } from "./financial-position-form";
 
 export const metadata = {
-  title: "재무상태표 일괄 입력 | YHParkSoft",
+  title: "재무상태표 일괄 입력 | DuksanBI",
 };
 
 export default function FinancialPositionInputPage() {

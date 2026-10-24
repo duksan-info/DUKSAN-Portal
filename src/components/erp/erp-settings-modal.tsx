@@ -379,7 +379,7 @@ export function ErpSettingsModal({
           </div>
 
           <div className="px-4 text-[10px] text-purple-300 font-mono text-center">
-            YHParkSoft ERP
+            DuksanBI
           </div>
         </div>
 

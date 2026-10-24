@@ -81,8 +81,6 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
   // 트리 접기/펼치기 상태
   const [collapsedParents, setCollapsedParents] = useState<Record<string, boolean>>({});
 
-  // 대메뉴 유형 필터 (SIDE: 사이드바, TOP: 상단)
-  const [menuScope, setMenuScope] = useState<"SIDE" | "TOP">("SIDE");
 
   // 선택된 노드 (상세 인스펙터용)
   const [selectedNode, setSelectedNode] = useState<{
@@ -103,7 +101,7 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
   const [editingMainMenu, setEditingMainMenu] = useState<MenuItemNode | null>(null);
   const [mainFormCode, setMainFormCode] = useState("");
   const [mainFormName, setMainFormName] = useState("");
-  const [mainFormType, setMainFormType] = useState<"SIDE_MAIN" | "TOP_MAIN">("SIDE_MAIN");
+  const [mainFormType, setMainFormType] = useState<"SIDE_MAIN">("SIDE_MAIN");
   const [mainFormIcon, setMainFormIcon] = useState("");
   const [mainFormSortOrder, setMainFormSortOrder] = useState(0);
 
@@ -131,12 +129,10 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
     loadData();
   }, [refreshKey]);
 
-  // 대메뉴 필터링 (SIDE vs TOP)
+  // 대메뉴 필터링 (사이드바 메뉴)
   const filteredMainMenus = useMemo(() => {
-    return mainMenus.filter((m) =>
-      menuScope === "SIDE" ? m.type.startsWith("SIDE") : m.type.startsWith("TOP")
-    );
-  }, [mainMenus, menuScope]);
+    return mainMenus.filter((m) => m.type.startsWith("SIDE"));
+  }, [mainMenus]);
 
   // 대메뉴 접기/펼치기 토글
   const toggleCollapse = (code: string) => {
@@ -158,9 +154,9 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
   // 대메뉴 등록 모달 열기
   const openCreateMainMenu = () => {
     setEditingMainMenu(null);
-    setMainFormCode(menuScope === "SIDE" ? "SIDE_" : "TOP_");
+    setMainFormCode("SIDE_");
     setMainFormName("");
-    setMainFormType(menuScope === "SIDE" ? "SIDE_MAIN" : "TOP_MAIN");
+    setMainFormType("SIDE_MAIN");
     setMainFormIcon("");
     setMainFormSortOrder(mainMenus.length);
     setIsMainMenuModalOpen(true);
@@ -171,7 +167,7 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
     setEditingMainMenu(main);
     setMainFormCode(main.code);
     setMainFormName(main.name);
-    setMainFormType(main.type as "SIDE_MAIN" | "TOP_MAIN");
+    setMainFormType("SIDE_MAIN");
     setMainFormIcon(main.icon || "");
     setMainFormSortOrder(main.sortOrder);
     setIsMainMenuModalOpen(true);
@@ -460,32 +456,13 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
         </div>
       </div>
 
-      {/* 메뉴 스코프 선택기 (SIDE vs TOP) 및 접기 도구 */}
+      {/* 사이드바 메뉴 도구 바 및 접기 도구 */}
       <div className="flex flex-col gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 sm:flex-row sm:items-center sm:justify-between">
         <div className="flex items-center gap-2">
-          <span className="text-xs font-bold text-[var(--muted)]">메뉴 영역:</span>
-          <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs font-bold">
-            <button
-              onClick={() => setMenuScope("SIDE")}
-              className={`rounded-md px-3 py-1.5 transition-colors cursor-pointer ${
-                menuScope === "SIDE"
-                  ? "bg-[var(--surface)] text-[var(--brand)] shadow-sm"
-                  : "text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              사이드바 메뉴 (SIDE)
-            </button>
-            <button
-              onClick={() => setMenuScope("TOP")}
-              className={`rounded-md px-3 py-1.5 transition-colors cursor-pointer ${
-                menuScope === "TOP"
-                  ? "bg-[var(--surface)] text-[var(--brand)] shadow-sm"
-                  : "text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              상단 내비게이션 (TOP)
-            </button>
-          </div>
+          <span className="text-xs font-bold text-[var(--foreground)] flex items-center gap-1.5">
+            <FolderTree className="size-3.5 text-[var(--brand)]" />
+            사이드바 ERP 메뉴 계층 구조
+          </span>
         </div>
 
         <div className="flex items-center gap-2 text-xs">
@@ -1120,15 +1097,12 @@ export function MenusScreen({ refreshKey }: { refreshKey?: number }) {
               <div className="grid grid-cols-2 gap-3">
                 <div>
                   <label className="block font-bold text-[var(--foreground)] mb-1">메뉴 타입</label>
-                  <select
-                    value={mainFormType}
-                    disabled={Boolean(editingMainMenu)}
-                    onChange={(e) => setMainFormType(e.target.value as "SIDE_MAIN" | "TOP_MAIN")}
-                    className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 text-xs focus:outline-none focus:border-[var(--brand)] disabled:opacity-50"
-                  >
-                    <option value="SIDE_MAIN">SIDE_MAIN (사이드바 대메뉴)</option>
-                    <option value="TOP_MAIN">TOP_MAIN (상단 대메뉴)</option>
-                  </select>
+                  <input
+                    type="text"
+                    disabled
+                    value="SIDE_MAIN (사이드바 대메뉴)"
+                    className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs font-semibold text-[var(--muted)] opacity-80"
+                  />
                 </div>
 
                 <div>

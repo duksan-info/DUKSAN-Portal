@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { headers } from "next/headers";
-import { getCurrentUser } from "@/lib/auth";
-import { getDatabaseDisplayName } from "@/lib/db-config";
+import { getCurrentUser, getRequestPort } from "@/lib/auth";
+import { isDevelopmentDatabase } from "@/lib/db-config";
 import { GlobalConfirmDialog } from "@/components/ui/confirm-modal";
 import "./globals.css";
 
@@ -15,22 +15,18 @@ export default async function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
-  const user = await getCurrentUser();
-  let dbUrl = process.env.DATABASE_URL || "";
-  
-  if (user?.database === "db2") {
-    dbUrl = process.env.DATABASE_URL_2 || dbUrl;
-  } else if (user?.database === "erpdb") {
-    dbUrl = process.env.ERP_DATABASE_URL || dbUrl;
-  }
+  const [user, port] = await Promise.all([
+    getCurrentUser(),
+    getRequestPort(),
+  ]);
 
-  const dbDisplayName = user ? (user.databaseName || getDatabaseDisplayName(user.database)) : "";
+  const activeDbKey = user?.database || "default";
+  const isDevDb = isDevelopmentDatabase(activeDbKey);
+  const userName = user ? (user.name || user.userId || "사용자") : null;
 
-  let dbInfo = "Unknown DB";
-  try {
-    const parsed = new URL(dbUrl);
-    dbInfo = `${parsed.hostname}:${parsed.port}${parsed.pathname}`;
-  } catch {}
+  // 개발 DB 접속 시에는 WEB 접속 정보를 표시하고, 운영 DB 사용자 화면에서는 숨김 (관리자 화면은 항상 표시)
+  const isUserScreen = user?.role === "USER" || port === 3000 || port === 3002;
+  const showWebInfo = isDevDb || !isUserScreen;
 
   const headersList = await headers();
   const host = headersList.get("host") || "Unknown Host";
@@ -42,9 +38,41 @@ export default async function RootLayout({
           {children}
         </div>
         <GlobalConfirmDialog />
-        <div className="fixed bottom-0 left-0 w-full bg-gray-900 text-gray-400 text-[10px] px-3 py-1 flex justify-between z-50 opacity-90 border-t border-gray-800 pointer-events-none">
-          <span>WEB: {host}</span>
-          <span>DB: {dbDisplayName ? `[${dbDisplayName}] ` : ""}{dbInfo}</span>
+        {/* 하단 상태바: 개발 DB인 경우 빨간색 바 적용, DB 접속정보 숨김 및 로그인 사용자명 표기 */}
+        <div 
+          className={`fixed bottom-0 left-0 w-full text-[10px] px-3 py-1 flex justify-between items-center z-50 transition-colors pointer-events-none select-none ${
+            isDevDb
+              ? "bg-red-600 text-white font-semibold border-t border-red-500 shadow-[0_-2px_12px_rgba(220,38,38,0.4)] opacity-95"
+              : "bg-gray-900 text-gray-400 border-t border-gray-800 opacity-90"
+          }`}
+        >
+          <div className="flex items-center gap-2">
+            {isDevDb && (
+              <span className="bg-white text-red-700 text-[9px] font-black px-1.5 py-0.5 rounded tracking-wider shadow-xs uppercase">
+                개발 DB
+              </span>
+            )}
+            {showWebInfo && <span>WEB: {host}</span>}
+          </div>
+
+          <div className="flex items-center gap-2">
+            {userName && (
+              <div className="flex items-center gap-1.5">
+                <span 
+                  className={`inline-flex items-center justify-center size-3.5 rounded-full text-[9px] font-bold ${
+                    isDevDb 
+                      ? "bg-red-800 text-white" 
+                      : "bg-gray-800 text-gray-300 border border-gray-700"
+                  }`}
+                >
+                  {userName.slice(0, 1)}
+                </span>
+                <span className={isDevDb ? "text-white font-medium" : "text-gray-300"}>
+                  {userName}
+                </span>
+              </div>
+            )}
+          </div>
         </div>
       </body>
     </html>

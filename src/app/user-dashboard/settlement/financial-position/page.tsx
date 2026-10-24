@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 export const metadata = {
-  title: "재무상태표 | YHParkSoft",
+  title: "재무상태표 | DuksanBI",
 };
 
 export default function FinancialPositionPage() {

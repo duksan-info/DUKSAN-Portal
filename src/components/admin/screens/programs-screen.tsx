@@ -32,7 +32,6 @@ import {
 } from "lucide-react";
 import { fetchProgramsScreenData } from "@/app/actions/admin-screens";
 import { createProgram, updateProgram, deleteProgram, type ProgramItem } from "@/app/actions/admin-programs";
-import { assignProgramToMenu } from "@/app/actions/admin-menus";
 import { showConfirm } from "@/components/ui/confirm-modal";
 import { suggestModulePaths, getModuleInfo } from "@/lib/module-registry";
 
@@ -58,6 +57,7 @@ export const PROGRAM_CATEGORIES: ProgramCategory[] = [
   { code: "budget", name: "예산", label: "예산 (budget)", badgeClass: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30" },
   { code: "cost", name: "원가", label: "원가 (cost)", badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30" },
   { code: "hr", name: "인사", label: "인사 (hr)", badgeClass: "bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/30" },
+  { code: "lab", name: "실험실", label: "실험실 (lab)", badgeClass: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30" },
   { code: "system", name: "시스템", label: "시스템 (system)", badgeClass: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30" },
   { code: "common", name: "공통", label: "공통 (common)", badgeClass: "bg-zinc-500/10 text-zinc-600 dark:text-zinc-400 border-zinc-500/30" },
 ];
@@ -98,7 +98,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<"ALL" | "ATTACHED" | "UNATTACHED">("ALL");
   const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
-  const [parentFilter, setParentFilter] = useState<string>("ALL");
 
   // 등록/수정 모달 상태
   const [modalMode, setModalMode] = useState<"CREATE" | "EDIT" | null>(null);
@@ -111,7 +110,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
   const [formCustomCategory, setFormCustomCategory] = useState("");
   const [formPath, setFormPath] = useState("");
   const [formIcon, setFormIcon] = useState("");
-  const [formParentCode, setFormParentCode] = useState("");
   const [formSortOrder, setFormSortOrder] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
@@ -132,10 +130,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     [activeCategory, formCode, formName]
   );
 
-  // 빠른 메뉴 배치 모달 상태
-  const [quickAssignTarget, setQuickAssignTarget] = useState<ProgramItem | null>(null);
-  const [quickParentCode, setQuickParentCode] = useState("");
-
+  // 데이터 로드
   const loadData = () => {
     startTransition(async () => {
       try {
@@ -169,7 +164,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
       if (statusFilter === "ATTACHED" && !p.parentId) return false;
       if (statusFilter === "UNATTACHED" && p.parentId) return false;
       if (categoryFilter !== "ALL" && p.category?.toLowerCase() !== categoryFilter.toLowerCase()) return false;
-      if (parentFilter !== "ALL" && p.parentId !== parentFilter) return false;
 
       if (!searchQuery.trim()) return true;
       const q = searchQuery.toLowerCase();
@@ -181,7 +175,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
         (p.parentName && p.parentName.toLowerCase().includes(q))
       );
     });
-  }, [programs, searchQuery, statusFilter, categoryFilter, parentFilter]);
+  }, [programs, searchQuery, statusFilter, categoryFilter]);
 
   const openCreateModal = () => {
     setModalMode("CREATE");
@@ -192,7 +186,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     setFormCustomCategory("");
     setFormPath("/user-dashboard/");
     setFormIcon("");
-    setFormParentCode("");
     setFormSortOrder(programs.length + 1);
     setFormError(null);
     setFormSuccess(null);
@@ -214,7 +207,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     }
     setFormPath(prog.path || "");
     setFormIcon(prog.icon || "");
-    setFormParentCode(prog.parentId || "");
     setFormSortOrder(prog.sortOrder);
     setFormError(null);
     setFormSuccess(null);
@@ -234,7 +226,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
         category: finalCategory || null,
         path: formPath || null,
         icon: formIcon || null,
-        parentCode: formParentCode || null,
+        parentCode: null,
         sortOrder: Number(formSortOrder),
       });
 
@@ -254,7 +246,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
         category: finalCategory || null,
         path: formPath || null,
         icon: formIcon || null,
-        parentCode: formParentCode || null,
         sortOrder: Number(formSortOrder),
       });
 
@@ -290,21 +281,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     }
   };
 
-  const handleQuickAssign = async () => {
-    if (!quickAssignTarget || !quickParentCode) return;
-    const res = await assignProgramToMenu({
-      programId: quickAssignTarget.id,
-      parentCode: quickParentCode,
-      sortOrder: 99,
-    });
-    if (res.success) {
-      setQuickAssignTarget(null);
-      setQuickParentCode("");
-      loadData();
-    } else {
-      alert(res.error || "메뉴 배치에 실패했습니다.");
-    }
-  };
+
 
   if (loading && programs.length === 0) {
     return (
@@ -329,7 +306,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
             프로그램 등록 관리
           </h1>
           <p className="mt-1 text-xs text-[var(--muted)]">
-            화면(프로그램) 자체의 업무 도메인(영업 sale, 생산 product, 재무 finance 등)을 구분하여 관리합니다. 등록된 화면은 [메뉴 트리 구성] 화면에서 대메뉴 하위에 바로 배치할 수 있습니다.
+            화면(프로그램) 자체의 업무 도메인(영업 sale, 생산 product, 재무 finance, 실험실 lab 등)을 구분하여 관리합니다. 등록된 화면은 [메뉴 트리 구성] 화면에서 메뉴 기능 및 프로세스 폴더에 배치할 수 있습니다.
           </p>
         </div>
 
@@ -393,7 +370,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
             <FolderTree className="size-4 text-emerald-500" />
           </div>
           <p className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">{stats.attached}개</p>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">사이드바/상단 메뉴에 노출</p>
+          <p className="mt-1 text-[11px] text-[var(--muted)]">사이드바 메뉴 트리에 노출</p>
         </div>
 
         <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
@@ -486,20 +463,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
               </option>
             ))}
           </select>
-
-          {/* 소속 대메뉴 필터 */}
-          <select
-            value={parentFilter}
-            onChange={(e) => setParentFilter(e.target.value)}
-            className="h-8 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)]"
-          >
-            <option value="ALL">전체 대메뉴 소속</option>
-            {mainMenus.map((m) => (
-              <option key={m.id} value={m.code}>
-                {m.name} ({m.code})
-              </option>
-            ))}
-          </select>
         </div>
       </div>
 
@@ -551,7 +514,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
             </span>
           </div>
           <span className="text-xs text-[var(--muted)]">
-            * 프로그램 자체의 업무 구분(영업, 생산, 재무 등)과 메뉴 트리의 노출 위치는 독립적으로 관리됩니다.
+            * 프로그램 자체의 업무 구분(영업, 생산, 재무 등)과 메뉴 트리의 프로세스 배치는 독립적으로 관리됩니다.
           </span>
         </div>
 
@@ -674,13 +637,15 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                             </span>
                             <button
                               onClick={() => {
-                                setQuickAssignTarget(prog);
-                                setQuickParentCode(mainMenus[0]?.code || "");
+                                const trigger = document.querySelector('[data-menu-code="ADM_MENUS"]') as HTMLElement;
+                                if (trigger) trigger.click();
+                                else router.push("/admin/menus");
                               }}
                               className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
+                              title="메뉴 트리 구성 화면으로 이동하여 프로세스 폴더에 배치"
                             >
-                              <ArrowRight className="size-3" />
-                              메뉴에 배치
+                              <FolderTree className="size-3" />
+                              메뉴 트리에 배치
                             </button>
                           </div>
                         )}
@@ -773,7 +738,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
               </div>
 
               {/* 업무 구분 (Category / Module) 선택 */}
-              <div className="grid grid-cols-2 gap-3">
+              <div className={formCategory === "custom" ? "grid grid-cols-2 gap-3" : ""}>
                 <div>
                   <label className="block font-bold text-[var(--foreground)] mb-1">
                     업무 구분 (모듈) <span className="text-red-500">*</span>
@@ -793,10 +758,10 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                   <p className="mt-1 text-[10px] text-[var(--muted)]">프로그램 자체의 업무 도메인 분류</p>
                 </div>
 
-                {formCategory === "custom" ? (
+                {formCategory === "custom" && (
                   <div>
                     <label className="block font-bold text-[var(--foreground)] mb-1">
-                      직접 입력할 구분 코드
+                      직접 입력할 구분 코드 <span className="text-red-500">*</span>
                     </label>
                     <input
                       type="text"
@@ -808,48 +773,8 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                     />
                     <p className="mt-1 text-[10px] text-[var(--muted)]">영문 소문자 권장</p>
                   </div>
-                ) : (
-                  <div>
-                    <label className="block font-bold text-[var(--foreground)] mb-1">
-                      소속 대메뉴 (메뉴 트리 즉시 배치)
-                    </label>
-                    <select
-                      value={formParentCode}
-                      onChange={(e) => setFormParentCode(e.target.value)}
-                      className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs focus:outline-none focus:border-[var(--brand)]"
-                    >
-                      <option value="">미배치 (독립 프로그램으로 등록)</option>
-                      {mainMenus.map((m) => (
-                        <option key={m.id} value={m.code}>
-                          {m.name} ({m.code})
-                        </option>
-                      ))}
-                    </select>
-                    <p className="mt-1 text-[10px] text-[var(--muted)]">메뉴 트리 즉시 배치 여부</p>
-                  </div>
                 )}
               </div>
-
-              {formCategory === "custom" && (
-                <div>
-                  <label className="block font-bold text-[var(--foreground)] mb-1">
-                    소속 대메뉴 (메뉴 트리 즉시 배치)
-                  </label>
-                  <select
-                    value={formParentCode}
-                    onChange={(e) => setFormParentCode(e.target.value)}
-                    className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs focus:outline-none focus:border-[var(--brand)]"
-                  >
-                    <option value="">미배치 (독립 프로그램으로 등록)</option>
-                    {mainMenus.map((m) => (
-                      <option key={m.id} value={m.code}>
-                        {m.name} ({m.code})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="mt-1 text-[10px] text-[var(--muted)]">지정 시 대메뉴 하위에 자동 추가됨</p>
-                </div>
-              )}
 
               {/* 🛠️ 모듈별 프론트엔드/백엔드 표준 폴더 & 파일 경로 가이드 */}
               <div className="rounded-xl border border-[var(--brand)]/30 bg-[var(--brand)]/5 p-3.5 space-y-2.5">
@@ -1024,69 +949,6 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
         </div>
       )}
 
-      {/* 미배치 프로그램 1클릭 메뉴 배치 모달 */}
-      {quickAssignTarget && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-sm rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-5 shadow-2xl space-y-4">
-            <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
-              <h3 className="font-bold text-sm text-[var(--foreground)]">메뉴 트리에 프로그램 배치</h3>
-              <button
-                onClick={() => setQuickAssignTarget(null)}
-                className="text-[var(--muted)] hover:text-[var(--foreground)]"
-              >
-                <X className="size-4" />
-              </button>
-            </div>
-
-            <div className="space-y-3 text-xs">
-              <div className="rounded-lg bg-[var(--surface-soft)] p-3 border border-[var(--line)]">
-                <p className="text-[11px] text-[var(--muted)]">선택된 프로그램</p>
-                <p className="font-bold text-sm text-[var(--foreground)] mt-0.5">{quickAssignTarget.name}</p>
-                <div className="flex items-center gap-2 mt-1">
-                  <span className="font-mono text-[10px] text-[var(--muted)]">{quickAssignTarget.code}</span>
-                  {quickAssignTarget.category && (
-                    <span className="rounded bg-blue-500/10 text-blue-600 px-1.5 py-0.2 text-[9px] font-bold">
-                      {quickAssignTarget.category}
-                    </span>
-                  )}
-                </div>
-              </div>
-
-              <div>
-                <label className="block font-bold text-[var(--foreground)] mb-1">
-                  배치할 상위 대메뉴 선택
-                </label>
-                <select
-                  value={quickParentCode}
-                  onChange={(e) => setQuickParentCode(e.target.value)}
-                  className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs font-semibold focus:outline-none focus:border-[var(--brand)]"
-                >
-                  {mainMenus.map((m) => (
-                    <option key={m.id} value={m.code}>
-                      {m.name} ({m.code})
-                    </option>
-                  ))}
-                </select>
-              </div>
-            </div>
-
-            <div className="flex items-center justify-end gap-2 pt-2 border-t border-[var(--line)]">
-              <button
-                onClick={() => setQuickAssignTarget(null)}
-                className="h-8 px-3 rounded-lg border border-[var(--line)] text-xs text-[var(--muted)] hover:bg-[var(--surface-soft)] cursor-pointer"
-              >
-                취소
-              </button>
-              <button
-                onClick={handleQuickAssign}
-                className="h-8 px-4 rounded-lg bg-[var(--brand)] hover:bg-[var(--brand-strong)] text-white text-xs font-bold shadow-sm cursor-pointer"
-              >
-                메뉴 트리에 추가
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
     </div>
   );
 }

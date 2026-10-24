@@ -86,7 +86,7 @@ export function VersionInfoTab({ onClose }: VersionInfoTabProps) {
         <div className="space-y-3 text-xs text-gray-700 bg-gray-50 p-4 rounded border border-gray-200">
           <div className="flex justify-between py-1 border-b border-gray-200">
             <span className="font-bold text-gray-600">소프트웨어 명</span>
-            <span className="font-bold text-[#534685]">YHParkSoft ERP Enterprise Platform</span>
+            <span className="font-bold text-[#534685]">DuksanBI Enterprise Platform</span>
           </div>
           <div className="flex justify-between py-1 border-b border-gray-200">
             <span className="font-bold text-gray-600">버전 (Version)</span>

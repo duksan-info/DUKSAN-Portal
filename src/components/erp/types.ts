@@ -29,6 +29,17 @@ export type SearchConditions = {
   site: string;
 };
 
+export type TreeNode = {
+  id: string;
+  code: string;
+  name: string;
+  type?: "FUNCTION" | "PROCESS" | "PROGRAM";
+  path?: string | null;
+  icon?: string | null;
+  sortOrder?: number;
+  children?: TreeNode[];
+};
+
 export type AccessibleMenu = {
   id: string;
   code: string;
@@ -38,6 +49,11 @@ export type AccessibleMenu = {
   path: string | null;
   icon: string | null;
   sortOrder: number;
+  functionId?: string | null;
+  functionName?: string | null;
+  processId?: string | null;
+  processName?: string | null;
+  programId?: string | null;
 };
 
 export type RecentScreenItem = {

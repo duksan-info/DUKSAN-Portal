@@ -6,10 +6,11 @@ import { ErpTabSheet } from "./erp-tab-sheet";
 import { ProgramManagementScreen } from "./screens/program-management-screen";
 import { NoticeScreen } from "./screens/notice-screen";
 import { HomeScreen } from "./screens/home-screen";
-import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder } from "./types";
+import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder, TreeNode } from "./types";
 import { IncomeStatementViewer } from "@/app/user-dashboard/settlement/income-statement/income-statement-viewer";
 import { IncomeStatementForm } from "@/app/user-dashboard/settlement/income-statement-input/income-statement-form";
 import { FinancialPositionForm } from "@/app/user-dashboard/settlement/financial-position-input/financial-position-form";
+import { OlapTestScreen } from "./screens/lab/olap-test-screen";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
 import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
 import { showConfirm } from "@/components/ui/confirm-modal";
@@ -19,8 +20,10 @@ type ErpWorkspaceProps = {
   userName?: string;
   database?: string;
   databaseName?: string;
+  isDevDb?: boolean;
   onLogout?: () => void;
   menus?: AccessibleMenu[];
+  menuTree?: TreeNode[];
   children?: React.ReactNode;
 };
 
@@ -29,8 +32,10 @@ export function ErpWorkspace({
   userName = "사용자",
   database = "default",
   databaseName,
+  isDevDb,
   onLogout,
   menus = [],
+  menuTree = [],
   children
 }: ErpWorkspaceProps) {
   // 사용자가 접근 가능한 메뉴 코드 Set
@@ -607,6 +612,7 @@ export function ErpWorkspace({
         onClearFavoriteScreens={handleClearFavoriteScreens}
         onLogout={onLogout}
         menus={menus}
+        menuTree={menuTree}
         onOpenSettings={() => setIsSettingsModalOpen(true)}
         collapseTrigger={sidebarCollapseTrigger}
       />
@@ -633,6 +639,7 @@ export function ErpWorkspace({
           onAddNewTab={() => setIsScreenPickerOpen(true)}
           database={database}
           databaseName={databaseName || user?.databaseName}
+          isDevDb={isDevDb}
           userName={userName}
           favoriteScreenCodes={favoriteScreenCodes}
           onToggleFavorite={handleToggleFavorite}
@@ -745,6 +752,13 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* OLAP 분석 화면 */}
+                    {(tab.code === "OLAP_TEST" || tab.code === "SIDE_SUB_OLAP_TEST" || tab.code === "PGM_OLAP_TEST" || tab.title.includes("OLAP")) && (
+                      <div className="h-full overflow-hidden">
+                        <OlapTestScreen />
+                      </div>
+                    )}
+
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
@@ -757,8 +771,11 @@ export function ErpWorkspace({
                       "SIDE_SUB_BALANCE_SHEET",
                       "P_FIN_POS_01",
                       "SIDE_SUB_FINANCIAL_POSITION_INPUT",
-                      "P_FIN_POS_02"
-                    ].includes(tab.code) && !tab.title.includes("손익계산서") && !tab.title.includes("재무상태표") && (
+                      "P_FIN_POS_02",
+                      "OLAP_TEST",
+                      "SIDE_SUB_OLAP_TEST",
+                      "PGM_OLAP_TEST"
+                    ].includes(tab.code) && !tab.title.includes("손익계산서") && !tab.title.includes("재무상태표") && !tab.title.includes("OLAP") && (
                       <div className="h-full flex flex-col items-center justify-center p-8 bg-gray-50">
                         <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
                           <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">

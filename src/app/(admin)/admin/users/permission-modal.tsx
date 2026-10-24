@@ -216,8 +216,7 @@ export function PermissionModal({
 
   // Hierarchy Data Structure
   const hierarchy = useMemo(() => {
-    const topMains = allMenus.filter(m => m.type === "TOP_MAIN").sort((a, b) => a.sortOrder - b.sortOrder);
-    const sideMains = allMenus.filter(m => m.type === "SIDE_MAIN").sort((a, b) => a.sortOrder - b.sortOrder);
+    const sideMains = allMenus.filter(m => m.type.startsWith("SIDE") || !m.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
 
     const buildChildren = (mainMenuCode: string) => {
       return allMenus.filter(m => m.parentId === mainMenuCode).sort((a, b) => a.sortOrder - b.sortOrder);
@@ -225,14 +224,8 @@ export function PermissionModal({
 
     return [
       {
-        id: "CAT_TOP",
-        label: "상단 메뉴 (Top Menus)",
-        prefix: "TOP",
-        children: topMains.map(main => ({ ...main, children: buildChildren(main.code) }))
-      },
-      {
         id: "CAT_SIDE",
-        label: "측면 메뉴 (Side Menus)",
+        label: "사이드바 메뉴 (Side Menus)",
         prefix: "SIDE",
         children: sideMains.map(main => ({ ...main, children: buildChildren(main.code) }))
       }

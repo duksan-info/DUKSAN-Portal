@@ -14,6 +14,7 @@ type ErpTabSheetProps = {
   onAddNewTab: () => void;
   database?: string;
   databaseName?: string;
+  isDevDb?: boolean;
   userName?: string;
   favoriteScreenCodes?: Set<string>;
   onToggleFavorite?: (code: string, title?: string) => void;
@@ -29,6 +30,7 @@ export function ErpTabSheet({
   onAddNewTab,
   database = "default",
   databaseName,
+  isDevDb,
   userName = "사용자",
   favoriteScreenCodes,
   onToggleFavorite
@@ -128,20 +130,20 @@ export function ErpTabSheet({
       {/* Right Utility: DB Indicator, User Info & Tab Actions */}
       <div className="flex items-center gap-3 px-3 py-1 text-gray-200">
         {/* Database Badge */}
-        <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/25 text-[11px] font-semibold text-gray-200 border border-white/10">
-          <Database className="size-3" style={{ color: "var(--erp-accent, #a855f7)" }} />
+        <div 
+          className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
+            isDevDb 
+              ? "bg-red-600/90 text-white border-red-400 shadow-xs" 
+              : "bg-black/25 text-gray-200 border-white/10"
+          }`}
+        >
+          <Database className="size-3" style={{ color: isDevDb ? "#ffffff" : "var(--erp-accent, #a855f7)" }} />
           <span>{databaseName || (database === "db2" ? "보조 DB" : "기본 DB")}</span>
-        </div>
-
-        {/* User Info */}
-        <div className="flex items-center gap-1.5 text-[11px] font-medium text-gray-200">
-          <div 
-            className="size-5 rounded-full text-white flex items-center justify-center text-[10px] font-bold shadow-xs"
-            style={{ backgroundColor: "var(--erp-accent, #7c4dff)" }}
-          >
-            {userName.slice(0, 1)}
-          </div>
-          <span className="hidden md:inline">{userName}</span>
+          {isDevDb && (
+            <span className="bg-red-800 text-red-100 text-[9px] font-black px-1 rounded uppercase tracking-wider">
+              DEV
+            </span>
+          )}
         </div>
 
         {/* Tab Dropdown Actions */}

@@ -74,6 +74,9 @@ export async function getBiMenuFunctions(filterName?: string): Promise<BiMenuFun
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
+    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
+    await ensureOlapMenuAndProgram(db);
+
     const list = await db.menuFunction.findMany({
       where: filterName?.trim()
         ? {
@@ -350,7 +353,8 @@ export async function deleteBiMenuProcess(
    Tab 3: 메뉴등록 (DuksanBI Menu Program Mapping)
 ========================================================= */
 
-export async function getBiMenuProgramTree(functionId: string): Promise<{
+export async function getBiMenuProgramTree(functionId?: string): Promise<{
+  functions: BiMenuFunctionItem[];
   processes: BiMenuProcessItem[];
   assignedPrograms: BiAssignedProgramItem[];
 }> {
@@ -358,17 +362,38 @@ export async function getBiMenuProgramTree(functionId: string): Promise<{
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
-    const [procs, menus] = await Promise.all([
+    const isAll = !functionId || functionId === "ALL";
+
+    const [allFuncs, procs, menus] = await Promise.all([
+      db.menuFunction.findMany({
+        where: isAll ? { isVisible: true } : { functionId, isVisible: true },
+        orderBy: [{ sortOrder: "asc" }, { functionCode: "asc" }],
+      }),
       db.menuProcess.findMany({
-        where: { functionId },
+        where: isAll ? undefined : { functionId },
         orderBy: [{ processSort: "asc" }, { processName: "asc" }],
       }),
       db.menu.findMany({
-        where: { functionId, processId: { not: null } },
+        where: isAll
+          ? { processId: { not: null } }
+          : { functionId, processId: { not: null } },
         include: { program: true },
         orderBy: [{ sortOrder: "asc" }],
       }),
     ]);
+
+    const functions: BiMenuFunctionItem[] = allFuncs.map((f) => ({
+      functionId: f.functionId,
+      functionCode: f.functionCode,
+      functionName: f.functionName,
+      sortOrder: f.sortOrder,
+      wordName: f.wordName || f.functionName,
+      isVisible: f.isVisible,
+      appType: f.appType,
+      remark: f.remark,
+      lastUserId: f.lastUserId,
+      updatedAt: f.updatedAt.toISOString().slice(0, 19).replace("T", " "),
+    }));
 
     const processes: BiMenuProcessItem[] = procs.map((p) => ({
       processId: p.processId,
@@ -395,10 +420,268 @@ export async function getBiMenuProgramTree(functionId: string): Promise<{
         sortOrder: m.sortOrder,
       }));
 
-    return { processes, assignedPrograms };
+    return { functions, processes, assignedPrograms };
   } catch (err) {
     console.error("Failed to getBiMenuProgramTree:", err);
-    return { processes: [], assignedPrograms: [] };
+    return { functions: [], processes: [], assignedPrograms: [] };
+  }
+}
+
+export async function createBiMenuProcess(data: {
+  functionId: string;
+  processName: string;
+  parentProcessId?: string | null;
+}): Promise<{ success: boolean; process?: BiMenuProcessItem; error?: string }> {
+  const currentUser = await getCurrentUser("ADMIN");
+  if (!currentUser || currentUser.role === "USER") {
+    return { success: false, error: "관리자 권한이 필요합니다." };
+  }
+
+  const db = getPrisma(currentUser.database ?? "default");
+
+  try {
+    const name = data.processName.trim();
+    if (!name) return { success: false, error: "프로세스 폴더명을 입력해 주세요." };
+
+    const parentId = data.parentProcessId?.trim() || null;
+    const siblings = await db.menuProcess.findMany({
+      where: { functionId: data.functionId, parentProcessId: parentId },
+    });
+    const maxSort = siblings.reduce((max, s) => Math.max(max, s.processSort || 0), 0);
+
+    const safeFuncSuffix = data.functionId.replace(/^FN_/, "").toUpperCase().slice(0, 8);
+    const randSuffix = Math.random().toString(36).substring(2, 6).toUpperCase();
+    const processId = `PROC_${safeFuncSuffix}_${Date.now().toString(36).toUpperCase()}_${randSuffix}`;
+
+    const created = await db.menuProcess.create({
+      data: {
+        processId,
+        functionId: data.functionId,
+        parentProcessId: parentId,
+        processName: name,
+        processSort: maxSort + 1,
+        wordName: name,
+        remark: "",
+      },
+    });
+
+    revalidatePath("/admin/menus");
+    revalidatePath("/user-dashboard");
+
+    return {
+      success: true,
+      process: {
+        processId: created.processId,
+        functionId: created.functionId,
+        parentProcessId: created.parentProcessId,
+        processName: created.processName,
+        processSort: created.processSort,
+        wordName: created.wordName,
+        defaultProgramId: created.defaultProgramId,
+        remark: created.remark,
+      },
+    };
+  } catch (err: unknown) {
+    console.error("Failed to createBiMenuProcess:", err);
+    return { success: false, error: err instanceof Error ? err.message : "프로세스 폴더 생성 실패" };
+  }
+}
+
+export async function renameBiMenuProcess(data: {
+  processId: string;
+  processName: string;
+}): Promise<{ success: boolean; error?: string }> {
+  const currentUser = await getCurrentUser("ADMIN");
+  if (!currentUser || currentUser.role === "USER") {
+    return { success: false, error: "관리자 권한이 필요합니다." };
+  }
+
+  const db = getPrisma(currentUser.database ?? "default");
+
+  try {
+    const name = data.processName.trim();
+    if (!name) return { success: false, error: "변경할 폴더명을 입력해 주세요." };
+
+    await db.menuProcess.update({
+      where: { processId: data.processId },
+      data: {
+        processName: name,
+        wordName: name,
+      },
+    });
+
+    revalidatePath("/admin/menus");
+    revalidatePath("/user-dashboard");
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error("Failed to renameBiMenuProcess:", err);
+    return { success: false, error: err instanceof Error ? err.message : "폴더명 변경 실패" };
+  }
+}
+
+export async function reorderBiMenuProcess(data: {
+  processId: string;
+  direction: "UP" | "DOWN";
+}): Promise<{ success: boolean; error?: string }> {
+  const currentUser = await getCurrentUser("ADMIN");
+  if (!currentUser || currentUser.role === "USER") {
+    return { success: false, error: "관리자 권한이 필요합니다." };
+  }
+
+  const db = getPrisma(currentUser.database ?? "default");
+
+  try {
+    const current = await db.menuProcess.findUnique({
+      where: { processId: data.processId },
+    });
+    if (!current) return { success: false, error: "프로세스를 찾을 수 없습니다." };
+
+    const siblings = await db.menuProcess.findMany({
+      where: {
+        functionId: current.functionId,
+        parentProcessId: current.parentProcessId,
+      },
+      orderBy: [{ processSort: "asc" }, { processName: "asc" }],
+    });
+
+    const index = siblings.findIndex((s) => s.processId === current.processId);
+    if (index === -1) return { success: false, error: "위치를 찾을 수 없습니다." };
+
+    const targetIndex = data.direction === "UP" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= siblings.length) {
+      return { success: true };
+    }
+
+    const target = siblings[targetIndex];
+
+    await db.$transaction([
+      db.menuProcess.update({
+        where: { processId: current.processId },
+        data: { processSort: target.processSort },
+      }),
+      db.menuProcess.update({
+        where: { processId: target.processId },
+        data: { processSort: current.processSort },
+      }),
+    ]);
+
+    revalidatePath("/admin/menus");
+    revalidatePath("/user-dashboard");
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error("Failed to reorderBiMenuProcess:", err);
+    return { success: false, error: err instanceof Error ? err.message : "순서 변경 실패" };
+  }
+}
+
+export async function reorderBiAssignedProgram(data: {
+  menuId: string;
+  direction: "UP" | "DOWN";
+}): Promise<{ success: boolean; error?: string }> {
+  const currentUser = await getCurrentUser("ADMIN");
+  if (!currentUser || currentUser.role === "USER") {
+    return { success: false, error: "관리자 권한이 필요합니다." };
+  }
+
+  const db = getPrisma(currentUser.database ?? "default");
+
+  try {
+    const current = await db.menu.findUnique({
+      where: { id: data.menuId },
+    });
+    if (!current || !current.processId) return { success: false, error: "메뉴를 찾을 수 없습니다." };
+
+    const siblings = await db.menu.findMany({
+      where: {
+        processId: current.processId,
+      },
+      orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
+    });
+
+    const index = siblings.findIndex((s) => s.id === current.id);
+    if (index === -1) return { success: false, error: "위치를 찾을 수 없습니다." };
+
+    const targetIndex = data.direction === "UP" ? index - 1 : index + 1;
+    if (targetIndex < 0 || targetIndex >= siblings.length) {
+      return { success: true };
+    }
+
+    const target = siblings[targetIndex];
+
+    await db.$transaction([
+      db.menu.update({
+        where: { id: current.id },
+        data: { sortOrder: target.sortOrder },
+      }),
+      db.menu.update({
+        where: { id: target.id },
+        data: { sortOrder: current.sortOrder },
+      }),
+    ]);
+
+    revalidatePath("/admin/menus");
+    revalidatePath("/user-dashboard");
+
+    return { success: true };
+  } catch (err: unknown) {
+    console.error("Failed to reorderBiAssignedProgram:", err);
+    return { success: false, error: err instanceof Error ? err.message : "프로그램 순서 변경 실패" };
+  }
+}
+
+export async function createQuickBiMenuFunction(data: {
+  functionName: string;
+}): Promise<{ success: boolean; function?: BiMenuFunctionItem; error?: string }> {
+  const currentUser = await getCurrentUser("ADMIN");
+  if (!currentUser || currentUser.role === "USER") {
+    return { success: false, error: "관리자 권한이 필요합니다." };
+  }
+
+  const db = getPrisma(currentUser.database ?? "default");
+
+  try {
+    const name = data.functionName.trim();
+    if (!name) return { success: false, error: "메뉴기능명을 입력해 주세요." };
+
+    const all = await db.menuFunction.findMany();
+    const maxSort = all.reduce((max, f) => Math.max(max, f.sortOrder || 0), 0);
+    const codeSuffix = Date.now().toString(36).toUpperCase();
+    const functionId = `FN_${codeSuffix}`;
+
+    const created = await db.menuFunction.create({
+      data: {
+        functionId,
+        functionCode: functionId,
+        functionName: name,
+        sortOrder: maxSort + 10,
+        wordName: name,
+        isVisible: true,
+        appType: "Web",
+        remark: "",
+      },
+    });
+
+    revalidatePath("/admin/menus");
+    revalidatePath("/user-dashboard");
+
+    return {
+      success: true,
+      function: {
+        functionId: created.functionId,
+        functionCode: created.functionCode,
+        functionName: created.functionName,
+        sortOrder: created.sortOrder,
+        wordName: created.wordName,
+        isVisible: created.isVisible,
+        appType: created.appType,
+        remark: created.remark,
+      },
+    };
+  } catch (err: unknown) {
+    console.error("Failed to createQuickBiMenuFunction:", err);
+    return { success: false, error: err instanceof Error ? err.message : "메뉴기능 생성 실패" };
   }
 }
 
@@ -472,11 +755,52 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
     budget: "예산관리 (Budget)",
     cost: "원가관리 (Cost)",
     hr: "인사관리 (HR)",
+    lab: "실험실 (Lab)",
     system: "시스템관리 (System)",
     common: "공통업무 (Common)",
   };
 
   try {
+    // OLAP 메뉴 및 프로그램 기본 데이터 보장
+    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
+    await ensureOlapMenuAndProgram(db);
+
+    // db.menu에 등록된 화면들도 db.program에 자동 동기화
+    try {
+      const menuPrograms = await db.menu.findMany({
+        where: {
+          OR: [
+            { type: "PROGRAM" },
+            { type: "SIDE_SUB" },
+            { path: { not: null } },
+          ],
+        },
+      });
+
+      for (const mp of menuPrograms) {
+        if (!mp.code || mp.type.includes("MAIN")) continue;
+        await db.program.upsert({
+          where: { programCode: mp.code },
+          update: {
+            programName: mp.name,
+            category: mp.category,
+            path: mp.path || "",
+            icon: mp.icon,
+            isActive: true,
+          },
+          create: {
+            programId: `PGM_${mp.code.toUpperCase().replace(/[^A-Z0-9_]/g, "")}`,
+            programCode: mp.code,
+            programName: mp.name,
+            category: mp.category,
+            path: mp.path || "",
+            icon: mp.icon,
+            isActive: true,
+          },
+        }).catch(() => {});
+      }
+    } catch {}
+
     const programs = await db.program.findMany({
       where: { isActive: true },
       orderBy: [{ category: "asc" }, { programName: "asc" }],
@@ -537,8 +861,8 @@ export async function assignBiProgramToProcess(data: {
       return { success: false, error: "프로그램을 찾을 수 없습니다." };
     }
 
-    // Check if already mapped to this process
-    const existing = await db.menu.findFirst({
+    // Check if already mapped to this exact process
+    const existingInProcess = await db.menu.findFirst({
       where: {
         functionId: data.functionId,
         processId: data.processId,
@@ -546,22 +870,59 @@ export async function assignBiProgramToProcess(data: {
       },
     });
 
-    if (existing) {
+    if (existingInProcess) {
       return { success: true }; // already assigned
     }
 
-    // Next sort order in this process
+    // 기존에 동일한 코드로 등록된 메뉴가 있다면 프로세스 및 기능 연결만 갱신
+    const existingByCode = await db.menu.findFirst({
+      where: {
+        OR: [{ code: program.programCode }, { programId: program.programId }],
+      },
+    });
+
+    if (existingByCode) {
+      await db.menu.update({
+        where: { id: existingByCode.id },
+        data: {
+          functionId: data.functionId,
+          processId: data.processId,
+          programId: program.programId,
+          name: program.programName,
+          category: program.category,
+          path: program.path,
+          icon: program.icon || existingByCode.icon || "AppWindow",
+          isVisible: true,
+        },
+      });
+
+      // 권한 그룹 연결 보장
+      try {
+        const groups = await db.permissionGroup.findMany({ select: { id: true } });
+        for (const g of groups) {
+          await db.groupMenuPermission.upsert({
+            where: { groupId_menuId: { groupId: g.id, menuId: existingByCode.id } },
+            update: {},
+            create: { groupId: g.id, menuId: existingByCode.id },
+          }).catch(() => {});
+        }
+      } catch {}
+
+      revalidatePath("/admin/menus");
+      revalidatePath("/user-dashboard");
+      return { success: true };
+    }
+
+    // 신규 메뉴 항목 생성
     const siblings = await db.menu.findMany({
       where: { functionId: data.functionId, processId: data.processId },
       orderBy: { sortOrder: "desc" },
       take: 1,
     });
     const nextSort = siblings.length > 0 ? siblings[0].sortOrder + 1 : 1;
+    const menuCode = program.programCode || `MNU_${Date.now().toString(36)}`;
 
-    // Generate unique code for Menu
-    const menuCode = `MNU_${program.programCode}_${Date.now().toString(36)}`;
-
-    await db.menu.create({
+    const newMenu = await db.menu.create({
       data: {
         code: menuCode,
         name: program.programName,
@@ -576,6 +937,18 @@ export async function assignBiProgramToProcess(data: {
         isVisible: true,
       },
     });
+
+    // 모든 권한 그룹에 신규 메뉴 기본 권한 부여
+    try {
+      const groups = await db.permissionGroup.findMany({ select: { id: true } });
+      for (const g of groups) {
+        await db.groupMenuPermission.upsert({
+          where: { groupId_menuId: { groupId: g.id, menuId: newMenu.id } },
+          update: {},
+          create: { groupId: g.id, menuId: newMenu.id },
+        }).catch(() => {});
+      }
+    } catch {}
 
     revalidatePath("/admin/menus");
     revalidatePath("/user-dashboard");
@@ -597,10 +970,49 @@ export async function detachBiProgramFromProcess(
   const db = getPrisma(currentUser.database ?? "default");
 
   try {
-    // We update functionId and processId to null or delete the menu mapping
-    await db.menu.delete({
-      where: { id: menuId },
+    const targetMenu = await db.menu.findFirst({
+      where: {
+        OR: [
+          { id: menuId },
+          { code: menuId },
+          { programId: menuId },
+        ],
+      },
     });
+
+    if (!targetMenu) {
+      return { success: true };
+    }
+
+    const realId = targetMenu.id;
+
+    // 1. 권한 외래키 제약조건 충돌 방지를 위해 연결된 권한 레코드 먼저 정리
+    await db.groupMenuPermission.deleteMany({
+      where: { menuId: realId },
+    }).catch(() => {});
+
+    await db.userMenuPermission.deleteMany({
+      where: { menuId: realId },
+    }).catch(() => {});
+
+    // 2. 프로세스 및 기능 연결 해제 (processId, functionId -> null 처리)
+    // processId가 null이 되면 계층 트리와 사용자 대시보드에서 즉각 제외됨
+    await db.menu.update({
+      where: { id: realId },
+      data: {
+        processId: null,
+        functionId: null,
+        parentId: null,
+        isVisible: false,
+      },
+    });
+
+    // 3. 만약 신규 동적 생성 메뉴(MNU_ 등)라면 레코드 완전 삭제 시도
+    if (targetMenu.code.startsWith("MNU_")) {
+      await db.menu.delete({
+        where: { id: realId },
+      }).catch(() => {});
+    }
 
     revalidatePath("/admin/menus");
     revalidatePath("/user-dashboard");

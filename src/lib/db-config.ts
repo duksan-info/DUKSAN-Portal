@@ -154,3 +154,95 @@ export function getDatabaseDisplayName(databaseKey: string = "default"): string 
     "기본 데이터베이스"
   );
 }
+
+/**
+ * 지정된 데이터베이스 식별 키에 해당하는 연결 URL(Connection String)을 반환합니다.
+ */
+export function getDatabaseUrl(databaseKey: string = "default"): string {
+  const normalizedKey = (databaseKey || "default").toLowerCase().trim();
+
+  if (normalizedKey === "default" || normalizedKey === "primary") {
+    return process.env.DATABASE_URL || "";
+  }
+
+  const dbNumMatch = normalizedKey.match(/^db(\d+)$/);
+  if (dbNumMatch) {
+    const num = dbNumMatch[1];
+    return (
+      process.env[`DATABASE_URL_${num}`] ||
+      process.env[`DATABASE_${num}_URL`] ||
+      process.env[`DATABASE_URL_DB${num}`] ||
+      (num === "1" ? process.env.DATABASE_URL || "" : "")
+    );
+  }
+
+  if (normalizedKey === "secondary") {
+    return process.env.DATABASE_URL_2 || process.env.DATABASE_URL || "";
+  }
+
+  if (normalizedKey === "erpdb") {
+    return process.env.ERP_DATABASE_URL || process.env.DATABASE_URL || "";
+  }
+
+  const dynamicKey = `DATABASE_URL_${normalizedKey.toUpperCase()}`;
+  const fallbackDynamicKey = `${normalizedKey.toUpperCase()}_DATABASE_URL`;
+  return process.env[dynamicKey] || process.env[fallbackDynamicKey] || process.env.DATABASE_URL || "";
+}
+
+/**
+ * 데이터베이스 식별 키가 첫 번째(live/운영) DB가 아닌 개발(dev) DB인지 여부를 확인합니다.
+ * .env에서 설정된 첫 번째 DB가 Live DB이며, 그 외(db2, db3 등)는 모두 개발 DB로 판정합니다.
+ */
+export function isDevelopmentDatabase(databaseKey: string = "default"): boolean {
+  const options = getDatabaseOptions();
+  if (options.length === 0) return false;
+
+  const normalizedKey = (databaseKey || "default").toLowerCase().trim();
+  const firstKey = (options[0]?.key || "default").toLowerCase().trim();
+
+  // 첫 번째 DB 키와 동일하면 Live DB
+  if (normalizedKey === firstKey) {
+    return false;
+  }
+
+  // 첫 번째 DB가 default 키인데 normalizedKey도 default인 경우
+  if ((normalizedKey === "default" || normalizedKey === "primary") && 
+      (firstKey === "default" || firstKey === "primary")) {
+    return false;
+  }
+
+  return true;
+}
+
+/**
+ * 데이터베이스 연결 문자열(SQL Server 등)에서 접속 호스트 및 DB 정보를 간결하게 추출합니다.
+ * 예: "sqlserver://220.88.54.76:21433;database=DUKSAN;..." -> "220.88.54.76:21433/DUKSAN"
+ */
+export function parseDatabaseConnectionSummary(url?: string): string {
+  if (!url || !url.trim()) return "미설정 DB";
+
+  try {
+    // 1. SQL Server 세미콜론/파라미터 분리 형식 정규식 파싱
+    const hostMatch = url.match(/(?:sqlserver:\/\/|server=)([^:;,\/\s]+)/i);
+    const portMatch = url.match(/(?:sqlserver:\/\/[^:;,\/\s]+:(\d+)|(?:port=)(\d+))/i);
+    const dbMatch = url.match(/(?:database|initial\s*catalog)=([^;]+)/i);
+
+    const host = hostMatch ? hostMatch[1] : "";
+    const port = portMatch ? (portMatch[1] || portMatch[2]) : "";
+    const db = dbMatch ? dbMatch[1].trim() : "";
+
+    if (host) {
+      const hostPort = port ? `${host}:${port}` : host;
+      return db ? `${hostPort}/${db}` : hostPort;
+    }
+
+    // 2. 표준 URI 형식 파싱 시도 (postgres, mysql 등)
+    const parsed = new URL(url);
+    const parsedPort = parsed.port ? `:${parsed.port}` : "";
+    const parsedPath = parsed.pathname && parsed.pathname !== "/" ? parsed.pathname : "";
+    return `${parsed.hostname}${parsedPort}${parsedPath}`;
+  } catch {
+    const db = extractDatabaseNameFromUrl(url);
+    return db ? `SQL Server (${db})` : "SQL Server DB";
+  }
+}

@@ -10,6 +10,8 @@ export async function getMenus() {
 
   const db = getPrisma(currentUser.database ?? "default");
   try {
+    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
+    await ensureOlapMenuAndProgram(db);
     return await db.menu.findMany({
       orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
     });
@@ -29,6 +31,9 @@ export async function getMenuTreeData() {
 
   const db = getPrisma(currentUser.database ?? "default");
   try {
+    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
+    await ensureOlapMenuAndProgram(db);
+
     const all = await db.menu.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
     });
@@ -58,7 +63,7 @@ export async function getMenuTreeData() {
 export async function createMainMenuNode(data: {
   code: string;
   name: string;
-  type: "SIDE_MAIN" | "TOP_MAIN";
+  type?: "SIDE_MAIN" | string;
   icon?: string | null;
   sortOrder?: number;
 }) {
@@ -214,7 +219,7 @@ export async function assignProgramToMenu(data: {
     if (!program) return { success: false, error: "프로그램을 찾을 수 없습니다." };
 
     const parentCode = data.parentCode.trim();
-    const type = parentCode.startsWith("TOP") ? "TOP_SUB" : "SIDE_SUB";
+    const type = "SIDE_SUB";
 
     await db.menu.update({
       where: { id: data.programId },
@@ -373,7 +378,7 @@ export async function createMenu(formData: FormData) {
 
   const code = String(formData.get("code") ?? "").trim();
   const name = String(formData.get("name") ?? "").trim();
-  const type = String(formData.get("type") ?? "TOP_MAIN");
+  const type = String(formData.get("type") ?? "SIDE_MAIN");
   const parentId = String(formData.get("parentId") ?? "").trim() || null;
   const path = String(formData.get("path") ?? "").trim() || null;
   const icon = String(formData.get("icon") ?? "").trim() || null;
@@ -420,7 +425,7 @@ export async function updateMenu(id: string, formData: FormData) {
   }
 
   const name = String(formData.get("name") ?? "").trim();
-  const type = String(formData.get("type") ?? "TOP_MAIN");
+  const type = String(formData.get("type") ?? "SIDE_MAIN");
   const parentId = String(formData.get("parentId") ?? "").trim() || null;
   const path = String(formData.get("path") ?? "").trim() || null;
   const icon = String(formData.get("icon") ?? "").trim() || null;

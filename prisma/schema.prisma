@@ -82,7 +82,7 @@ model Menu {
   icon      String?
   sortOrder Int      @default(0)
 
-  // 3-Tier K-System Menu Architecture mapping
+  // 3-Tier Menu Architecture mapping
   functionId String?
   processId  String?
   programId  String?

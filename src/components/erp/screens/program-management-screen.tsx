@@ -107,7 +107,7 @@ const INITIAL_ROWS: ProgramGridRow[] = [
     functionGroup: "영업관리",
     processName: "매출분석",
     site: "DUKSAN_MAIN",
-    url: "/user-dashboard?menu=TOP_PERFORMANCE",
+    url: "/user-dashboard",
     isActive: true,
     remarks: "실시간 채널별 실적"
   },
@@ -685,7 +685,7 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
             <span>선택: <strong>{selectedIds.size}</strong> 건</span>
           </div>
           <div className="flex items-center gap-2 text-gray-400">
-            <span>YHParkSoft ERP Sheet Engine v2.0</span>
+            <span>DuksanBI Sheet Engine v2.0</span>
           </div>
         </div>
       </div>

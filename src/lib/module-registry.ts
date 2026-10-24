@@ -12,6 +12,7 @@ export type ModuleKey =
   | "budget"
   | "cost"
   | "hr"
+  | "lab"
   | "system"
   | "common";
 
@@ -104,6 +105,17 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleMetadata> = {
     backendDir: "src/app/actions/hr",
     routePrefix: "/user-dashboard/hr",
     examplePrograms: ["사원 정보 대장", "월별 근태 집계", "부서별 인원 현황"],
+  },
+  lab: {
+    key: "lab",
+    name: "실험실",
+    label: "실험실 (lab)",
+    badgeClass: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30",
+    description: "실험 일지, 시험 성적서, 원료/시약 분석, 품질 검사(LIMS) 및 연구 개발(R&D)",
+    frontendDir: "src/components/erp/screens/lab",
+    backendDir: "src/app/actions/lab",
+    routePrefix: "/user-dashboard/lab",
+    examplePrograms: ["시험 성적서 조회", "실험 분석 일지", "시약/원료 검사"],
   },
   system: {
     key: "system",

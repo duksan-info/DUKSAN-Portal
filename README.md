@@ -27,7 +27,7 @@ Next.js App Router, React Server Components, Server Actions, TypeScript, Tailwin
 
 ```env
 AUTH_SECRET="your-strong-random-secret"
-ADMIN_EMAIL="admin@yhparksoft.local"
+ADMIN_EMAIL="admin@duksan.local"
 ADMIN_PASSWORD="your-admin-password"
 
 # ==========================================
