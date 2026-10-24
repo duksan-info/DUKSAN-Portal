@@ -20,7 +20,7 @@ export default async function UserLoginPage({ searchParams }: Props) {
   const params = await searchParams;
   const dbOptions = getDatabaseOptions();
   const selectedDb = params?.database || dbOptions[0]?.key || "default";
-  const errorMessage = params?.error === "invalid" ? "이메일 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다." : null;
+  const errorMessage = params?.error === "invalid" ? "아이디 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다." : null;
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 p-4">
@@ -73,6 +73,7 @@ export default async function UserLoginPage({ searchParams }: Props) {
                 id="userId"
                 name="userId"
                 type="text"
+                defaultValue={params?.userId || ""}
                 placeholder="user_id"
                 required
                 className="w-full h-12 bg-slate-950 border border-slate-800 rounded-xl px-4 text-slate-200 placeholder:text-slate-600 focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-colors"

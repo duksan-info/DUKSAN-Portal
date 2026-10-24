@@ -11,7 +11,7 @@ export async function signInUser(formData: FormData) {
   const database = String(formData.get("database") ?? "default");
   const dbQuery = `&database=${encodeURIComponent(database)}&userId=${encodeURIComponent(userId)}`;
 
-  if (!userId || !password) {
+  if (!userId) {
     redirect(`/user-login?error=invalid${dbQuery}`);
   }
 
@@ -29,12 +29,15 @@ export async function signInUser(formData: FormData) {
     >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
 
     if (!result || result.length === 0) {
+      console.warn(`[User Login Failed] User '${userId}' returned no records from SP DuksanBI_USER.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
 
     const userData = result[0];
+    console.log("User Login Attempt:", { userId, database, LoginStatus: userData?.LoginStatus, UserName: userData?.UserName });
 
     if (userData.LoginStatus !== 1) {
+      console.warn(`[User Login Failed] User '${userId}' LoginStatus is ${userData?.LoginStatus}.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
 

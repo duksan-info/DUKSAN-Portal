@@ -23,12 +23,18 @@ import {
   PieChart,
   ShieldCheck,
   FileText,
-  Bookmark
+  Bookmark,
+  Copy,
+  Check,
+  FolderCode,
+  FileCode,
+  Sparkles
 } from "lucide-react";
 import { fetchProgramsScreenData } from "@/app/actions/admin-screens";
 import { createProgram, updateProgram, deleteProgram, type ProgramItem } from "@/app/actions/admin-programs";
 import { assignProgramToMenu } from "@/app/actions/admin-menus";
 import { showConfirm } from "@/components/ui/confirm-modal";
+import { suggestModulePaths, getModuleInfo } from "@/lib/module-registry";
 
 export type MainMenuOption = {
   id: string;
@@ -109,6 +115,22 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
   const [formSortOrder, setFormSortOrder] = useState(0);
   const [formError, setFormError] = useState<string | null>(null);
   const [formSuccess, setFormSuccess] = useState<string | null>(null);
+  const [copiedField, setCopiedField] = useState<string | null>(null);
+
+  const copyToClipboard = (text: string, fieldKey: string) => {
+    navigator.clipboard.writeText(text);
+    setCopiedField(fieldKey);
+    setTimeout(() => {
+      setCopiedField((prev) => (prev === fieldKey ? null : prev));
+    }, 1800);
+  };
+
+  const activeCategory = formCategory === "custom" ? formCustomCategory : formCategory;
+  const activeModuleInfo = useMemo(() => getModuleInfo(activeCategory), [activeCategory]);
+  const suggestedPaths = useMemo(
+    () => suggestModulePaths({ category: activeCategory, programCode: formCode, programName: formName }),
+    [activeCategory, formCode, formName]
+  );
 
   // 빠른 메뉴 배치 모달 상태
   const [quickAssignTarget, setQuickAssignTarget] = useState<ProgramItem | null>(null);
@@ -481,6 +503,44 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
         </div>
       </div>
 
+      {/* 모듈(업무구분)별 빠른 필터 칩 바 */}
+      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
+        <span className="text-[11px] font-bold text-[var(--muted)] shrink-0 mr-1">모듈별 바로가기:</span>
+        <button
+          onClick={() => setCategoryFilter("ALL")}
+          className={`px-2.5 py-1 rounded-lg font-bold transition-all text-[11px] shrink-0 cursor-pointer ${
+            categoryFilter === "ALL"
+              ? "bg-[var(--brand)] text-white shadow-sm"
+              : "border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
+          }`}
+        >
+          전체 ({programs.length})
+        </button>
+        {PROGRAM_CATEGORIES.map((cat) => {
+          const count = programs.filter(
+            (p) => p.category?.toLowerCase() === cat.code.toLowerCase()
+          ).length;
+          const isSelected = categoryFilter.toLowerCase() === cat.code.toLowerCase();
+          return (
+            <button
+              key={cat.code}
+              onClick={() => setCategoryFilter(isSelected ? "ALL" : cat.code)}
+              className={`px-2.5 py-1 rounded-lg font-bold transition-all text-[11px] shrink-0 flex items-center gap-1 cursor-pointer border ${
+                isSelected
+                  ? `${cat.badgeClass} ring-2 ring-offset-1 ring-current shadow-sm font-extrabold`
+                  : "border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
+              }`}
+            >
+              <span>{cat.name}</span>
+              <span className="font-mono text-[10px] opacity-75">({cat.code})</span>
+              <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[9px] bg-black/10 dark:bg-white/10 font-mono">
+                {count}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+
       {/* 프로그램 목록 데이터 테이블 */}
       <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-sm">
         <div className="border-b border-[var(--line)] px-5 py-3.5 flex items-center justify-between bg-[var(--surface-soft)]/50">
@@ -503,6 +563,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                 <th className="px-4 py-3 font-semibold w-28">업무 구분</th>
                 <th className="px-4 py-3 font-semibold">프로그램명 (화면명)</th>
                 <th className="px-4 py-3 font-semibold">프로그램 코드</th>
+                <th className="px-4 py-3 font-semibold">개발 표준 폴더 (FE / BE)</th>
                 <th className="px-4 py-3 font-semibold">실행 URL 경로</th>
                 <th className="px-4 py-3 font-semibold">메뉴 트리 소속</th>
                 <th className="px-4 py-3 font-semibold text-center w-20">순서</th>
@@ -512,7 +573,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
             <tbody className="divide-y divide-[var(--line)]">
               {filteredPrograms.length === 0 ? (
                 <tr>
-                  <td colSpan={8} className="px-4 py-12 text-center text-[var(--muted)]">
+                  <td colSpan={9} className="px-4 py-12 text-center text-[var(--muted)]">
                     <AppWindow className="size-8 mx-auto mb-2 opacity-40" />
                     <p className="font-semibold text-sm">일치하는 프로그램이 없습니다.</p>
                     <p className="text-xs mt-1">검색어를 변경하거나 우측 상단에서 새 프로그램을 등록해 보세요.</p>
@@ -521,6 +582,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
               ) : (
                 filteredPrograms.map((prog, idx) => {
                   const catInfo = getCategoryInfo(prog.category);
+                  const modKey = (prog.category || "common").toLowerCase();
                   return (
                     <tr
                       key={prog.id}
@@ -569,11 +631,29 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                         </span>
                       </td>
 
+                      {/* 개발 표준 폴더 (FE / BE) */}
+                      <td className="px-4 py-3">
+                        <div className="flex flex-col gap-1 text-[11px] font-mono">
+                          <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400">
+                            <span className="font-bold text-[9px] px-1 rounded bg-blue-500/10 border border-blue-500/20">FE</span>
+                            <span className="truncate max-w-[170px]" title={`src/components/erp/screens/${modKey}/`}>
+                              screens/{modKey}/
+                            </span>
+                          </div>
+                          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
+                            <span className="font-bold text-[9px] px-1 rounded bg-emerald-500/10 border border-emerald-500/20">BE</span>
+                            <span className="truncate max-w-[170px]" title={`src/app/actions/${modKey}/`}>
+                              actions/{modKey}/
+                            </span>
+                          </div>
+                        </div>
+                      </td>
+
                       {/* 실행 URL 경로 */}
                       <td className="px-4 py-3">
                         {prog.path ? (
                           <div className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--brand)] transition-colors">
-                            <span className="font-mono text-xs truncate max-w-[220px]">{prog.path}</span>
+                            <span className="font-mono text-xs truncate max-w-[200px]">{prog.path}</span>
                           </div>
                         ) : (
                           <span className="text-xs text-[var(--muted)] italic">미지정</span>
@@ -642,7 +722,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
       {/* 프로그램 등록 / 수정 모달 */}
       {modalMode && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-sm p-4 animate-in fade-in duration-150">
-          <div className="w-full max-w-lg rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl space-y-4">
+          <div className="w-full max-w-2xl max-h-[92vh] overflow-y-auto rounded-2xl border border-[var(--line)] bg-[var(--surface)] p-6 shadow-2xl space-y-4">
             <div className="flex items-center justify-between border-b border-[var(--line)] pb-3">
               <div className="flex items-center gap-2">
                 <AppWindow className="size-5 text-[var(--brand)]" />
@@ -770,6 +850,91 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                   <p className="mt-1 text-[10px] text-[var(--muted)]">지정 시 대메뉴 하위에 자동 추가됨</p>
                 </div>
               )}
+
+              {/* 🛠️ 모듈별 프론트엔드/백엔드 표준 폴더 & 파일 경로 가이드 */}
+              <div className="rounded-xl border border-[var(--brand)]/30 bg-[var(--brand)]/5 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between">
+                  <div className="flex items-center gap-1.5 font-bold text-xs text-[var(--foreground)]">
+                    <FolderCode className="size-4 text-[var(--brand)]" />
+                    <span>멀티 개발자 협업 표준 경로 ({activeModuleInfo.name} 모듈: <span className="font-mono text-[var(--brand)]">{activeModuleInfo.key}</span>)</span>
+                  </div>
+                  <span className="text-[10px] text-[var(--muted)]">영문 모듈명 기준 자동 분류</span>
+                </div>
+
+                <div className="grid grid-cols-1 md:grid-cols-2 gap-2 text-[11px]">
+                  {/* 프론트엔드 경로 */}
+                  <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-blue-600 dark:text-blue-400">
+                      <span className="flex items-center gap-1">
+                        <FileCode className="size-3" /> 프론트엔드 (UI 컴포넌트)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(suggestedPaths.frontendFile, "fe")}
+                        className="inline-flex items-center gap-1 text-[var(--muted)] hover:text-[var(--foreground)] font-normal cursor-pointer text-[10px]"
+                      >
+                        {copiedField === "fe" ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                        {copiedField === "fe" ? "복사됨" : "경로 복사"}
+                      </button>
+                    </div>
+                    <div className="font-mono text-[11px] text-[var(--foreground)] break-all bg-[var(--surface-soft)] p-1.5 rounded">
+                      {suggestedPaths.frontendFile}
+                    </div>
+                    <p className="text-[10px] text-[var(--muted)]">컴포넌트명: <span className="font-mono font-semibold">{suggestedPaths.frontendComponent}</span></p>
+                  </div>
+
+                  {/* 백엔드 경로 */}
+                  <div className="rounded-lg border border-[var(--line)] bg-[var(--surface)] p-2.5 space-y-1">
+                    <div className="flex items-center justify-between text-[10px] font-bold text-emerald-600 dark:text-emerald-400">
+                      <span className="flex items-center gap-1">
+                        <Sparkles className="size-3" /> 백엔드 (Server Action)
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => copyToClipboard(suggestedPaths.backendFile, "be")}
+                        className="inline-flex items-center gap-1 text-[var(--muted)] hover:text-[var(--foreground)] font-normal cursor-pointer text-[10px]"
+                      >
+                        {copiedField === "be" ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                        {copiedField === "be" ? "복사됨" : "경로 복사"}
+                      </button>
+                    </div>
+                    <div className="font-mono text-[11px] text-[var(--foreground)] break-all bg-[var(--surface-soft)] p-1.5 rounded">
+                      {suggestedPaths.backendFile}
+                    </div>
+                    <p className="text-[10px] text-[var(--muted)]">함수: DB 쿼리 및 ERP 프로시저 호출</p>
+                  </div>
+                </div>
+
+                {/* 권장 URL 및 적용 버튼 */}
+                <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-[var(--line)]/50 text-[11px]">
+                  <div className="flex items-center gap-1.5">
+                    <span className="text-[10px] font-bold text-[var(--muted)]">표준 라우트 URL:</span>
+                    <code className="px-1.5 py-0.5 rounded bg-[var(--surface-soft)] font-mono text-[11px] text-[var(--brand)] font-bold">
+                      {suggestedPaths.recommendedUrl}
+                    </code>
+                  </div>
+                  <div className="flex items-center gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setFormPath(suggestedPaths.recommendedUrl)}
+                      className="px-2 py-1 rounded bg-[var(--brand)]/15 hover:bg-[var(--brand)]/25 text-[var(--brand)] font-bold text-[10px] transition-colors cursor-pointer"
+                    >
+                      위 URL 자동 적용
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const template = `// [${activeModuleInfo.name} 모듈] ${formName || "새 프로그램"}\n// 프론트엔드: ${suggestedPaths.frontendFile}\n// 백엔드: ${suggestedPaths.backendFile}\n\n// 1. Server Action (${suggestedPaths.backendFile})\n"use server";\nimport { getSessionPrisma } from "@/lib/db";\n\nexport async function fetch${suggestedPaths.frontendComponent}Data() {\n  const db = await getSessionPrisma();\n  // TODO: ERP 연동 프로시저 or 테이블 쿼리 구현\n  return { success: true, data: [] };\n}\n\n// 2. Component (${suggestedPaths.frontendFile})\n"use client";\nimport { useState, useEffect } from "react";\n\nexport function ${suggestedPaths.frontendComponent}() {\n  return (\n    <div className="p-4 space-y-4">\n      <h2 className="text-xl font-bold">${formName || "화면명"}</h2>\n      <p className="text-sm text-gray-500">${activeModuleInfo.name} (${activeModuleInfo.key}) 모듈 화면입니다.</p>\n    </div>\n  );\n}\n`;
+                        copyToClipboard(template, "template");
+                      }}
+                      className="px-2 py-1 rounded border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] text-[var(--foreground)] font-bold text-[10px] transition-colors cursor-pointer flex items-center gap-1"
+                    >
+                      {copiedField === "template" ? <Check className="size-3 text-emerald-500" /> : <Copy className="size-3" />}
+                      {copiedField === "template" ? "템플릿 복사됨" : "기본 코드 템플릿 복사"}
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               <div className="grid grid-cols-2 gap-3">
                 <div>

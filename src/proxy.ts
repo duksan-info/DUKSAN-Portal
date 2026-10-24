@@ -93,44 +93,62 @@ export async function proxy(request: NextRequest) {
     }
   }
 
+  // Helper functions for role-specific session retrieval
+  const getAdminUser = async (): Promise<TokenUser | null> => {
+    const adminToken = request.cookies.get('duksanbi_admin_session')?.value;
+    if (adminToken) {
+      const u = await verifySessionToken(adminToken);
+      if (u && u.role !== 'USER') return u;
+    }
+    const legacyToken = request.cookies.get('duksanbi_session')?.value;
+    if (legacyToken) {
+      const u = await verifySessionToken(legacyToken);
+      if (u && u.role !== 'USER') return u;
+    }
+    return null;
+  };
+
+  const getUserUser = async (): Promise<TokenUser | null> => {
+    const userToken = request.cookies.get('duksanbi_user_session')?.value;
+    if (userToken) {
+      const u = await verifySessionToken(userToken);
+      if (u && u.role === 'USER') return u;
+    }
+    const legacyToken = request.cookies.get('duksanbi_session')?.value;
+    if (legacyToken) {
+      const u = await verifySessionToken(legacyToken);
+      if (u && u.role === 'USER') return u;
+    }
+    return null;
+  };
+
   // 2. 관리자 경로 (/admin) 보호
   if (path.startsWith('/admin')) {
-    const adminToken = request.cookies.get('duksanbi_admin_session')?.value || request.cookies.get('duksanbi_session')?.value;
-    const user = await verifySessionToken(adminToken);
-
-    if (!user) {
+    const adminUser = await getAdminUser();
+    if (!adminUser) {
       return NextResponse.redirect(new URL('/login', request.url));
-    }
-
-    // 일반 사원(USER) 권한은 관리자 화면 진입 불가
-    if (user.role === 'USER') {
-      return NextResponse.redirect(new URL('/login?error=forbidden', request.url));
     }
   }
 
   // 3. 사용자 대시보드 (/user-dashboard) 보호
   if (path.startsWith('/user-dashboard')) {
-    const userToken = request.cookies.get('duksanbi_user_session')?.value || request.cookies.get('duksanbi_session')?.value;
-    const user = await verifySessionToken(userToken);
-
-    if (!user) {
+    const userUser = await getUserUser();
+    if (!userUser) {
       return NextResponse.redirect(new URL('/user-login', request.url));
     }
   }
 
   // 4. 이미 로그인된 상태에서 로그인 페이지 접속 시 자동 대시보드 리다이렉트
   if (path === '/login') {
-    const adminToken = request.cookies.get('duksanbi_admin_session')?.value || request.cookies.get('duksanbi_session')?.value;
-    const user = await verifySessionToken(adminToken);
-    if (user && user.role !== 'USER') {
+    const adminUser = await getAdminUser();
+    if (adminUser) {
       return NextResponse.redirect(new URL('/admin', request.url));
     }
   }
 
   if (path === '/user-login') {
-    const userToken = request.cookies.get('duksanbi_user_session')?.value || request.cookies.get('duksanbi_session')?.value;
-    const user = await verifySessionToken(userToken);
-    if (user) {
+    const userUser = await getUserUser();
+    if (userUser) {
       return NextResponse.redirect(new URL('/user-dashboard', request.url));
     }
   }
