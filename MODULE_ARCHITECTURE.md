@@ -8,18 +8,18 @@ DuksanBI 시스템은 여러 개발자가 각 업무 영역(모듈)을 독립적
 
 관리자 화면([프로그램 관리](http://localhost:3001/admin/programs))에서 선택하는 **업무 구분(모듈)**의 영문 키에 따라 소스 코드가 아래와 같이 분리 배치됩니다.
 
-| 업무 구분 (한글) | 모듈 영문 키 | 프론트엔드(UI) 폴더 경로 | 백엔드(Server Action) 폴더 경로 | 기본 URL 라우팅 접두사 | 담당 업무 도메인 |
-| :--- | :---: | :--- | :--- | :--- | :--- |
-| **재무** | `finance` | `src/components/erp/screens/finance/` | `src/app/actions/finance/` | `/user-dashboard/finance/...` | 재무상태표, 손익계산서, 자금, 회계 결산 |
-| **영업** | `sale` | `src/components/erp/screens/sale/` | `src/app/actions/sale/` | `/user-dashboard/sale/...` | 영업 실적 현황, 수주/매출 대장, 거래처 관리 |
-| **생산** | `product` | `src/components/erp/screens/product/` | `src/app/actions/product/` | `/user-dashboard/product/...` | 생산 계획, 제조 공정 관리, 설비 가동률, 품질(QC) |
-| **구매** | `purchase` | `src/components/erp/screens/purchase/` | `src/app/actions/purchase/` | `/user-dashboard/purchase/...` | 원자재 발주, 입고 검수, 단가 변동 및 공급사 관리 |
-| **예산** | `budget` | `src/components/erp/screens/budget/` | `src/app/actions/budget/` | `/user-dashboard/budget/...` | 부서별 예산 편성, 집행 실적, 예실 대비 분석 |
-| **원가** | `cost` | `src/components/erp/screens/cost/` | `src/app/actions/cost/` | `/user-dashboard/cost/...` | 제조원가명세서, 제품별 원가 분석, 간접비 배부 |
-| **인사** | `hr` | `src/components/erp/screens/hr/` | `src/app/actions/hr/` | `/user-dashboard/hr/...` | 사원 정보 대장, 부서 조직도, 근태 집계 |
-| **실험실** | `lab` | `src/components/erp/screens/lab/` | `src/app/actions/lab/` | `/user-dashboard/lab/...` | 실험 일지, 시험 성적서, 원료/시약 분석, 품질 검사(LIMS) 및 연구 개발(R&D) |
-| **시스템** | `system` | `src/components/erp/screens/system/` | `src/app/actions/system/` | `/admin/...` | 메뉴 관리, 프로그램 등록, 사용자/권한 그룹 설정 |
-| **공통** | `common` | `src/components/erp/screens/common/` | `src/app/actions/common/` | `/user-dashboard` | 포털 대시보드 홈, 통합 공지사항, 개인 환경설정 |
+| 업무 구분 (한글) | 모듈 영문 키 | 프론트엔드(UI) 폴더 경로 | 백엔드(Server Action) 폴더 경로 | Prisma 스키마 폴더 경로 | 기본 URL 라우팅 접두사 | 담당 업무 도메인 |
+| :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| **재무** | `finance` | `src/components/erp/screens/finance/` | `src/app/actions/finance/` | `prisma/finance/` | `/user-dashboard/finance/...` | 재무상태표, 손익계산서, 자금, 회계 결산 |
+| **영업** | `sale` | `src/components/erp/screens/sale/` | `src/app/actions/sale/` | `prisma/sale/` | `/user-dashboard/sale/...` | 영업 실적 현황, 수주/매출 대장, 거래처 관리 |
+| **생산** | `product` | `src/components/erp/screens/product/` | `src/app/actions/product/` | `prisma/product/` | `/user-dashboard/product/...` | 생산 계획, 제조 공정 관리, 설비 가동률, 품질(QC) |
+| **구매** | `purchase` | `src/components/erp/screens/purchase/` | `src/app/actions/purchase/` | `prisma/purchase/` | `/user-dashboard/purchase/...` | 원자재 발주, 입고 검수, 단가 변동 및 공급사 관리 |
+| **예산** | `budget` | `src/components/erp/screens/budget/` | `src/app/actions/budget/` | `prisma/budget/` | `/user-dashboard/budget/...` | 부서별 예산 편성, 집행 실적, 예실 대비 분석 |
+| **원가** | `cost` | `src/components/erp/screens/cost/` | `src/app/actions/cost/` | `prisma/cost/` | `/user-dashboard/cost/...` | 제조원가명세서, 제품별 원가 분석, 간접비 배부 |
+| **인사** | `hr` | `src/components/erp/screens/hr/` | `src/app/actions/hr/` | `prisma/hr/` | `/user-dashboard/hr/...` | 사원 정보 대장, 부서 조직도, 근태 집계 |
+| **실험실** | `lab` | `src/components/erp/screens/lab/` | `src/app/actions/lab/` | `prisma/lab/` | `/user-dashboard/lab/...` | 실험 일지, 시험 성적서, 원료/시약 분석, 품질 검사(LIMS) 및 연구 개발(R&D) |
+| **시스템** | `system` | `src/components/erp/screens/system/` | `src/app/actions/system/` | `prisma/system/` | `/admin/...` | 메뉴 관리, 프로그램 등록, 사용자/권한 그룹 설정 |
+| **공통** | `common` | `src/components/erp/screens/common/` | `src/app/actions/common/` | `prisma/common/` | `/user-dashboard` | 포털 대시보드 홈, 통합 공지사항, 개인 환경설정 |
 
 ---
 
@@ -38,6 +38,11 @@ DuksanBI 시스템은 여러 개발자가 각 업무 영역(모듈)을 독립적
 - 파일 최상단에 `"use server";` 선언
 - 데이터베이스 트랜잭션, ERP Stored Procedure 호출, 비즈니스 로직 캡슐화
 - 해당 모듈의 `index.ts`에서 공통 export
+
+### 2.4 데이터베이스 (Prisma Schema)
+- **위치**: `prisma/{module}/{model}.prisma`
+- 공통 DB 설정: `prisma/base.prisma` (MSSQL 연결 및 Prisma Client 생성)
+- 모듈별 독립 스키마 정의 및 `npx prisma generate`로 전역 타입 생성
 
 ---
 

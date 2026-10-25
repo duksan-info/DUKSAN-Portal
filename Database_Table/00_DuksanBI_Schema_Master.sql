@@ -146,7 +146,7 @@ GO
 
 /* ==============================================================================
    5. [TABLE] DuksanBI_Menu
-   - 3-Tier K-System 아키텍처 연동 및 최종 메뉴 배치/트리 구조
+   - 3-Tier DuksanBI 아키텍처 연동 및 최종 메뉴 배치/트리 구조
    ============================================================================== */
 IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NULL
 BEGIN
@@ -160,7 +160,7 @@ BEGIN
         [path]       NVARCHAR(500)  NULL,     -- 라우팅 경로
         [icon]       NVARCHAR(100)  NULL,
         [sortOrder]  INT            NOT NULL CONSTRAINT DF_DuksanBI_Menu_sortOrder DEFAULT (0),
-        -- 3-Tier K-System 매핑 컬럼
+        -- 3-Tier DuksanBI 매핑 컬럼
         [functionId] NVARCHAR(30)   NULL,
         [processId]  NVARCHAR(30)   NULL,
         [programId]  NVARCHAR(100)  NULL,
@@ -586,7 +586,158 @@ BEGIN
 END
 GO
 
+/* ==============================================================================
+   15. [PROCEDURES] DuksanBI 핵심 저장 프로시저 4종
+   ============================================================================== */
+
+-- 15.1. dbo.DuksanBI_USER
+CREATE OR ALTER PROCEDURE dbo.DuksanBI_USER
+    @InputUserid NVARCHAR(100),
+    @InputPWD    VARCHAR(100),
+    @UserName    NVARCHAR(100) = NULL,
+    @IsReturn    INT = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF EXISTS (
+        SELECT 1
+        FROM dbo._TCAUser A WITH (NOLOCK)
+        WHERE A.UserId   = @InputUserid
+        AND A.LoginPwd = CONVERT(VARCHAR(MAX), HASHBYTES('SHA2_512', @InputPWD), 2)
+    )
+    BEGIN
+        SELECT 
+            A.UserId                      AS UserId,       -- 1항
+            A.LoginPwd                    AS LoginPwd,     -- 2항
+            A.UserName                    AS UserName,     -- 3항
+            1                             AS LoginStatus,  -- 4항: 1 = 접속 가능
+            ISNULL(A.EmpSeq, 0)           AS EmpSeq        -- 5항: 사원의 시스템 키 (EmpSeq)
+        FROM dbo._TCAUser A WITH (NOLOCK)
+        WHERE A.UserId   = @InputUserid
+        AND A.LoginPwd = CONVERT(VARCHAR(MAX), HASHBYTES('SHA2_512', @InputPWD), 2);
+    END
+    ELSE
+    BEGIN
+        SELECT 
+            @InputUserid                  AS UserId,       -- 1항
+            NULL                          AS LoginPwd,     -- 2항
+            NULL                          AS UserName,     -- 3항
+            2                             AS LoginStatus,  -- 4항: 2 = 접속 불가
+            0                             AS EmpSeq;       -- 5항
+    END
+END
+GO
+PRINT N'[CREATE/ALTER] dbo.DuksanBI_USER 생성 완료';
+GO
+
+-- 15.2. dbo.DuksanBI_SP_GetAccessibleMenus
+CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_GetAccessibleMenus
+    @InputUserId NVARCHAR(100)
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    -- 1. 사용자 존재 여부 검사
+    IF NOT EXISTS (SELECT 1 FROM dbo._TCAUser WITH (NOLOCK) WHERE UserId = @InputUserId)
+    BEGIN
+        SELECT TOP 0 * FROM dbo.[DuksanBI_Menu];
+        RETURN;
+    END
+
+    -- 2. 관리자 권한 확인 (admin 계정 또는 GRP_ADMIN 그룹 소속인 경우 전체 메뉴 반환)
+    IF LOWER(@InputUserId) = N'admin' OR EXISTS (
+        SELECT 1 
+        FROM dbo.[DuksanBI_UserGroupAssignment] uga WITH (NOLOCK)
+        INNER JOIN dbo.[DuksanBI_PermissionGroup] pg WITH (NOLOCK) ON uga.groupId = pg.id
+        WHERE uga.userId = @InputUserId AND pg.code IN (N'GRP_ADMIN', N'ADMIN')
+    )
+    BEGIN
+        SELECT * 
+        FROM dbo.[DuksanBI_Menu] WITH (NOLOCK)
+        WHERE [isVisible] = 1
+        ORDER BY [type] ASC, [sortOrder] ASC;
+        RETURN;
+    END
+
+    -- 3. 일반 사용자: 그룹 인가 메뉴 + 개인 직접 인가 메뉴 합집합 (UNION)
+    ;WITH UserGroupMenus AS (
+        SELECT gmp.menuId
+        FROM dbo.[DuksanBI_UserGroupAssignment] uga WITH (NOLOCK)
+        INNER JOIN dbo.[DuksanBI_GroupMenuPermission] gmp WITH (NOLOCK) ON uga.groupId = gmp.groupId
+        WHERE uga.userId = @InputUserId
+    ),
+    UserDirectMenus AS (
+        SELECT ump.menuId
+        FROM dbo.[DuksanBI_UserMenuPermission] ump WITH (NOLOCK)
+        WHERE ump.userId = @InputUserId
+    ),
+    MergedMenuIds AS (
+        SELECT menuId FROM UserGroupMenus
+        UNION
+        SELECT menuId FROM UserDirectMenus
+    )
+    SELECT m.*
+    FROM dbo.[DuksanBI_Menu] m WITH (NOLOCK)
+    INNER JOIN MergedMenuIds mmi ON m.id = mmi.menuId
+    WHERE m.[isVisible] = 1
+    ORDER BY m.[type] ASC, m.[sortOrder] ASC;
+END
+GO
+PRINT N'[CREATE/ALTER] dbo.DuksanBI_SP_GetAccessibleMenus 생성 완료';
+GO
+
+-- 15.3. dbo.DuksanBI_SP_GetMonthlyFinancialPosition
+CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_GetMonthlyFinancialPosition
+    @Year NVARCHAR(10) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @Year IS NULL OR @Year = ''
+    BEGIN
+        SELECT * 
+        FROM dbo.[DuksanBI_MonthlyFinancialPosition] WITH (NOLOCK)
+        ORDER BY [yearMonth] ASC;
+    END
+    ELSE
+    BEGIN
+        SELECT * 
+        FROM dbo.[DuksanBI_MonthlyFinancialPosition] WITH (NOLOCK)
+        WHERE [yearMonth] LIKE @Year + N'-%'
+        ORDER BY [yearMonth] ASC;
+    END
+END
+GO
+PRINT N'[CREATE/ALTER] dbo.DuksanBI_SP_GetMonthlyFinancialPosition 생성 완료';
+GO
+
+-- 15.4. dbo.DuksanBI_SP_GetMonthlyIncomeStatement
+CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_GetMonthlyIncomeStatement
+    @Year NVARCHAR(10) = NULL
+AS
+BEGIN
+    SET NOCOUNT ON;
+
+    IF @Year IS NULL OR @Year = ''
+    BEGIN
+        SELECT * 
+        FROM dbo.[DuksanBI_MonthlyIncomeStatement] WITH (NOLOCK)
+        ORDER BY [yearMonth] ASC;
+    END
+    ELSE
+    BEGIN
+        SELECT * 
+        FROM dbo.[DuksanBI_MonthlyIncomeStatement] WITH (NOLOCK)
+        WHERE [yearMonth] LIKE @Year + N'-%'
+        ORDER BY [yearMonth] ASC;
+    END
+END
+GO
+PRINT N'[CREATE/ALTER] dbo.DuksanBI_SP_GetMonthlyIncomeStatement 생성 완료';
+GO
+
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanBI 데이터베이스 모든 테이블, 인덱스, 뷰 스키마 배포가 성공적으로 완료되었습니다.';
+PRINT N'>>> DuksanBI 데이터베이스 모든 테이블, 인덱스, 뷰, 프로시저 스키마 배포가 성공적으로 완료되었습니다.';
 PRINT N'==============================================================================';
 GO

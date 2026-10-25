@@ -70,7 +70,7 @@ node scripts/sync-to-testdb.mjs
    - `DuksanBI_SP_GetMonthlyFinancialPosition` (월별 재무상태표 조회)
    - `DuksanBI_SP_GetMonthlyIncomeStatement` (월별 손익계산서 조회)
 2. **DuksanBI 전용 테이블 (13종):**
-   - **K-System 3-Tier 메뉴 체계:** `DuksanBI_MenuFunction` (기능), `DuksanBI_MenuProcess` (프로세스 트리), `DuksanBI_Program` (화면 카탈로그), `DuksanBI_Menu` (메뉴 배포)
+   - **덕산 BI 3-Tier 메뉴 체계:** `DuksanBI_MenuFunction` (기능), `DuksanBI_MenuProcess` (프로세스 트리), `DuksanBI_Program` (화면 카탈로그), `DuksanBI_Menu` (메뉴 배포)
    - **RBAC 역할 기반 권한:** `DuksanBI_PermissionGroup`, `DuksanBI_UserGroupAssignment`, `DuksanBI_GroupMenuPermission`, `DuksanBI_UserMenuPermission`
    - **시스템 설정 및 보안 감사:** `DuksanBI_SystemSetting`, `DuksanBI_AuditEvent`
    - **경영분석 및 재무 지표:** `DuksanBI_RevenueChannel`, `DuksanBI_MonthlyIncomeStatement`, `DuksanBI_MonthlyFinancialPosition`
@@ -125,7 +125,11 @@ scripts/
 ├── check-db.mjs              # DB 연결 및 테이블 상태 진단 도구
 └── ensure-sp.mjs             # 필수 프로시저 생성/확인 도구
 prisma/
-└── schema.prisma             # MSSQL ERP 매핑 및 DuksanBI 스키마 정의
+├── base.prisma               # MSSQL ERP 매핑 및 Prisma Client 공통 설정
+├── system/                   # 시스템 모듈 (인증, 3-Tier 메뉴, RBAC 권한, 환경설정)
+├── finance/                  # 재무 모듈 (손익계산서, 재무상태표)
+├── sale/                     # 영업 모듈 (채널별 매출실적)
+└── [product, purchase...]    # 생산, 구매, 예산, 원가, 인사, 실험실 등 확장 모듈
 ```
 
 ---

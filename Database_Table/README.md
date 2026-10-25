@@ -1,84 +1,72 @@
 # DuksanBI 데이터베이스 스키마 명세서 (Database Schema Specifications)
 
-본 디렉토리(`Database_Table/`)는 덕산약품 **DuksanBI** 엔터프라이즈 시스템에서 사용하는 모든 데이터베이스 스키마(테이블, 인덱스, 뷰, 제약조건, 외래키, 저장 프로시저)의 DDL 및 내역을 정의합니다.
+본 디렉토리(`Database_Table/`)는 덕산약품 **DuksanBI** 엔터프라이즈 시스템에서 사용하는 모든 데이터베이스 스키마(테이블 13종, 인덱스 18종, 뷰 3종, 제약조건, 외래키 및 프로시저 연동)의 DDL 및 내역을 정의합니다.
+
+DuksanBI의 모듈 아키텍처([MODULE_ARCHITECTURE.md](file:///c:/DuksanBI/MODULE_ARCHITECTURE.md)) 및 Prisma 멀티 파일 스키마(`prisma/{module}/`)와 1:1로 매핑되어 있습니다.
 
 ---
 
-## 1. 스키마 구성 개요 (Schema Overview)
+## 1. 업무 모듈별 스키마 및 파일 매핑 표
 
-### A. 3-Tier K-System 스타일 웹 BI 메뉴 아키텍처
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 인덱스 / 키 |
-| :---: | :---: | :--- | :--- | :--- |
-| **01** | TABLE | `DuksanBI_MenuFunction` | 메뉴 대분류 기능 정의 (영업, 생산, 구매, 회계 등 20개 모듈) | PK (`functionId`), UQ (`functionCode`), IX (`sortOrder`) |
-| **02** | TABLE | `DuksanBI_MenuProcess` | 중/소분류 프로세스 계층 트리 구조 (기본정보, 영업계획 등) | PK (`processId`), IX (`functionId+parentProcessId+processSort`) |
-| **03** | TABLE | `DuksanBI_Program` | 웹 BI 화면 및 리포트 자산 카탈로그 마스터 | PK (`programId`), UQ (`programCode`), IX (`category+programName`) |
-| **04** | TABLE | `DuksanBI_Menu` | 3-Tier 연동 및 메뉴 배포, 포털 트리 구조 | PK (`id`), UQ (`code`), IX (`functionId+processId+programId`), IX (`parentId`, `type+sortOrder`) |
-
-### B. RBAC 역할 기반 접근 제어 (권한 체계)
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 인덱스 / 키 |
-| :---: | :---: | :--- | :--- | :--- |
-| **05** | TABLE | `DuksanBI_PermissionGroup` | RBAC 역할 기반 권한 그룹 마스터 | PK (`id`), UQ (`code`) |
-| **06** | TABLE | `DuksanBI_UserGroupAssignment` | 사용자(`_TCAUser`)와 권한 그룹 간 다대다 매핑 | PK (`id`), UQ (`userId+groupId`), FK (`groupId`) |
-| **07** | TABLE | `DuksanBI_GroupMenuPermission` | 권한 그룹별 메뉴 접근 인가 매핑 | PK (`id`), UQ (`groupId+menuId`), FK (`groupId`, `menuId`) |
-| **08** | TABLE | `DuksanBI_UserMenuPermission` | 사용자별 개별 직접 메뉴 권한 매핑 | PK (`id`), UQ (`userId+menuId`), FK (`menuId`) |
-
-### C. 시스템 환경 및 감사 추적
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 인덱스 / 키 |
-| :---: | :---: | :--- | :--- | :--- |
-| **09** | TABLE | `DuksanBI_SystemSetting` | 시스템 전역 환경설정 및 로그인/패스워드 보안 정책 | PK (`key`) |
-| **10** | TABLE | `DuksanBI_AuditEvent` | 사용자 작업, 권한 변경, 로그인 등 감사 추적 로그 | PK (`id`), IX (`actorEmail`, `createdAt`) |
-
-### D. 경영 분석 및 재무/매출 지표
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 인덱스 / 키 |
-| :---: | :---: | :--- | :--- | :--- |
-| **11** | TABLE | `DuksanBI_RevenueChannel` | 채널별 매출 실적 및 구매 전환율 통계 | PK (`id`), UQ (`channel`) |
-| **12** | TABLE | `DuksanBI_MonthlyIncomeStatement` | 월별 손익계산서 (매출액/매출원가/영업이익/순이익) | PK (`id`), UQ/IX (`yearMonth`) |
-| **13** | TABLE | `DuksanBI_MonthlyFinancialPosition` | 월별 재무상태표 (자산/부채/자본 대차대조표) | PK (`id`), UQ/IX (`yearMonth`) |
-
-### E. 외부 레거시 참조 (영림원 ERP)
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 인덱스 / 키 |
-| :---: | :---: | :--- | :--- | :--- |
-| **14** | REF | `_TCAUser` | 기존 ERP 사용자 마스터 테이블 (계정 및 로그인 인증 연동) | PK (`UserSeq`), UQ (`UserId`) |
-
-### F. 데이터베이스 뷰 (Views)
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 주요 내용 |
-| :---: | :---: | :--- | :--- | :--- |
-| **15** | VIEW | `DuksanBI_V_ActiveMenuTree` | 대메뉴-하위프로그램 계층 메뉴 트리 결합 뷰 | 1차 대메뉴 + 2차 프로그램 조인 |
-| **16** | VIEW | `DuksanBI_V_UserMenuAccessible` | 사용자별 실시간 인가 메뉴 및 권한 출처 뷰 | 그룹 권한 + 개인 직접 권한 통합 |
-| **17** | VIEW | `DuksanBI_V_MonthlyFinancialSummary` | 손익계산서 + 재무상태표 통합 경영분석 지표 뷰 | 영업이익률, 부채비율, 유동비율 산출 |
-
-### G. 저장 프로시저 (Stored Procedures)
-| 번호 | 객체 구분 | 객체명 (Object Name) | 설명 (Description) | 파라미터 |
-| :---: | :---: | :--- | :--- | :--- |
-| **18** | PROCEDURE | `DuksanBI_USER` | 사용자 로그인 인증 및 SHA2_512 패스워드 검증 | `@UserId`, `@LoginPwd` |
-| **19** | PROCEDURE | `DuksanBI_SP_GetAccessibleMenus` | 사용자별 인가된 메뉴 트리 실시간 조회 | `@InputUserId` |
-| **20** | PROCEDURE | `DuksanBI_SP_GetMonthlyFinancialPosition` | 연도/기간별 월별 재무상태표 조회 | `@Year`, `@EmpSeq` |
-| **21** | PROCEDURE | `DuksanBI_SP_GetMonthlyIncomeStatement` | 연도/기간별 월별 손익계산서 조회 | `@Year`, `@EmpSeq` |
+| 번호 | DDL 파일명 | 대상 DB 테이블 | 업무 모듈 | Prisma 스키마 경로 | 설명 |
+| :---: | :--- | :--- | :---: | :--- | :--- |
+| **00** | `00_DuksanBI_Schema_Master.sql` | 전 객체 일괄 | 전 모듈 | `prisma/base.prisma` 외 | 통합 마스터 DDL (테이블 13종, 뷰 3종, SP 4종, 시드 데이터) |
+| **01** | `01_DuksanBI_SystemSetting.sql` | `dbo.DuksanBI_SystemSetting` | `system` | `prisma/system/setting.prisma` | 시스템 전역 환경설정 및 비밀번호/세션 보안 정책 |
+| **02** | `02_DuksanBI_MenuFunction.sql` | `dbo.DuksanBI_MenuFunction` | `system` | `prisma/system/menu.prisma` | 3-Tier 메뉴 대분류 기능 (영업, 생산, 구매, 회계 등 20종) |
+| **03** | `03_DuksanBI_MenuProcess.sql` | `dbo.DuksanBI_MenuProcess` | `system` | `prisma/system/menu.prisma` | 3-Tier 중/소분류 프로세스 트리 계층 구조 |
+| **04** | `04_DuksanBI_Program.sql` | `dbo.DuksanBI_Program` | `system` | `prisma/system/menu.prisma` | 등록 가능한 웹 BI 화면 및 리포트 자산 카탈로그 |
+| **05** | `05_DuksanBI_Menu.sql` | `dbo.DuksanBI_Menu` | `system` | `prisma/system/menu.prisma` | 3-Tier 매핑, 최종 메뉴 배치 및 포털 트리 구조 |
+| **06** | `06_DuksanBI_PermissionGroup.sql` | `dbo.DuksanBI_PermissionGroup` | `system` | `prisma/system/rbac.prisma` | RBAC 역할 기반 권한 그룹 마스터 |
+| **07** | `07_DuksanBI_UserGroupAssignment.sql` | `dbo.DuksanBI_UserGroupAssignment` | `system` | `prisma/system/rbac.prisma` | 사용자(`_TCAUser`)와 권한 그룹 간 매핑 관계 |
+| **08** | `08_DuksanBI_GroupMenuPermission.sql` | `dbo.DuksanBI_GroupMenuPermission` | `system` | `prisma/system/rbac.prisma` | 권한 그룹별 메뉴 접근 인가 매핑 |
+| **09** | `09_DuksanBI_UserMenuPermission.sql` | `dbo.DuksanBI_UserMenuPermission` | `system` | `prisma/system/rbac.prisma` | 사용자별 개별 직접 메뉴 권한 매핑 |
+| **10** | `10_DuksanBI_AuditEvent.sql` | `dbo.DuksanBI_AuditEvent` | `system` | `prisma/system/auth.prisma` | 시스템 작업, 권한 변경, 로그인 등 감사 추적 로그 |
+| **11** | `11_DuksanBI_RevenueChannel.sql` | `dbo.DuksanBI_RevenueChannel` | `sale` | `prisma/sale/revenue.prisma` | 채널별 매출 실적 및 구매 전환율 통계 |
+| **12** | `12_DuksanBI_MonthlyIncomeStatement.sql` | `dbo.DuksanBI_MonthlyIncomeStatement` | `finance` | `prisma/finance/financial.prisma` | 월별 손익계산서 (매출/원가/영업이익/순이익) |
+| **13** | `13_DuksanBI_MonthlyFinancialPosition.sql` | `dbo.DuksanBI_MonthlyFinancialPosition` | `finance` | `prisma/finance/financial.prisma` | 월별 재무상태표 (자산/부채/자본 대차대조표) |
+| **14** | `14_DuksanBI_Views.sql` | 뷰 3종 정의 | 공통 | - | 메뉴 트리, 사용자 인가 메뉴, 경영 분석 지표 뷰 |
 
 ---
 
-## 2. 파일 목록 (File Directory)
+## 2. 데이터베이스 뷰 명세 (`14_DuksanBI_Views.sql`)
 
-1. **`00_DuksanBI_Schema_Master.sql`**  
-   - 전체 스키마를 한 번에 생성/배포할 수 있는 **통합 단일 마스터 스크립트** (테이블 13종, 인덱스 18종, 뷰 3종, 기본 데이터 포함)
-2. **`01_DuksanBI_SystemSetting.sql`** ~ **`10_DuksanBI_MonthlyFinancialPosition.sql`**  
-   - 모듈별 유지보수 및 DBA 관리를 위한 **개별 테이블 DDL 스크립트**
-   - 특히 `02_DuksanBI_Menu.sql`에는 신규 3-Tier K-System 메뉴 체계(`MenuFunction`, `MenuProcess`, `Program`, `Menu`)가 완전하게 정의되어 있습니다.
-3. **`11_DuksanBI_Views.sql`**  
-   - BI 대시보드 및 사용자 권한 조회를 최적화하는 **전용 뷰 3종 정의 스크립트**
+| 번호 | 뷰 명칭 (View Name) | 주요 용도 및 산출 지표 | 연동 컴포넌트 / 화면 |
+| :---: | :--- | :--- | :--- |
+| **01** | `dbo.DuksanBI_V_ActiveMenuTree` | 1차 대메뉴와 2차 프로그램 노드를 결합한 계층형 트리 뷰 | 관리자 메뉴 배포, 사이드바 |
+| **02** | `dbo.DuksanBI_V_UserMenuAccessible` | 그룹 권한(`GroupMenuPermission`)과 개인 직접 권한(`UserMenuPermission`)을 결합한 사용자별 실시간 인가 메뉴 뷰 | 사용자 포털 로그인 및 메뉴 필터링 |
+| **03** | `dbo.DuksanBI_V_MonthlyFinancialSummary` | 손익계산서 + 재무상태표를 결합하여 영업이익률(%), 순이익률(%), 부채비율(%), 유동비율(%)을 실시간 산출하는 지표 뷰 | 경영 대시보드 요약 위젯 |
 
 ---
 
-## 3. 실행 방법 (Deployment Instructions)
+## 3. 외부 ERP 레거시 연동 참조
 
-### SSMS (SQL Server Management Studio) 또는 sqlcmd 사용 시:
+- **참조 테이블**: `dbo._TCAUser` (영림원 ERP 계정 마스터)
+- **주요 컬럼**: `CompanySeq`, `UserSeq` (PK), `UserId` (사원번호/계정 ID), `UserName` (성명), `LoginPwd` (SHA2_512 해시), `EmpSeq` (사원 고유키)
+- **연동 방식**: DuksanBI는 ERP 사용자 테이블을 직접 수정하지 않고, 로그인 검증 및 사용자 ID 외래키 참조(`DuksanBI_UserGroupAssignment`, `DuksanBI_UserMenuPermission`)로 연계합니다.
+
+---
+
+## 4. 향후 업무 모듈 확장 가이드
+
+향후 신규 ERP 모듈(생산, 구매, 예산, 원가, 인사, 실험실 등)의 테이블을 추가할 때의 표준 규칙입니다:
+
+1. **테이블 명명 규칙**: `dbo.DuksanBI_{모듈명}{테이블명}` (예: `DuksanBI_ProductWorkOrder`, `DuksanBI_PurchaseInbound`)
+2. **개별 DDL 파일 생성**: `Database_Table/{번호}_DuksanBI_{테이블명}.sql` 형식으로 순차 번호 부여
+3. **Prisma 스키마 동기화**: `prisma/{module}/{model}.prisma`에 모델을 정의하고 `npx prisma generate` 실행
+4. **마스터 DDL 반영**: `00_DuksanBI_Schema_Master.sql`에 신규 테이블 DDL 추가
+
+---
+
+## 5. 배포 및 동기화 방법 (Deployment Instructions)
+
+### 방법 A: SSMS 또는 sqlcmd를 통한 마스터 배포
 ```bash
-# 마스터 통합 스크립트 실행
-sqlcmd -S <DB_SERVER> -d DUKSAN -U <USER> -P <PASSWORD> -i Database_Table/00_DuksanBI_Schema_Master.sql
+# 전체 스키마 (테이블, 인덱스, 뷰, 프로시저, 기본 시드) 일괄 배포
+sqlcmd -S 220.88.54.76,21433 -d DUKSAN -U genuine -P <PASSWORD> -i Database_Table/00_DuksanBI_Schema_Master.sql
 ```
 
-### Node.js 마이그레이션 스크립트를 통한 실행:
+### 방법 B: 개발/보조 데이터베이스 자동 동기화 스크립트
+운영 DB(`DUKSAN`)의 테이블 구조, 저장 프로시저 및 기초 데이터를 보조 DB(`DUKSANTEST1`)로 복제·동기화합니다:
 ```bash
-# 테스트 데이터베이스 동기화 시
 node scripts/sync-to-testdb.mjs
 ```

@@ -28,7 +28,7 @@ GIT과 동기화 하자
 - **작업 트리**: 커밋되지 않은 변경 사항 없음 (**Working tree clean**).
 
 **최근 커밋 이력:**
-- `cb4f3e9` feat: implement 3-tier K-system menu architecture, program management, and standardized database schemas
+- `cb4f3e9` feat: implement 3-tier DuksanBI menu architecture, program management, and standardized database schemas
 - `9291ed1` feat: complete DuksanBI master improvement plan (phases 1-4)
 - `f963813` feat: support dynamic numbered databases (db3~10) and auto-reload on URL change
 

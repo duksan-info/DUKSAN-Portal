@@ -1,0 +1,52 @@
+model PermissionGroup {
+  id          String   @id @default(cuid())
+  code        String   @unique
+  name        String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @default(now()) @updatedAt
+
+  users       UserGroupAssignment[]
+  menus       GroupMenuPermission[]
+
+  @@map("DuksanBI_PermissionGroup")
+}
+
+model UserGroupAssignment {
+  id        String          @id @default(cuid())
+  userId    String
+  groupId   String
+  user      User            @relation(fields: [userId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  group     PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, groupId])
+  @@index([userId])
+  @@index([groupId])
+  @@map("DuksanBI_UserGroupAssignment")
+}
+
+model GroupMenuPermission {
+  id        String          @id @default(cuid())
+  groupId   String
+  menuId    String
+  group     PermissionGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  menu      Menu            @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([groupId, menuId])
+  @@index([groupId])
+  @@index([menuId])
+  @@map("DuksanBI_GroupMenuPermission")
+}
+
+model UserMenuPermission {
+  id        String   @id @default(cuid())
+  userId    String
+  menuId    String
+  user      User     @relation(fields: [userId], references: [userId], onDelete: NoAction, onUpdate: NoAction)
+  menu      Menu     @relation(fields: [menuId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, menuId])
+  @@index([userId])
+  @@index([menuId])
+  @@map("DuksanBI_UserMenuPermission")
+}

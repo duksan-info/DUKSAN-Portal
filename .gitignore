@@ -33,3 +33,5 @@ src/generated/prisma
 
 DuksanWMS/
 YHParkSoft/
+scratch/
+*.bak

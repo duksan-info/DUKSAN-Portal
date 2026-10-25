@@ -19,7 +19,7 @@ BEGIN
         [path]       NVARCHAR(500)  NULL,     -- 라우팅 경로
         [icon]       NVARCHAR(100)  NULL,
         [sortOrder]  INT            NOT NULL CONSTRAINT DF_DuksanBI_Menu_sortOrder DEFAULT (0),
-        -- 3-Tier K-System 매핑 컬럼
+        -- 3-Tier DuksanBI 매핑 컬럼
         [functionId] NVARCHAR(30)   NULL,
         [processId]  NVARCHAR(30)   NULL,
         [programId]  NVARCHAR(100)  NULL,

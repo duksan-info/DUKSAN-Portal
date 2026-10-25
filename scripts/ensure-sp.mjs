@@ -1,73 +1,71 @@
 import sql from 'mssql';
+import fs from 'fs';
+import path from 'path';
 import dotenv from 'dotenv';
 dotenv.config();
 
-async function main() {
-  const pool = await sql.connect({
-    server: '220.88.54.76',
-    port: 21433,
-    user: 'genuine',
-    password: process.env.ERP_PASSWORD || 'Duksan209#',
-    database: 'DUKSAN',
+function parseSqlServerUrl(urlStr, defaultDb = 'DUKSAN') {
+  if (!urlStr) return null;
+  const matchHostPort = urlStr.match(/sqlserver:\/\/([^:;]+)(?::(\d+))?/i);
+  const matchDb = urlStr.match(/database=([^;]+)/i);
+  const matchUser = urlStr.match(/user=([^;]+)/i);
+  const matchPwd = urlStr.match(/password=([^;]+)/i);
+  return {
+    server: matchHostPort ? matchHostPort[1] : '220.88.54.76',
+    port: matchHostPort && matchHostPort[2] ? parseInt(matchHostPort[2], 10) : 21433,
+    database: matchDb ? matchDb[1] : defaultDb,
+    user: matchUser ? matchUser[1] : 'genuine',
+    password: matchPwd ? matchPwd[1] : (process.env.ERP_PASSWORD || 'Duksan209#'),
     options: { encrypt: true, trustServerCertificate: true }
-  });
-
-  const spSql = `
-CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_GetAccessibleMenus
-    @InputUserId NVARCHAR(100)
-AS
-BEGIN
-    SET NOCOUNT ON;
-
-    IF NOT EXISTS (SELECT 1 FROM dbo._TCAUser WITH (NOLOCK) WHERE UserId = @InputUserId)
-    BEGIN
-        SELECT TOP 0 * FROM dbo.[DuksanBI_Menu];
-        RETURN;
-    END
-
-    IF LOWER(@InputUserId) = N'admin' OR EXISTS (
-        SELECT 1 
-        FROM dbo.[DuksanBI_UserGroupAssignment] uga WITH (NOLOCK)
-        INNER JOIN dbo.[DuksanBI_PermissionGroup] pg WITH (NOLOCK) ON uga.groupId = pg.id
-        WHERE uga.userId = @InputUserId AND pg.code IN (N'GRP_ADMIN', N'ADMIN')
-    )
-    BEGIN
-        SELECT * 
-        FROM dbo.[DuksanBI_Menu] WITH (NOLOCK)
-        ORDER BY [type] ASC, [sortOrder] ASC;
-        RETURN;
-    END
-
-    ;WITH UserGroupMenus AS (
-        SELECT gmp.menuId
-        FROM dbo.[DuksanBI_UserGroupAssignment] uga WITH (NOLOCK)
-        INNER JOIN dbo.[DuksanBI_GroupMenuPermission] gmp WITH (NOLOCK) ON uga.groupId = gmp.groupId
-        WHERE uga.userId = @InputUserId
-    ),
-    UserDirectMenus AS (
-        SELECT ump.menuId
-        FROM dbo.[DuksanBI_UserMenuPermission] ump WITH (NOLOCK)
-        WHERE ump.userId = @InputUserId
-    ),
-    MergedMenuIds AS (
-        SELECT menuId FROM UserGroupMenus
-        UNION
-        SELECT menuId FROM UserDirectMenus
-    )
-    SELECT m.*
-    FROM dbo.[DuksanBI_Menu] m WITH (NOLOCK)
-    INNER JOIN MergedMenuIds mmi ON m.id = mmi.menuId
-    ORDER BY m.[type] ASC, m.[sortOrder] ASC;
-END
-`;
-
-  await pool.request().query(spSql);
-  console.log('DuksanBI_SP_GetAccessibleMenus created/updated successfully!');
-
-  const testAdmin = await pool.request().input('InputUserId', sql.NVarChar, 'admin').execute('dbo.DuksanBI_SP_GetAccessibleMenus');
-  console.log('Admin accessible menus:', testAdmin.recordset.length);
-
-  await pool.close();
+  };
 }
 
-main().catch(console.error);
+async function main() {
+  const dbConfig = parseSqlServerUrl(process.env.DATABASE_URL, 'DUKSAN');
+  console.log(`Connecting to database ${dbConfig.database} on ${dbConfig.server}...`);
+  const pool = await sql.connect(dbConfig);
+
+  const spFiles = [
+    '01_DuksanBI_USER.sql',
+    '02_DuksanBI_SP_GetAccessibleMenus.sql',
+    '03_DuksanBI_SP_GetMonthlyFinancialPosition.sql',
+    '04_DuksanBI_SP_GetMonthlyIncomeStatement.sql'
+  ];
+
+  for (const file of spFiles) {
+    const filePath = path.join(process.cwd(), 'Database_SP', file);
+    if (!fs.existsSync(filePath)) {
+      console.warn(`File not found: ${filePath}`);
+      continue;
+    }
+
+    const rawSql = fs.readFileSync(filePath, 'utf-8');
+    // Split batches by GO commands
+    const batches = rawSql
+      .split(/^\s*GO\s*$/gim)
+      .map(b => b.trim())
+      .filter(b => b.length > 0 && !b.startsWith('SET ANSI_NULLS') && !b.startsWith('SET QUOTED_IDENTIFIER'));
+
+    for (const batch of batches) {
+      if (batch.toUpperCase().includes('CREATE OR ALTER PROCEDURE')) {
+        console.log(`Deploying SP from ${file}...`);
+        await pool.request().query(batch);
+        console.log(`✓ ${file} applied successfully.`);
+      }
+    }
+  }
+
+  // Verification test
+  const adminMenus = await pool.request()
+    .input('InputUserId', sql.NVarChar, 'admin')
+    .execute('dbo.DuksanBI_SP_GetAccessibleMenus');
+  console.log(`\nVerification: Admin accessible menus count = ${adminMenus.recordset.length}`);
+
+  await pool.close();
+  console.log('All stored procedures ensured successfully!');
+}
+
+main().catch(err => {
+  console.error('Error ensuring stored procedures:', err);
+  process.exit(1);
+});

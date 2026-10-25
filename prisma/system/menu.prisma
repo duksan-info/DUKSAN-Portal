@@ -1,0 +1,80 @@
+model MenuFunction {
+  functionId   String   @id
+  functionCode String   @unique
+  functionName String
+  sortOrder    Int      @default(1000)
+  wordName     String?
+  isVisible    Boolean  @default(true)
+  appType      String   @default("Web")
+  remark       String?
+  lastUserId   String?
+  updatedAt    DateTime @default(now()) @updatedAt
+
+  processes MenuProcess[]
+  menus     Menu[]
+
+  @@map("DuksanBI_MenuFunction")
+}
+
+model MenuProcess {
+  processId        String   @id
+  functionId       String
+  parentProcessId  String?
+  processName      String
+  processSort      Int      @default(1)
+  wordName         String?
+  defaultProgramId String?
+  remark           String?
+
+  function MenuFunction @relation(fields: [functionId], references: [functionId], onDelete: Cascade)
+  menus    Menu[]
+
+  @@index([functionId])
+  @@index([parentProcessId])
+  @@map("DuksanBI_MenuProcess")
+}
+
+model Program {
+  programId   String   @id
+  programCode String   @unique
+  programName String
+  category    String?  // sale, product, finance, system 등
+  path        String
+  icon        String?
+  description String?
+  isActive    Boolean  @default(true)
+
+  menus Menu[]
+
+  @@map("DuksanBI_Program")
+}
+
+model Menu {
+  id        String   @id @default(cuid())
+  code      String   @unique
+  name      String
+  type      String   // TOP_MAIN, TOP_SUB, SIDE_MAIN, SIDE_SUB
+  category  String?  // 업무 구분: sale, product, finance, system 등
+  parentId  String?
+  path      String?
+  icon      String?
+  sortOrder Int      @default(0)
+
+  // 3-Tier Menu Architecture mapping
+  functionId String?
+  processId  String?
+  programId  String?
+  isVisible  Boolean  @default(true)
+
+  function MenuFunction? @relation(fields: [functionId], references: [functionId], onDelete: SetNull)
+  process  MenuProcess?  @relation(fields: [processId], references: [processId], onDelete: SetNull)
+  program  Program?      @relation(fields: [programId], references: [programId], onDelete: SetNull)
+
+  permissions      UserMenuPermission[]
+  groupPermissions GroupMenuPermission[]
+
+  @@index([functionId])
+  @@index([processId])
+  @@index([programId])
+  @@map("DuksanBI_Menu")
+}

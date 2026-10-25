@@ -1,0 +1,23 @@
+model User {
+  userId   String  @id @map("UserId")
+  userName String? @map("UserName")
+  loginPwd String? @map("LoginPwd")
+  empSeq   Int?    @map("EmpSeq")
+
+  permissions UserMenuPermission[]
+  groups      UserGroupAssignment[]
+
+  @@map("_TCAUser")
+}
+
+model AuditEvent {
+  id         String   @id @default(cuid())
+  action     String
+  actorEmail String
+  target     String
+  createdAt  DateTime @default(now())
+
+  @@index([actorEmail])
+  @@index([createdAt])
+  @@map("DuksanBI_AuditEvent")
+}

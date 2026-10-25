@@ -1,0 +1,12 @@
+model RevenueChannel {
+  id             String   @id @default(cuid())
+  channel        String   @unique
+  orders         Int
+  conversionRate Decimal  @db.Decimal(5, 2)
+  revenueKrw     BigInt
+  status         String   @default("정상")
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @default(now()) @updatedAt
+
+  @@map("DuksanBI_RevenueChannel")
+}

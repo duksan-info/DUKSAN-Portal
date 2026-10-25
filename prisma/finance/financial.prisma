@@ -1,0 +1,39 @@
+model MonthlyIncomeStatement {
+  id                   String   @id @default(cuid())
+  yearMonth            String   @unique // format "YYYY-MM"
+  revenue              BigInt
+  cogs                 BigInt   // Cost of Goods Sold
+  grossProfit          BigInt
+  operatingExpenses    BigInt
+  operatingIncome      BigInt
+  nonOperatingIncome   BigInt   @default(0)
+  nonOperatingExpenses BigInt   @default(0)
+  netIncome            BigInt
+  notes                String?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @default(now()) @updatedAt
+
+  @@index([yearMonth])
+  @@map("DuksanBI_MonthlyIncomeStatement")
+}
+
+model MonthlyFinancialPosition {
+  id                    String   @id @default(cuid())
+  yearMonth             String   @unique // format "YYYY-MM"
+  currentAssets         BigInt
+  nonCurrentAssets      BigInt
+  totalAssets           BigInt
+  currentLiabilities    BigInt
+  nonCurrentLiabilities BigInt
+  totalLiabilities      BigInt
+  capitalStock          BigInt
+  capitalAdjustment     BigInt   @default(0)
+  retainedEarnings      BigInt
+  totalEquity           BigInt
+  notes                 String?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @default(now()) @updatedAt
+
+  @@index([yearMonth])
+  @@map("DuksanBI_MonthlyFinancialPosition")
+}

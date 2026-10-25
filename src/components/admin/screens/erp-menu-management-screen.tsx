@@ -67,7 +67,7 @@ export function ErpMenuManagementScreen({
 
   return (
     <div className="space-y-4">
-      {/* K-System ERP 스타일 상단 탭 바 */}
+      {/* DuksanBI ERP 스타일 상단 탭 바 */}
       <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface-soft)]/60 px-2 pt-2 rounded-t-xl">
         <div className="flex items-center gap-1 overflow-x-auto">
           <button
@@ -272,7 +272,7 @@ export function MenuFunctionRegistryTab() {
         </div>
       </div>
 
-      {/* 데이터 그리드 (K-System 스프레드시트 스타일) */}
+      {/* 데이터 그리드 (DuksanBI 스프레드시트 스타일) */}
       <div className="overflow-x-auto rounded-lg border border-[var(--line)] max-h-[620px]">
         <table className="w-full text-left text-xs border-collapse font-sans">
           <thead>
@@ -530,7 +530,7 @@ export function MenuProcessRegistryTab() {
       const res = await getBiMenuProcesses(funcId);
       setAllProcesses(res.allProcesses);
 
-      // K-System 레퍼런스처럼 기본정보와 국내영업 노드 자동 확장
+      // DuksanBI 레퍼런스처럼 기본정보와 국내영업 노드 자동 확장
       setExpandedNodes((prev) => ({
         ...prev,
         PROC_SALE_BASE: true,
@@ -668,7 +668,7 @@ export function MenuProcessRegistryTab() {
 
   return (
     <div className="space-y-2 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-3 shadow-xs">
-      {/* K-System 상단 액션 툴바 */}
+      {/* DuksanBI 상단 액션 툴바 */}
       <div className="flex items-center gap-1.5 border-b border-[var(--line)] pb-2 text-xs">
         <button
           onClick={handleAddSubProcessRow}
@@ -725,7 +725,7 @@ export function MenuProcessRegistryTab() {
                       <td className="px-1 py-0.5 text-center font-mono text-[11px] text-slate-500 border-r border-slate-200 dark:border-slate-800 bg-[#F9FAFB] dark:bg-slate-800/40">
                         {idx + 1}
                       </td>
-                      {/* 메뉴기능명: K-System 파란색 포커스 테두리 효과 */}
+                      {/* 메뉴기능명: DuksanBI 파란색 포커스 테두리 효과 */}
                       <td
                         className={`px-2 py-0.5 border-r border-slate-200 dark:border-slate-800 truncate text-xs ${
                           isSelected
@@ -887,7 +887,7 @@ export function MenuProcessRegistryTab() {
                   </tr>
                 ))}
 
-                {/* 엑셀/K-System 스타일 빈 행들 (최소 14줄 격자선 유지) */}
+                {/* 엑셀/DuksanBI 스타일 빈 행들 (최소 14줄 격자선 유지) */}
                 {Array.from({ length: Math.max(8, 14 - subGridItems.length) }).map((_, n) => (
                   <tr
                     key={`empty-grid-${n}`}
