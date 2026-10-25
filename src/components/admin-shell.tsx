@@ -123,6 +123,16 @@ export function AdminShell({
 
   const [tabs, setTabs] = useState<AdminTab[]>(DEFAULT_ADMIN_TABS);
   const [activeHref, setActiveHref] = useState<string>(pathname || "/admin");
+
+  const activeTab = tabs.find(t => t.href === activeHref) || tabs[0];
+  const activeScreenTitle = activeTab?.title || "대시보드";
+
+  // 브라우저 탭 타이틀을 'DuksanBI-열려 있는 화면명'으로 실시간 동기화
+  useEffect(() => {
+    if (activeScreenTitle) {
+      document.title = `DuksanBI-${activeScreenTitle}`;
+    }
+  }, [activeScreenTitle]);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [currentSkin, setCurrentSkin] = useState<SkinThemeKey>("genuine");

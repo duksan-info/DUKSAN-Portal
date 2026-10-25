@@ -7,7 +7,7 @@ import { isDevelopmentDatabase } from "@/lib/db-config";
 import { ErpWorkspace } from "@/components/erp/erp-workspace";
 
 export const metadata: Metadata = {
-  title: "프로그램명 수정(사이트)-법인별 | DuksanBI",
+  title: "DuksanBI-사용자 포털",
 };
 
 export default async function UserDashboardLayout({

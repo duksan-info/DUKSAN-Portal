@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { OlapTestScreen } from "@/components/erp/screens/lab/olap-test-screen";
 
 export const metadata: Metadata = {
-  title: "OLAP TEST | DuksanBI",
+  title: "DuksanBI-OLAP TEST",
 };
 
 export default function OlapTestPage() {

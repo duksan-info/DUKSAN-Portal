@@ -5,7 +5,7 @@ import { UserPasswordForm } from "./user-password-form";
 import { Shield, Palette, KeyRound } from "lucide-react";
 
 export const metadata = {
-  title: "개인 설정 | DuksanBI",
+  title: "DuksanBI-개인 설정",
 };
 
 export default async function UserSettingsPage() {

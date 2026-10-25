@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { IncomeStatementViewer } from "./income-statement-viewer";
 
 export const metadata: Metadata = {
-  title: "손익계산서 조회 | 결산",
+  title: "DuksanBI-손익계산서 조회",
   description: "월별 손익계산서 데이터를 연도별로 조회합니다.",
 };
 

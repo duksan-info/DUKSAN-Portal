@@ -2,7 +2,7 @@ import { getThemeConfig } from "@/app/actions/theme";
 import { ThemeForm } from "./theme-form";
 
 export const metadata = {
-  title: "테마 설정 | DuksanBI Admin",
+  title: "DuksanBI-테마 설정",
 };
 
 export default async function ThemeSettingsPage() {

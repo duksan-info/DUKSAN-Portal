@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 
 export const metadata = {
-  title: "재무상태표 | DuksanBI",
+  title: "DuksanBI-재무상태표 조회",
 };
 
 export default function FinancialPositionPage() {

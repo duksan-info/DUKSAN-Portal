@@ -1,7 +1,7 @@
 import { MenusScreen } from "@/components/admin/screens/menus-screen";
 
 export const metadata = {
-  title: "메뉴 트리 구성 | DuksanBI Admin",
+  title: "DuksanBI-메뉴 트리 구성",
   description: "사이드바 메뉴 트리 계층 구조 관리",
 };
 

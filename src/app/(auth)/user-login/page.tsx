@@ -5,7 +5,7 @@ import { getDatabaseOptions } from "@/lib/db-config";
 import { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "DuksanBI 사용자 로그인",
+  title: "DuksanBI-사용자 로그인",
 };
 
 type Props = {

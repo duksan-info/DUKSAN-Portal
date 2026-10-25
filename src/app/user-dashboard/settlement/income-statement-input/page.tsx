@@ -2,7 +2,7 @@ import { Metadata } from "next";
 import { IncomeStatementForm } from "./income-statement-form";
 
 export const metadata: Metadata = {
-  title: "손익계산서 입력 | 결산",
+  title: "DuksanBI-손익계산서 입력",
   description: "월별 손익계산서를 입력하고 관리합니다.",
 };
 

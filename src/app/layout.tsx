@@ -6,8 +6,8 @@ import { GlobalConfirmDialog } from "@/components/ui/confirm-modal";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DuksanBI Admin",
-  description: "Modern admin environment starter for DuksanBI.",
+  title: "DuksanBI",
+  description: "덕산약품 BI 시스템",
 };
 
 export default async function RootLayout({

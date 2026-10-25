@@ -4,6 +4,11 @@ import { redirect } from "next/navigation";
 import { signIn } from "@/app/actions/auth";
 import { getCurrentUser } from "@/lib/auth";
 import { getDatabaseOptions } from "@/lib/db-config";
+import type { Metadata } from "next";
+
+export const metadata: Metadata = {
+  title: "DuksanBI-관리자 로그인",
+};
 
 type LoginPageProps = {
   searchParams?: Promise<{

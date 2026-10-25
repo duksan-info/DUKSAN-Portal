@@ -3,7 +3,7 @@ import { AdminShell } from "@/components/admin-shell";
 import { requireAdmin } from "@/lib/auth";
 
 export const metadata: Metadata = {
-  title: "관리자 콘솔",
+  title: "DuksanBI-관리자 콘솔",
 };
 
 export default async function AdminLayout({

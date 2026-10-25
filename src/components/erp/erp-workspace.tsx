@@ -194,6 +194,13 @@ export function ErpWorkspace({
 
   const activeTab = tabs.find(t => t.id === activeTabId) || tabs[0];
 
+  // 브라우저 탭 타이틀을 'DuksanBI-열려 있는 화면명'으로 실시간 동기화
+  useEffect(() => {
+    if (activeTab?.title) {
+      document.title = `DuksanBI-${activeTab.title}`;
+    }
+  }, [activeTab?.title]);
+
   // 로컬 스토리지에서 최근 화면 및 즐겨찾기, 즐겨찾기 폴더 불러오기
   useEffect(() => {
     try {
