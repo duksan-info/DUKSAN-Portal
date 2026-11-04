@@ -403,6 +403,29 @@ export async function saveProgramGridRows(rows: any[]) {
 
     const db = getPrisma(currentUser.database ?? "default");
 
+    const isSuperAdmin =
+      currentUser.userId?.toLowerCase() === "admin" ||
+      currentUser.role === "ADMIN" ||
+      currentUser.role === "OPERATOR";
+    if (!isSuperAdmin) {
+      const adminGroupAssign = await db.userGroupAssignment.findFirst({
+        where: {
+          userId: currentUser.userId || currentUser.id,
+          group: {
+            OR: [
+              { code: "GRP_SYSTEM" },
+              { code: "GRP_ADMIN" },
+              { code: "ADMIN" },
+              { code: { startsWith: "GRP_ADMIN_" } },
+            ],
+          },
+        },
+      });
+      if (!adminGroupAssign) {
+        return { success: false, error: "프로그램 수정은 시스템 관리자 권한이 필요합니다." };
+      }
+    }
+
     const validRows = rows.filter(
       (r) => (r.internalCode?.trim() || r.screenId?.trim()) && r.screenName?.trim()
     );

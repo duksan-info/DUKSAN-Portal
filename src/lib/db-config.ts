@@ -7,6 +7,41 @@ export type DatabaseOption = {
  * SQL Server 연결 문자열에서 데이터베이스명을 추출합니다.
  * 예: "sqlserver://...;database=DUKSAN;..." -> "DUKSAN"
  */
+export function normalizeDatabaseKey(databaseKey: string = "default"): string {
+  const raw = (databaseKey || "default").toLowerCase().trim();
+  if (!raw || raw === "default" || raw === "primary") {
+    return "default";
+  }
+
+  if (raw === "secondary") {
+    return process.env.DATABASE_URL_2 || process.env.DATABASE_2_URL ? "db2" : "default";
+  }
+
+  if (raw === "erpdb") {
+    return process.env.ERP_DATABASE_URL ? "erpdb" : "default";
+  }
+
+  const dbNumMatch = raw.match(/^db([2-9]|10)$/);
+  if (dbNumMatch) {
+    const num = dbNumMatch[1];
+    const hasEnv = Boolean(
+      process.env[`DATABASE_URL_${num}`] ||
+      process.env[`DATABASE_${num}_URL`] ||
+      process.env[`DATABASE_URL_DB${num}`]
+    );
+    return hasEnv ? raw : "default";
+  }
+
+  if (/^[a-z0-9_]{1,20}$/.test(raw)) {
+    const upper = raw.toUpperCase();
+    if (process.env[`DATABASE_URL_${upper}`] || process.env[`${upper}_DATABASE_URL`]) {
+      return raw;
+    }
+  }
+
+  return "default";
+}
+
 export function extractDatabaseNameFromUrl(url?: string): string | null {
   if (!url) return null;
   const match = url.match(/(?:database|initial\s*catalog)=([^;]+)/i);

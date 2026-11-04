@@ -156,9 +156,9 @@ export async function getAdminUsers() {
           g.group.code === "GRP_ADMIN" ||
           g.group.code === "ADMIN" ||
           g.group.code.startsWith("GRP_ADMIN_") ||
-          g.group.name.includes("시스템/운영") ||
-          g.group.name.includes("관리자") ||
-          (g.group.description && g.group.description.includes("관리자 콘솔"))
+          g.group.name === "시스템/운영 관리 그룹" ||
+          g.group.name === "시스템 관리자" ||
+          false
       )
     )
       ? "ADMIN"

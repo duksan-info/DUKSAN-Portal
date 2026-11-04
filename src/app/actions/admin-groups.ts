@@ -77,9 +77,9 @@ export async function getPermissionGroups(): Promise<PermissionGroupItem[]> {
               g.code === "GRP_ADMIN" ||
               g.code === "ADMIN" ||
               g.code.startsWith("GRP_ADMIN_") ||
-              g.name.includes("시스템/운영") ||
-              g.name.includes("관리자") ||
-              Boolean(g.description && g.description.includes("관리자 콘솔"))
+              g.name === "시스템/운영 관리 그룹" ||
+              g.name === "시스템 관리자" ||
+              false
             )
               ? "ADMIN"
               : "USER",

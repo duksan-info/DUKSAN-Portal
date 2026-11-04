@@ -117,7 +117,10 @@ export async function ensureOlapMenuAndProgram(db: ReturnType<typeof getPrisma>)
     if (existingSub) {
       // 기존 메뉴가 있다면 권한 그룹 연결만 보장
       try {
-        const groups = await db.permissionGroup.findMany({ select: { id: true } });
+        const groups = await db.permissionGroup.findMany({
+          where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
+          select: { id: true },
+        });
         if (olapMenu && groups.length > 0) {
           for (const g of groups) {
             await db.groupMenuPermission.upsert({

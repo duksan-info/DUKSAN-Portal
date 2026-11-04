@@ -9,6 +9,7 @@ import {
   verifyVerificationToken,
   createResetAuthorizedToken,
   verifyResetAuthorizedToken,
+  consumeResetAuthorizedToken,
 } from "@/lib/password-reset";
 
 import { sendPasswordResetEmail } from "@/lib/email";
@@ -232,6 +233,9 @@ export async function confirmPasswordResetAction(
       SET LoginPwd = CONVERT(VARCHAR(MAX), HASHBYTES('SHA2_512', ${newPassword}), 2)
       WHERE UserId = ${userId}
     `;
+
+    // 일회용 재설정 토큰 즉시 소진(Replay 방지)
+    consumeResetAuthorizedToken(resetToken);
 
     // 감사 로그 기록
     try {

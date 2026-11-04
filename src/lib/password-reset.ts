@@ -1,6 +1,7 @@
 import { createHmac, timingSafeEqual, randomInt } from "node:crypto";
 
 const otpAttemptsMap = new Map<string, number>();
+const consumedResetTokens = new Set<string>();
 const MAX_OTP_ATTEMPTS = 5;
 
 export function clearOtpAttempts(codeHash?: string): void {
@@ -8,6 +9,14 @@ export function clearOtpAttempts(codeHash?: string): void {
     otpAttemptsMap.delete(codeHash);
   } else {
     otpAttemptsMap.clear();
+    consumedResetTokens.clear();
+  }
+}
+
+export function consumeResetAuthorizedToken(token: string): void {
+  const parts = token.split(".");
+  if (parts[1]) {
+    consumedResetTokens.add(parts[1]);
   }
 }
 
@@ -197,6 +206,10 @@ export function verifyResetAuthorizedToken(
   const [encoded, signature] = token.split(".");
   if (!encoded || !signature) {
     return { success: false, error: "유효하지 않은 토큰 형식입니다." };
+  }
+
+  if (consumedResetTokens.has(signature)) {
+    return { success: false, error: "이미 사용 완료된 일회용 재설정 토큰입니다. 처음부터 다시 진행해주세요." };
   }
 
   const expectedSig = sign(encoded);

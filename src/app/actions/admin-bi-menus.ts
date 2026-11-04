@@ -903,7 +903,10 @@ export async function assignBiProgramToProcess(data: {
 
       // 권한 그룹 연결 보장
       try {
-        const groups = await db.permissionGroup.findMany({ select: { id: true } });
+        const groups = await db.permissionGroup.findMany({
+          where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
+          select: { id: true },
+        });
         for (const g of groups) {
           await db.groupMenuPermission.upsert({
             where: { groupId_menuId: { groupId: g.id, menuId: existingByCode.id } },
@@ -945,7 +948,10 @@ export async function assignBiProgramToProcess(data: {
 
     // 모든 권한 그룹에 신규 메뉴 기본 권한 부여
     try {
-      const groups = await db.permissionGroup.findMany({ select: { id: true } });
+      const groups = await db.permissionGroup.findMany({
+        where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
+        select: { id: true },
+      });
       for (const g of groups) {
         await db.groupMenuPermission.upsert({
           where: { groupId_menuId: { groupId: g.id, menuId: newMenu.id } },

@@ -4,6 +4,9 @@ import { join } from "node:path";
 import {
   createVerificationToken,
   verifyVerificationToken,
+  createResetAuthorizedToken,
+  verifyResetAuthorizedToken,
+  consumeResetAuthorizedToken,
   clearOtpAttempts,
 } from "../src/lib/password-reset";
 import {
@@ -11,8 +14,9 @@ import {
   recordLoginFailure,
   clearLoginFailures,
 } from "../src/lib/login-rate-limit";
+import { normalizeDatabaseKey } from "../src/lib/db-config";
 
-describe("Security Patches Verification (보안 취약점 패치 검증)", () => {
+describe("Security Patches Verification (1차 & 2차 심층 보안 취약점 패치 검증)", () => {
   beforeEach(() => {
     clearOtpAttempts();
     clearLoginFailures("user:default:testuser");
@@ -40,19 +44,16 @@ describe("Security Patches Verification (보안 취약점 패치 검증)", () =>
         code: "654321",
       });
 
-      // 1~4회 실패: 남은 시도 횟수 안내
       for (let i = 1; i <= 4; i++) {
         const res = verifyVerificationToken(token, "000000");
         expect(res.success).toBe(false);
         expect(res.error).toContain(`남은 시도 횟수: ${5 - i}회`);
       }
 
-      // 5회째 실패: 토큰 만료(무효화)
       const fifthRes = verifyVerificationToken(token, "000000");
       expect(fifthRes.success).toBe(false);
       expect(fifthRes.error).toContain("초과하여 토큰이 만료되었습니다");
 
-      // 6회째: 실제 정답('654321')을 입력하더라도 이미 무효화되어 실패해야 함
       const sixthRes = verifyVerificationToken(token, "654321");
       expect(sixthRes.success).toBe(false);
       expect(sixthRes.error).toContain("초과하여 토큰이 만료되었습니다");
@@ -70,12 +71,10 @@ describe("Security Patches Verification (보안 취약점 패치 검증)", () =>
         expect(checkLoginLockout(key)).toBe(false);
       }
 
-      // 5번째 실패 시 잠금 활성화
       const fifthLocked = recordLoginFailure(key, 5, 60_000);
       expect(fifthLocked).toBe(true);
       expect(checkLoginLockout(key)).toBe(true);
 
-      // 로그인 성공 시 잠금 해제 확인
       clearLoginFailures(key);
       expect(checkLoginLockout(key)).toBe(false);
     });
@@ -93,13 +92,17 @@ describe("Security Patches Verification (보안 취약점 패치 검증)", () =>
   });
 
   describe("4. Server Actions 권한 검증 및 SP 해시 미반환 무결성 검증", () => {
-    it("관리자 및 재무 Server Actions에 세션/권한 검증 로직이 적용되어 있어야 한다", () => {
+    it("관리자, 재무, 프로그램 그리드 수정 Server Actions에 권한 검증 로직이 적용되어 있어야 한다", () => {
       const adminScreensCode = readFileSync(
         join(process.cwd(), "src/app/actions/admin-screens.ts"),
         "utf8"
       );
       const financePosCode = readFileSync(
         join(process.cwd(), "src/app/actions/finance/financial-position.ts"),
+        "utf8"
+      );
+      const userMenusCode = readFileSync(
+        join(process.cwd(), "src/app/actions/user-menus.ts"),
         "utf8"
       );
       const spUserCode = readFileSync(
@@ -109,7 +112,57 @@ describe("Security Patches Verification (보안 취약점 패치 검증)", () =>
 
       expect(adminScreensCode).toContain("requireAdminSession");
       expect(financePosCode).toContain("await getCurrentUser()");
+      expect(userMenusCode).toContain("프로그램 수정은 시스템 관리자 권한이 필요합니다.");
       expect(spUserCode).not.toContain("A.LoginPwd                    AS LoginPwd");
+    });
+  });
+
+  describe("5. 동적 DB 키 Allowlist 정규화 (커넥션 풀 고갈 DoS 방어)", () => {
+    it("등록되지 않은 임의의 데이터베이스 키 주입 시 모두 'default'로 안전하게 정규화되어야 한다", () => {
+      expect(normalizeDatabaseKey("random_attack_1")).toBe("default");
+      expect(normalizeDatabaseKey("random_attack_2")).toBe("default");
+      expect(normalizeDatabaseKey("db999")).toBe("default");
+      expect(normalizeDatabaseKey("../../etc/passwd")).toBe("default");
+      expect(normalizeDatabaseKey("")).toBe("default");
+    });
+  });
+
+  describe("6. 일회용 비밀번호 재설정 토큰(resetToken) 재사용(Replay) 차단", () => {
+    it("한 번 사용 완료된 resetToken은 유효시간이 남아 있더라도 재사용이 즉시 거부되어야 한다", () => {
+      const resetToken = createResetAuthorizedToken({
+        userId: "emp001",
+        email: "emp001",
+        database: "default",
+      });
+
+      // 최초 검증은 통과
+      const firstCheck = verifyResetAuthorizedToken(resetToken);
+      expect(firstCheck.success).toBe(true);
+
+      // 비밀번호 변경 완료 후 토큰 소진 처리
+      consumeResetAuthorizedToken(resetToken);
+
+      // 동일 토큰 재사용(Replay) 시 거부
+      const replayCheck = verifyResetAuthorizedToken(resetToken);
+      expect(replayCheck.success).toBe(false);
+      expect(replayCheck.error).toContain("이미 사용 완료된 일회용 재설정 토큰");
+    });
+  });
+
+  describe("7. 느슨한 그룹명 부분 일치 제거 및 신규 메뉴 최소 권한 원칙 검증", () => {
+    it("관리자 그룹 판별 시 모호한 '관리자' 부분 일치(contains)가 제거되고 명시적 코드만 허용해야 한다", () => {
+      const authCode = readFileSync(
+        join(process.cwd(), "src/lib/auth.ts"),
+        "utf8"
+      );
+      const adminBiMenusCode = readFileSync(
+        join(process.cwd(), "src/app/actions/admin-bi-menus.ts"),
+        "utf8"
+      );
+
+      expect(authCode).not.toContain('{ name: { contains: "관리자" } }');
+      expect(authCode).not.toContain('{ description: { contains: "관리자 콘솔" } }');
+      expect(adminBiMenusCode).toContain('where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } }');
     });
   });
 });

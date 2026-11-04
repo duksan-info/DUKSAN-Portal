@@ -1,13 +1,21 @@
 import { PrismaClient } from "@/generated/prisma/client";
 import { PrismaMssql } from "@prisma/adapter-mssql";
 import { getCurrentUser } from "@/lib/auth";
-
-export { 
-  getDatabaseOptions, 
-  getDatabaseDisplayName, 
+import {
+  getDatabaseOptions,
+  getDatabaseDisplayName,
   extractDatabaseNameFromUrl,
-  type DatabaseOption 
+  normalizeDatabaseKey,
+  type DatabaseOption,
 } from "./db-config";
+
+export {
+  getDatabaseOptions,
+  getDatabaseDisplayName,
+  extractDatabaseNameFromUrl,
+  normalizeDatabaseKey,
+  type DatabaseOption,
+};
 
 const globalForPrisma = globalThis as unknown as {
   prismaClients?: Map<string, PrismaClient>;
@@ -18,7 +26,7 @@ const globalForPrisma = globalThis as unknown as {
 };
 
 export function getPrisma(database: string = "default"): PrismaClient {
-  const normalizedKey = (database || "default").toLowerCase().trim();
+  const normalizedKey = normalizeDatabaseKey(database);
 
   if (!globalForPrisma.prismaClients) {
     globalForPrisma.prismaClients = new Map();
@@ -38,15 +46,18 @@ export function getPrisma(database: string = "default"): PrismaClient {
       process.env[`DATABASE_URL_DB${num}`] ||
       process.env.DATABASE_URL ||
       "";
-  } else if (normalizedKey === "secondary") {
-    url = process.env.DATABASE_URL_2 || process.env.DATABASE_URL || "";
   } else if (normalizedKey === "erpdb") {
     url = process.env.ERP_DATABASE_URL || process.env.DATABASE_URL || "";
-  } else {
-    // 동적 환경변수 지원 (예: DATABASE_URL_DEV 등)
+  } else if (normalizedKey !== "default") {
     const dynamicKey = `DATABASE_URL_${normalizedKey.toUpperCase()}`;
     const fallbackDynamicKey = `${normalizedKey.toUpperCase()}_DATABASE_URL`;
-    url = process.env[dynamicKey] || process.env[fallbackDynamicKey] || process.env.DATABASE_URL || process.env.ERP_DATABASE_URL || "";
+    url =
+      process.env[dynamicKey] ||
+      process.env[fallbackDynamicKey] ||
+      process.env.DATABASE_URL ||
+      "";
+  } else {
+    url = process.env.DATABASE_URL || process.env.ERP_DATABASE_URL || "";
   }
 
   if (
@@ -68,7 +79,7 @@ export function getPrisma(database: string = "default"): PrismaClient {
 
   // 이전 호환성 유지
   if (normalizedKey === "default") globalForPrisma.prismaDefault = client;
-  if (normalizedKey === "db2" || normalizedKey === "secondary") globalForPrisma.prismaDb2 = client;
+  if (normalizedKey === "db2") globalForPrisma.prismaDb2 = client;
   if (normalizedKey === "erpdb") globalForPrisma.prismaErp = client;
 
   return client;
