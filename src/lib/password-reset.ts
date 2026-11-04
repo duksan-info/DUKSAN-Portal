@@ -1,5 +1,16 @@
 import { createHmac, timingSafeEqual, randomInt } from "node:crypto";
 
+const otpAttemptsMap = new Map<string, number>();
+const MAX_OTP_ATTEMPTS = 5;
+
+export function clearOtpAttempts(codeHash?: string): void {
+  if (codeHash) {
+    otpAttemptsMap.delete(codeHash);
+  } else {
+    otpAttemptsMap.clear();
+  }
+}
+
 function getResetSecret(): string {
   const secret = process.env.AUTH_SECRET;
   if (!secret || secret === "dev-secret-change-me" || secret === "replace-with-a-long-random-secret") {
@@ -63,12 +74,15 @@ export function createVerificationToken(params: {
   ttlSeconds?: number;
 }): string {
   const { userId, email, database, code, ttlSeconds = 600 } = params;
+  const codeHash = hashOtpCode(code);
+  otpAttemptsMap.delete(codeHash);
+
   const payload: ResetVerificationPayload = {
     type: "VERIFY_CODE",
     userId,
     email,
     database,
-    codeHash: hashOtpCode(code),
+    codeHash,
     expiresAt: Date.now() + ttlSeconds * 1000,
   };
 
@@ -77,7 +91,7 @@ export function createVerificationToken(params: {
 }
 
 /**
- * 2단계: 인증번호 검증
+ * 2단계: 인증번호 검증 (최대 5회 실패 시 토큰 즉시 무효화)
  */
 export function verifyVerificationToken(
   token: string,
@@ -110,16 +124,38 @@ export function verifyVerificationToken(
     }
 
     if (payload.expiresAt < Date.now()) {
+      otpAttemptsMap.delete(payload.codeHash);
       return { success: false, error: "인증 유효시간(10분)이 만료되었습니다. 다시 시도해주세요." };
     }
 
     const expectedHash = payload.codeHash;
+    const currentAttempts = otpAttemptsMap.get(expectedHash) || 0;
+
+    if (currentAttempts >= MAX_OTP_ATTEMPTS) {
+      return {
+        success: false,
+        error: "인증번호 입력 실패 횟수(5회)를 초과하여 토큰이 만료되었습니다. 처음부터 다시 요청해주세요.",
+      };
+    }
+
     const actualHash = hashOtpCode(enteredCode.trim());
 
     if (expectedHash !== actualHash) {
-      return { success: false, error: "인증번호 6자리가 일치하지 않습니다. 다시 확인해주세요." };
+      const nextAttempts = currentAttempts + 1;
+      otpAttemptsMap.set(expectedHash, nextAttempts);
+      if (nextAttempts >= MAX_OTP_ATTEMPTS) {
+        return {
+          success: false,
+          error: "인증번호 입력 실패 횟수(5회)를 초과하여 토큰이 만료되었습니다. 처음부터 다시 요청해주세요.",
+        };
+      }
+      return {
+        success: false,
+        error: `인증번호 6자리가 일치하지 않습니다. (남은 시도 횟수: ${MAX_OTP_ATTEMPTS - nextAttempts}회)`,
+      };
     }
 
+    otpAttemptsMap.delete(expectedHash);
     return { success: true, payload };
   } catch {
     return { success: false, error: "인증 정보를 파싱하는 데 실패했습니다." };

@@ -25,7 +25,7 @@ BEGIN
     BEGIN
         SELECT 
             A.UserId                      AS UserId,       -- 1항: 사용자 ID
-            A.LoginPwd                    AS LoginPwd,     -- 2항: 비밀번호 해시
+            NULL                          AS LoginPwd,     -- 2항: 보안상 비밀번호 해시 미반환
             A.UserName                    AS UserName,     -- 3항: 사용자 이름
             1                             AS LoginStatus,  -- 4항: 1 = 접속 가능
             ISNULL(A.EmpSeq, 0)           AS EmpSeq        -- 5항: 사원의 시스템 키 (EmpSeq)

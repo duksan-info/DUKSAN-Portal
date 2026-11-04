@@ -17,6 +17,9 @@ export async function signIn(formData: FormData) {
   try {
     const authResult = await authenticateAdmin(userId, password, database);
     if (!authResult.user) {
+      if (authResult.error === "locked") {
+        redirect(`/login?error=locked${dbQuery}`);
+      }
       if (authResult.error === "not_admin") {
         redirect(`/login?error=not_admin${dbQuery}`);
       }

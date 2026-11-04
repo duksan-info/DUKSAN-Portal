@@ -213,6 +213,10 @@ export async function getSystemSettings(): Promise<Record<string, string>> {
 }
 
 export async function saveSystemSettings(settings: Record<string, string>) {
+  const user = await getCurrentUser("ADMIN");
+  if (!user || user.role === "USER") {
+    throw new Error("관리자 권한이 필요합니다.");
+  }
   const db = await getDb();
   await Promise.all(
     Object.entries(settings).map(([key, value]) =>
@@ -301,6 +305,10 @@ export async function getLoginPolicy(dbName?: string): Promise<LoginPolicy> {
 }
 
 export async function saveLoginPolicy(policy: Partial<LoginPolicy>) {
+  const user = await getCurrentUser("ADMIN");
+  if (!user || user.role === "USER") {
+    throw new Error("관리자 권한이 필요합니다.");
+  }
   const db = await getDb();
   const current = await getLoginPolicy();
   const updated = { ...current, ...policy };

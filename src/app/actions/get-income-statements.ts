@@ -1,10 +1,16 @@
 "use server";
 
+import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
 import { serializeBigInt } from "@/lib/serialize";
 
 export async function getIncomeStatementsByYear(year: string) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
     const db = await getSessionPrisma();
     const statements = await db.monthlyIncomeStatement.findMany({
       where: {
@@ -29,6 +35,11 @@ export async function getIncomeStatementsByYear(year: string) {
 
 export async function getAllIncomeStatements() {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
     const db = await getSessionPrisma();
     const statements = await db.monthlyIncomeStatement.findMany({
       orderBy: {

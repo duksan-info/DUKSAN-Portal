@@ -1,7 +1,6 @@
 "use server";
 
 import { getPrisma } from "@/lib/db";
-import { hashPassword } from "@/lib/password";
 import { getLoginPolicy } from "@/lib/admin-data";
 import { checkPasswordPolicy } from "@/lib/password-policy";
 import {
@@ -21,7 +20,6 @@ export type RequestResetResult = {
   email?: string;
   name?: string;
   isSmtpConfigured?: boolean;
-  devCode?: string;
 };
 
 export type VerifyOtpResult = {
@@ -35,6 +33,9 @@ export type ConfirmResetResult = {
   message: string;
   errors?: string[];
 };
+
+const UNIFIED_ACCOUNT_MISMATCH_MESSAGE =
+  "입력하신 계정 정보(사용자 ID 또는 이름)가 일치하지 않습니다.";
 
 /**
  * 1단계: 계정 본인 확인 (DB, 이메일, 이름 일치 여부) 및 보안 인증코드 발급
@@ -68,17 +69,17 @@ export async function requestPasswordResetAction(
     if (!user) {
       return {
         success: false,
-        message: "입력하신 사용자 ID/계정과 일치하는 정보를 찾을 수 없습니다.",
+        message: UNIFIED_ACCOUNT_MISMATCH_MESSAGE,
       };
     }
 
     const userName = user.userName || user.userId;
 
-    // 이름 일치 확인 (공백 제거 후 비교)
+    // 이름 일치 확인 (공백 제거 후 비교) - 계정 열거(User Enumeration) 방지를 위해 동일한 에러 메시지 반환
     if (userName.replace(/\s+/g, "") !== cleanName.replace(/\s+/g, "")) {
       return {
         success: false,
-        message: "등록된 사용자 이름과 일치하지 않습니다. 본인 정보를 정확히 입력해주세요.",
+        message: UNIFIED_ACCOUNT_MISMATCH_MESSAGE,
       };
     }
 
@@ -94,6 +95,10 @@ export async function requestPasswordResetAction(
 
     // 이메일 발송 실행
     const emailResult = await sendPasswordResetEmail(user.userId, userName, otpCode);
+
+    if (!emailResult.isConfigured && process.env.NODE_ENV !== "production") {
+      console.info(`[DEV ONLY] Password Reset OTP for '${user.userId}': ${otpCode}`);
+    }
 
     // 감사 로그 기록
     try {
@@ -115,7 +120,6 @@ export async function requestPasswordResetAction(
       email: user.userId,
       name: userName,
       isSmtpConfigured: emailResult.isConfigured,
-      devCode: !emailResult.isConfigured ? otpCode : undefined,
     };
   } catch (err: unknown) {
     console.error("requestPasswordResetAction error:", err);

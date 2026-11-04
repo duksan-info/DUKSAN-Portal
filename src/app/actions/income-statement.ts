@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
 
 export type IncomeStatementInput = {
@@ -15,6 +16,11 @@ export type IncomeStatementInput = {
 
 export async function saveIncomeStatement(data: IncomeStatementInput) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다." };
+    }
+
     const db = await getSessionPrisma();
     const grossProfit = data.revenue - data.cogs;
     const operatingIncome = grossProfit - data.operatingExpenses;
@@ -57,6 +63,11 @@ export async function saveIncomeStatement(data: IncomeStatementInput) {
 
 export async function saveBulkIncomeStatements(items: IncomeStatementInput[]) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다." };
+    }
+
     const db = await getSessionPrisma();
     // Run all upserts in a transaction
     await db.$transaction(

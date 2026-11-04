@@ -3,6 +3,13 @@ import { cookies, headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
 import { getDatabaseDisplayName } from "@/lib/db-config";
+import {
+  checkLoginLockout,
+  recordLoginFailure,
+  clearLoginFailures,
+} from "@/lib/login-rate-limit";
+
+export { checkLoginLockout, recordLoginFailure, clearLoginFailures };
 
 export const SESSION_ADMIN_COOKIE = "duksanbi_admin_session";
 export const SESSION_USER_COOKIE = "duksanbi_user_session";
@@ -26,7 +33,15 @@ type SessionPayload = {
   expiresAt: number;
 };
 
+
 export async function getRequestPort(): Promise<number | null> {
+  if (process.env.ADMIN_PORTAL === "true") {
+    return 3001;
+  }
+  if (process.env.PORT) {
+    const p = parseInt(process.env.PORT, 10);
+    if (!isNaN(p)) return p;
+  }
   try {
     const headerList = await headers();
     const host = headerList.get("host") || "";
@@ -34,10 +49,6 @@ export async function getRequestPort(): Promise<number | null> {
     if (match) return parseInt(match[1], 10);
   } catch {
     // headers() unavailable in some contexts
-  }
-  if (process.env.PORT) {
-    const p = parseInt(process.env.PORT, 10);
-    if (!isNaN(p)) return p;
   }
   return null;
 }
@@ -107,16 +118,21 @@ function readToken(token: string | undefined): SessionPayload | null {
 
 export type AuthenticateAdminResponse = {
   user: AuthUser | null;
-  error?: "invalid" | "not_admin" | "database";
+  error?: "invalid" | "not_admin" | "database" | "locked";
 };
 
 export async function authenticateAdmin(
-  userId: string, 
-  password: string, 
+  userId: string,
+  password: string,
   database: string = "default"
 ): Promise<AuthenticateAdminResponse> {
+  const lockoutKey = `admin:${database}:${userId.toLowerCase()}`;
+  if (checkLoginLockout(lockoutKey)) {
+    return { user: null, error: "locked" };
+  }
+
   const db = getPrisma(database);
-  
+
   try {
     const result = await db.$queryRaw<
       Array<{
@@ -133,8 +149,11 @@ export async function authenticateAdmin(
     console.log("Admin Login Attempt:", { userId, database, LoginStatus: user?.LoginStatus });
 
     if (!user || user.LoginStatus !== 1) {
+      recordLoginFailure(lockoutKey);
       return { user: null, error: "invalid" };
     }
+
+    clearLoginFailures(lockoutKey);
 
     // 1. 슈퍼 관리자 계정('admin')은 기본 허용
     const isSuperAdmin = user.UserId.toLowerCase() === "admin";

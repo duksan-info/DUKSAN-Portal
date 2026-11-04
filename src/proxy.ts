@@ -2,7 +2,14 @@ import { NextResponse } from 'next/server';
 import type { NextRequest } from 'next/server';
 
 function getAuthSecret(): string {
-  return process.env.AUTH_SECRET || 'dev-secret-change-me';
+  const secret = process.env.AUTH_SECRET;
+  if (!secret || secret === 'dev-secret-change-me' || secret === 'replace-with-a-long-random-secret') {
+    if (process.env.NODE_ENV === 'production') {
+      throw new Error('FATAL: AUTH_SECRET environment variable must be set to a secure secret in production!');
+    }
+    return 'dev-secret-change-me';
+  }
+  return secret;
 }
 
 function base64UrlToBytes(base64Url: string): Uint8Array {
@@ -73,8 +80,10 @@ async function verifySessionToken(token: string | undefined): Promise<TokenUser 
 
 export async function proxy(request: NextRequest) {
   const host = request.headers.get('host') || '';
-  const isPort3001 = host.includes(':3001') || host.includes(':3003');
-  const isPort3000 = host.includes(':3000') || host.includes(':3002');
+  const urlPort = request.nextUrl.port;
+  const isAdminEnv = process.env.ADMIN_PORTAL === 'true';
+  const isPort3001 = isAdminEnv || urlPort === '3001' || urlPort === '3003' || (!urlPort && (host.endsWith(':3001') || host.endsWith(':3003')));
+  const isPort3000 = !isAdminEnv && (urlPort === '3000' || urlPort === '3002' || (!urlPort && (host.endsWith(':3000') || host.endsWith(':3002'))));
 
   const path = request.nextUrl.pathname;
 

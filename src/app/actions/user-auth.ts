@@ -3,7 +3,13 @@
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
 import { getDatabaseDisplayName } from "@/lib/db-config";
-import { createSession, clearSession } from "@/lib/auth";
+import {
+  createSession,
+  clearSession,
+  checkLoginLockout,
+  recordLoginFailure,
+  clearLoginFailures,
+} from "@/lib/auth";
 
 export async function signInUser(formData: FormData) {
   const userId = String(formData.get("userId") ?? formData.get("email") ?? "").trim();
@@ -13,6 +19,11 @@ export async function signInUser(formData: FormData) {
 
   if (!userId) {
     redirect(`/user-login?error=invalid${dbQuery}`);
+  }
+
+  const lockoutKey = `user:${database}:${userId.toLowerCase()}`;
+  if (checkLoginLockout(lockoutKey)) {
+    redirect(`/user-login?error=locked${dbQuery}`);
   }
 
   const db = getPrisma(database);
@@ -29,6 +40,7 @@ export async function signInUser(formData: FormData) {
     >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
 
     if (!result || result.length === 0) {
+      recordLoginFailure(lockoutKey);
       console.warn(`[User Login Failed] User '${userId}' returned no records from SP DuksanBI_USER.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
@@ -37,9 +49,12 @@ export async function signInUser(formData: FormData) {
     console.log("User Login Attempt:", { userId, database, LoginStatus: userData?.LoginStatus, UserName: userData?.UserName });
 
     if (userData.LoginStatus !== 1) {
+      recordLoginFailure(lockoutKey);
       console.warn(`[User Login Failed] User '${userId}' LoginStatus is ${userData?.LoginStatus}.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
+
+    clearLoginFailures(lockoutKey);
 
     // SP authentication successful -> create session
     await createSession({

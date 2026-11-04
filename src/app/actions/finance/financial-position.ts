@@ -1,6 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
+import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
 import { serializeBigInt } from "@/lib/serialize";
 
@@ -18,6 +19,11 @@ export type FinancialPositionInput = {
 
 export async function getFinancialPositionsByYear(year: string) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
     const db = await getSessionPrisma();
     const records = await db.monthlyFinancialPosition.findMany({
       where: {
@@ -42,6 +48,11 @@ export async function getFinancialPositionsByYear(year: string) {
 
 export async function saveBulkFinancialPositions(items: FinancialPositionInput[]) {
   try {
+    const user = await getCurrentUser();
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다." };
+    }
+
     const db = await getSessionPrisma();
     await db.$transaction(
       items.map((data) => {

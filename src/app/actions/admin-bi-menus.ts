@@ -74,6 +74,7 @@ export async function getBiMenuFunctions(filterName?: string): Promise<BiMenuFun
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
+    if (!currentUser || currentUser.role === "USER") return [];
     const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
     await ensureOlapMenuAndProgram(db);
 
@@ -216,6 +217,7 @@ export async function getBiMenuProcesses(functionId: string): Promise<{
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
+    if (!currentUser || currentUser.role === "USER") return { allProcesses: [], rootProcesses: [] };
     const [list, programs] = await Promise.all([
       db.menuProcess.findMany({
         where: { functionId },
@@ -362,6 +364,7 @@ export async function getBiMenuProgramTree(functionId?: string): Promise<{
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
+    if (!currentUser || currentUser.role === "USER") return { functions: [], processes: [], assignedPrograms: [] };
     const isAll = !functionId || functionId === "ALL";
 
     const [allFuncs, procs, menus] = await Promise.all([
@@ -694,6 +697,7 @@ export async function searchBiPrograms(query: {
   const db = getPrisma(currentUser?.database ?? "default");
 
   try {
+    if (!currentUser || currentUser.role === "USER") return [];
     const q = query.codeOrName?.trim().toLowerCase();
 
     const [allPrograms, assignedMenus] = await Promise.all([
@@ -762,6 +766,7 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
 
   try {
     // OLAP 메뉴 및 프로그램 기본 데이터 보장
+    if (!currentUser || currentUser.role === "USER") return [];
     const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
     await ensureOlapMenuAndProgram(db);
 
