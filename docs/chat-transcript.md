@@ -481,3 +481,28 @@ PHP는 웹 스크립트 언어임에도 불구하고, OS 셸 명령어를 실행
 가장 위험도가 높은 **1번 (`AUTH_SECRET` 강력한 키 등록)**과 **2번 (`devCode` 응답 노출 제거)**은 즉시 보완하시는 것을 강력히 권장합니다. 직접 수정을 진행해 드릴까요?
 
 ---
+
+## 👤 사용자 (User)
+
+패치하고 test방법을 알려 줘 / 방법A로 TEST 하자 / 2차 심층 취약점도 진행하자
+
+## 🤖 어시스턴트 (Assistant)
+
+1차 및 2차 심층 코드 분석을 통해 식별된 모든 보안 취약점 패치와 자동화 단위 테스트([tests/security-patches.test.ts](file:///c:/DuksanBI/tests/security-patches.test.ts)) 검증을 완료했습니다.
+
+### 1. 1차 보안 취약점 패치 (`6c39fbb`)
+- **Server Actions 인증 및 권한 검증 강화:** [src/app/actions/admin-screens.ts](file:///c:/DuksanBI/src/app/actions/admin-screens.ts), [src/lib/admin-data.ts](file:///c:/DuksanBI/src/lib/admin-data.ts), [src/app/actions/admin-bi-menus.ts](file:///c:/DuksanBI/src/app/actions/admin-bi-menus.ts) 및 재무 모듈 Server Actions 6종에 세션·관리자 권한 검증 추가.
+- **`AUTH_SECRET` 보안 강화:** [.env](file:///c:/DuksanBI/.env)에 64자리 난수 시크릿 키 설정 및 [src/proxy.ts](file:///c:/DuksanBI/src/proxy.ts) 프로덕션 환경 기본 시크릿 폴백 차단.
+- **비밀번호 재설정 OTP 노출 제거 및 Brute-force 방어:** [src/app/actions/user-reset-password.ts](file:///c:/DuksanBI/src/app/actions/user-reset-password.ts)에서 `devCode` 클라이언트 반환 제거, 계정 열거 방지 통합 메시지 적용, [src/lib/password-reset.ts](file:///c:/DuksanBI/src/lib/password-reset.ts)에 5회 연속 실패 시 토큰 즉시 파기 로직 적용.
+- **로그인 5회 실패 잠금(Lockout) 및 SP 해시 마스킹:** [src/lib/login-rate-limit.ts](file:///c:/DuksanBI/src/lib/login-rate-limit.ts) 기반 5회 연속 로그인 실패 시 일시 잠금 적용, [Database_SP/01_DuksanBI_USER.sql](file:///c:/DuksanBI/Database_SP/01_DuksanBI_USER.sql)에서 `LoginPwd` 해시 대신 `NULL` 반환.
+
+### 2. 2차 심층 비즈니스 로직 취약점 패치 (`bd1c1d3`)
+- **동적 DB 키 Allowlist 정규화 (커넥션 풀 고갈 DoS 방어):** [src/lib/db-config.ts](file:///c:/DuksanBI/src/lib/db-config.ts)의 `normalizeDatabaseKey`를 통해 미등록 DB 키 입력 시 `"default"`로 강제 정규화.
+- **프로그램 그리드 수정 권한 검증 (수직 권한 상승 방어):** [src/app/actions/user-menus.ts](file:///c:/DuksanBI/src/app/actions/user-menus.ts)의 `saveProgramGridRows`에서 시스템 관리자 여부 검증 추가.
+- **느슨한 관리자 그룹명 부분 일치 제거:** [src/lib/auth.ts](file:///c:/DuksanBI/src/lib/auth.ts), [src/lib/admin-data.ts](file:///c:/DuksanBI/src/lib/admin-data.ts), [src/app/actions/admin-groups.ts](file:///c:/DuksanBI/src/app/actions/admin-groups.ts)에서 모호한 `contains: "관리자"` 조건을 제거하고 명시적 그룹 코드(`GRP_SYSTEM`, `GRP_ADMIN`, `ADMIN`)만 허용.
+- **신규 메뉴 배치 시 최소 권한 원칙 적용:** [src/app/actions/admin-bi-menus.ts](file:///c:/DuksanBI/src/app/actions/admin-bi-menus.ts), [src/app/actions/admin-programs.ts](file:///c:/DuksanBI/src/app/actions/admin-programs.ts)에서 신규 메뉴 배치 시 관리자 그룹에만 기본 권한 부여.
+- **일회용 `resetToken` 재사용(Replay) 차단:** 비밀번호 변경 완료 즉시 `consumeResetAuthorizedToken`을 호출하여 재사용 차단.
+
+### 3. 검증 결과
+- `npm run typecheck`: 오류 0건
+- `npx vitest run --reporter=verbose`: 총 4개 테스트 파일 / **23개 테스트 케이스 전원 통과 (PASS)**
