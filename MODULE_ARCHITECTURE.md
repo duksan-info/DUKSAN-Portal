@@ -15,7 +15,8 @@ DuksanBI 시스템은 여러 개발자가 각 업무 영역(모듈)을 독립적
 | **생산** | `product` | `src/components/erp/screens/product/` | `src/app/actions/product/` | `prisma/product/` | `/user-dashboard/product/...` | 생산 계획, 제조 공정 관리, 설비 가동률, 품질(QC) |
 | **구매** | `purchase` | `src/components/erp/screens/purchase/` | `src/app/actions/purchase/` | `prisma/purchase/` | `/user-dashboard/purchase/...` | 원자재 발주, 입고 검수, 단가 변동 및 공급사 관리 |
 | **예산** | `budget` | `src/components/erp/screens/budget/` | `src/app/actions/budget/` | `prisma/budget/` | `/user-dashboard/budget/...` | 부서별 예산 편성, 집행 실적, 예실 대비 분석 |
-| **원가** | `cost` | `src/components/erp/screens/cost/` | `src/app/actions/cost/` | `prisma/cost/` | `/user-dashboard/cost/...` | 제조원가명세서, 제품별 원가 분석, 간접비 배부 |
+| **실제원가(재무)** | `cost` | `src/components/erp/screens/cost/` | `src/app/actions/cost/` | `prisma/cost/` | `/user-dashboard/cost/...` | 실제 제조원가명세서, 제품별 실제원가 분석, 간접비 배부 및 재무 원가 결산 |
+| **표준원가** | `stdcost` | `src/components/erp/screens/stdcost/` | `src/app/actions/stdcost/` | `prisma/stdcost/` | `/user-dashboard/stdcost/...` | 제품별 표준원가 산정, BOM/공정별 표준단가 관리, 표준 대 실제원가 차이 분석 |
 | **인사** | `hr` | `src/components/erp/screens/hr/` | `src/app/actions/hr/` | `prisma/hr/` | `/user-dashboard/hr/...` | 사원 정보 대장, 부서 조직도, 근태 집계 |
 | **실험실** | `lab` | `src/components/erp/screens/lab/` | `src/app/actions/lab/` | `prisma/lab/` | `/user-dashboard/lab/...` | 실험 일지, 시험 성적서, 원료/시약 분석, 품질 검사(LIMS) 및 연구 개발(R&D) |
 | **시스템** | `system` | `src/components/erp/screens/system/` | `src/app/actions/system/` | `prisma/system/` | `/admin/...` | 메뉴 관리, 프로그램 등록, 사용자/권한 그룹 설정 |

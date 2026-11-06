@@ -13,7 +13,14 @@ export type PermissionGroupItem = {
   updatedAt: Date;
   menuCount: number;
   userCount: number;
-  menus: { id: string; code: string; name: string; type: string }[];
+  menus: {
+    id: string;
+    code: string;
+    name: string;
+    type: string;
+    functionName?: string | null;
+    processName?: string | null;
+  }[];
   users: { id: string; name: string; email: string; role: string }[];
 };
 
@@ -31,7 +38,12 @@ export async function getPermissionGroups(): Promise<PermissionGroupItem[]> {
       include: {
         menus: {
           include: {
-            menu: true,
+            menu: {
+              include: {
+                function: true,
+                process: true,
+              },
+            },
           },
         },
         users: {
@@ -48,44 +60,52 @@ export async function getPermissionGroups(): Promise<PermissionGroupItem[]> {
       orderBy: { createdAt: "asc" },
     });
 
-    return groups.map((g) => ({
-      id: g.id,
-      code: g.code,
-      name: g.name,
-      description: g.description,
-      createdAt: g.createdAt,
-      updatedAt: g.updatedAt,
-      menuCount: g.menus.length,
-      userCount: g.users.length,
-      menus: g.menus.map((m) => ({
-        id: m.menu.id,
-        code: m.menu.code,
-        name: m.menu.name,
-        type: m.menu.type,
-      })),
-      users: g.users
-        .filter((u) => u.user || u.userId)
-        .map((u) => {
-          const uid = u.user?.userId || u.userId || "";
-          return {
-            id: uid,
-            name: u.user?.userName || uid,
-            email: uid,
-            role: (
-              uid.toLowerCase() === "admin" ||
-              g.code === "GRP_SYSTEM" ||
-              g.code === "GRP_ADMIN" ||
-              g.code === "ADMIN" ||
-              g.code.startsWith("GRP_ADMIN_") ||
-              g.name === "시스템/운영 관리 그룹" ||
-              g.name === "시스템 관리자" ||
-              false
-            )
-              ? "ADMIN"
-              : "USER",
-          };
-        }),
-    }));
+    return groups.map((g) => {
+      const validMenus = g.menus.filter(
+        (m) => m.menu && !m.menu.type.includes("MAIN") && m.menu.isVisible !== false
+      );
+
+      return {
+        id: g.id,
+        code: g.code,
+        name: g.name,
+        description: g.description,
+        createdAt: g.createdAt,
+        updatedAt: g.updatedAt,
+        menuCount: validMenus.length,
+        userCount: g.users.length,
+        menus: validMenus.map((m) => ({
+          id: m.menu.id,
+          code: m.menu.code,
+          name: m.menu.name,
+          type: m.menu.type,
+          functionName: m.menu.function?.functionName || null,
+          processName: m.menu.process?.processName || null,
+        })),
+        users: g.users
+          .filter((u) => u.user || u.userId)
+          .map((u) => {
+            const uid = u.user?.userId || u.userId || "";
+            return {
+              id: uid,
+              name: u.user?.userName || uid,
+              email: uid,
+              role: (
+                uid.toLowerCase() === "admin" ||
+                g.code === "GRP_SYSTEM" ||
+                g.code === "GRP_ADMIN" ||
+                g.code === "ADMIN" ||
+                g.code.startsWith("GRP_ADMIN_") ||
+                g.name === "시스템/운영 관리 그룹" ||
+                g.name === "시스템 관리자" ||
+                Boolean(g.description && g.description.includes("관리자 콘솔"))
+              )
+                ? "ADMIN"
+                : "USER",
+            };
+          }),
+      };
+    });
   } catch (error) {
     console.error("Failed to fetch permission groups:", error);
     return [];

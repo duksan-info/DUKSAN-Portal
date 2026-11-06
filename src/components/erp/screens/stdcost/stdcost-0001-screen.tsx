@@ -1,0 +1,1784 @@
+"use client";
+
+import { useEffect, useState, useTransition, useMemo } from "react";
+import {
+  Calculator,
+  RefreshCw,
+  Plus,
+  Edit2,
+  Trash2,
+  CheckCircle2,
+  Lock,
+  Unlock,
+  Coins,
+  Factory,
+  Package,
+  History,
+  Search,
+  Sparkles,
+  X,
+  AlertCircle,
+  Copy,
+  Database,
+  Download,
+} from "lucide-react";
+import {
+  getStdCost0001Data,
+  createOrCopyStdCostVersion,
+  updateStdCostVersionAndSyncRates,
+  toggleStdCostVersionConfirm,
+  saveStdMaterialPrice,
+  deleteStdMaterialPrice,
+  saveStdCostCenterRate,
+  deleteStdCostCenterRate,
+  searchErpTdaItems,
+  importErpTdaItemsToVersion,
+  type StdCostVersionDto,
+  type StdMaterialPriceDto,
+  type StdCostCenterRateDto,
+  type StdBatchJobLogDto,
+  type ErpTdaItemDto,
+} from "@/app/actions/stdcost/stdcost-0001";
+
+const ITEM_TYPE_MAP: Record<string, { label: string; badge: string }> = {
+  RAW: { label: "원재료 (RAW)", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  SUB: { label: "부재료 (SUB)", badge: "bg-teal-50 text-teal-700 border-teal-200" },
+  HALF: { label: "반제품 (HALF)", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  FIN: { label: "완제품 (FIN)", badge: "bg-purple-50 text-purple-700 border-purple-200" },
+};
+
+const STATUS_BADGE_MAP: Record<string, { label: string; badge: string }> = {
+  DRAFT: { label: "작성중 (DRAFT)", badge: "bg-amber-50 text-amber-700 border-amber-200" },
+  CALCULATED: { label: "적상완료 (CALCULATED)", badge: "bg-blue-50 text-blue-700 border-blue-200" },
+  CONFIRMED: { label: "확정마감 (CONFIRMED)", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+};
+
+export function Stdcost0001Screen() {
+  const [versions, setVersions] = useState<StdCostVersionDto[]>([]);
+  const [activeVersion, setActiveVersion] = useState<StdCostVersionDto | null>(null);
+  const [materials, setMaterials] = useState<StdMaterialPriceDto[]>([]);
+  const [workCenters, setWorkCenters] = useState<StdCostCenterRateDto[]>([]);
+  const [jobLogs, setJobLogs] = useState<StdBatchJobLogDto[]>([]);
+  const [loading, setLoading] = useState(true);
+  const [isPending, startTransition] = useTransition();
+
+  // 탭 & 필터
+  const [activeSubTab, setActiveSubTab] = useState<"MATERIAL" | "WORKCENTER" | "LOGS">("MATERIAL");
+  const [itemTypeFilter, setItemTypeFilter] = useState<string>("ALL");
+  const [searchQuery, setSearchQuery] = useState("");
+  const [toastMsg, setToastMsg] = useState<string | null>(null);
+
+  // 환율 편집 폼
+  const [rateForm, setRateForm] = useState({
+    versionName: "",
+    usdRate: 1380,
+    eurRate: 1490,
+    jpyRate: 9.2,
+    cnyRate: 192,
+    remark: "",
+  });
+
+  // 1) 신규/복제 버전 모달
+  const [isVersionModalOpen, setIsVersionModalOpen] = useState(false);
+  const [newVerForm, setNewVerForm] = useState({
+    versionCode: "2026-H2-STD",
+    versionName: "2026년 하반기 정기 표준원가",
+    baseYear: "2026",
+    baseHalf: "H2",
+    usdRate: 1390,
+    eurRate: 1500,
+    jpyRate: 9.3,
+    cnyRate: 193,
+    sourceVersionCode: "2026-H1-STD",
+    remark: "",
+  });
+
+  // 2) 품목 표준단가 모달
+  const [isMaterialModalOpen, setIsMaterialModalOpen] = useState(false);
+  const [matForm, setMatForm] = useState({
+    id: "",
+    itemCode: "",
+    itemName: "",
+    itemType: "RAW",
+    spec: "",
+    unit: "KG",
+    currency: "KRW",
+    foreignUnitPrice: 0,
+    importDutyRate: 0,
+    vendorName: "",
+    remark: "",
+  });
+
+  // 3) 공정 임율 모달
+  const [isWcModalOpen, setIsWcModalOpen] = useState(false);
+  const [wcForm, setWcForm] = useState({
+    id: "",
+    workCenterCode: "",
+    workCenterName: "",
+    timeUnit: "MCH",
+    directLaborRate: 45000,
+    varOverheadRate: 60000,
+    fixOverheadRate: 80000,
+    stdMonthlyHours: 1600,
+    remark: "",
+  });
+
+  const showToast = (msg: string) => {
+    setToastMsg(msg);
+    setTimeout(() => {
+      setToastMsg((prev) => (prev === msg ? null : prev));
+    }, 3000);
+  };
+
+  const loadData = (versionCode?: string) => {
+    startTransition(async () => {
+      try {
+        const res = await getStdCost0001Data(versionCode);
+        setVersions(res.versions);
+        setActiveVersion(res.activeVersion);
+        setMaterials(res.materials);
+        setWorkCenters(res.workCenters);
+        setJobLogs(res.jobLogs);
+
+        if (res.activeVersion) {
+          setRateForm({
+            versionName: res.activeVersion.versionName,
+            usdRate: res.activeVersion.usdRate,
+            eurRate: res.activeVersion.eurRate,
+            jpyRate: res.activeVersion.jpyRate,
+            cnyRate: res.activeVersion.cnyRate,
+            remark: res.activeVersion.remark || "",
+          });
+        }
+      } finally {
+        setLoading(false);
+      }
+    });
+  };
+
+  useEffect(() => {
+    loadData();
+  }, []);
+
+  const isConfirmed = activeVersion?.status === "CONFIRMED";
+
+  // 필터링된 품목 목록
+  const filteredMaterials = useMemo(() => {
+    return materials.filter((m) => {
+      if (itemTypeFilter !== "ALL" && m.itemType !== itemTypeFilter) return false;
+      if (!searchQuery.trim()) return true;
+      const q = searchQuery.toLowerCase();
+      return (
+        m.itemCode.toLowerCase().includes(q) ||
+        m.itemName.toLowerCase().includes(q) ||
+        (m.spec && m.spec.toLowerCase().includes(q)) ||
+        (m.vendorName && m.vendorName.toLowerCase().includes(q))
+      );
+    });
+  }, [materials, itemTypeFilter, searchQuery]);
+
+  // 품목 모달에서 실시간 원화 표준단가 미리보기
+  const previewKrwPrice = useMemo(() => {
+    if (!activeVersion) return 0;
+    let exRate = 1;
+    if (matForm.currency === "USD") exRate = activeVersion.usdRate;
+    else if (matForm.currency === "EUR") exRate = activeVersion.eurRate;
+    else if (matForm.currency === "JPY") exRate = activeVersion.jpyRate;
+    else if (matForm.currency === "CNY") exRate = activeVersion.cnyRate;
+    return Math.round(
+      (Number(matForm.foreignUnitPrice) || 0) *
+        exRate *
+        (1 + (Number(matForm.importDutyRate) || 0) / 100) *
+        100
+    ) / 100;
+  }, [activeVersion, matForm.currency, matForm.foreignUnitPrice, matForm.importDutyRate]);
+
+  // 환율 저장 및 SP 일괄 동기화
+  const handleSaveRatesAndSync = async () => {
+    if (!activeVersion) return;
+    const res = await updateStdCostVersionAndSyncRates({
+      versionCode: activeVersion.versionCode,
+      versionName: rateForm.versionName,
+      usdRate: Number(rateForm.usdRate),
+      eurRate: Number(rateForm.eurRate),
+      jpyRate: Number(rateForm.jpyRate),
+      cnyRate: Number(rateForm.cnyRate),
+      remark: rateForm.remark,
+    });
+    if (!res.success) {
+      alert(res.error || "환율 적용 실패");
+      return;
+    }
+    showToast("✅ 기준환율 저장 및 SP(USP_STDCOST_SYNC_MASTER) 원화단가 일괄 재산출이 완료되었습니다.");
+    loadData(activeVersion.versionCode);
+  };
+
+  // 버전 확정 / 해제
+  const handleToggleConfirm = async () => {
+    if (!activeVersion) return;
+    const nextConfirm = activeVersion.status !== "CONFIRMED";
+    const res = await toggleStdCostVersionConfirm(activeVersion.versionCode, nextConfirm);
+    if (!res.success) {
+      alert(res.error || "상태 변경 실패");
+      return;
+    }
+    showToast(
+      nextConfirm
+        ? `🔒 '${activeVersion.versionCode}' 버전이 확정 마감되었습니다.`
+        : `🔓 '${activeVersion.versionCode}' 버전의 확정 잠금이 해제되었습니다.`
+    );
+    loadData(activeVersion.versionCode);
+  };
+
+  // 신규/복제 버전 생성
+  const handleCreateVersion = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const res = await createOrCopyStdCostVersion(newVerForm);
+    if (!res.success) {
+      alert(res.error || "버전 생성 실패");
+      return;
+    }
+    setIsVersionModalOpen(false);
+    showToast(`✨ '${newVerForm.versionCode}' 버전이 생성(SP 복제)되었습니다.`);
+    loadData(newVerForm.versionCode.trim().toUpperCase());
+  };
+
+  // 품목 단가 모달 열기
+  const [singleErpKw, setSingleErpKw] = useState("");
+  const [singleErpResults, setSingleErpResults] = useState<ErpTdaItemDto[]>([]);
+  const [singleErpLoading, setSingleErpLoading] = useState(false);
+
+  // 4) ERP 품목(duksan_TDAItem) 일괄 조회/가져오기 모달
+  const [isErpModalOpen, setIsErpModalOpen] = useState(false);
+  const [erpKeyword, setErpKeyword] = useState("");
+  const [erpAssetFilter, setErpAssetFilter] = useState("ALL");
+  const [erpItems, setErpItems] = useState<ErpTdaItemDto[]>([]);
+  const [erpLoading, setErpLoading] = useState(false);
+  const [selectedErpMap, setSelectedErpMap] = useState<Record<string, ErpTdaItemDto>>({});
+  const [erpPriceInputMap, setErpPriceInputMap] = useState<Record<string, number>>({});
+
+  const handleSearchSingleErp = async (kw?: string) => {
+    if (!activeVersion) return;
+    const query = (kw ?? singleErpKw).trim();
+    setSingleErpLoading(true);
+    try {
+      const res = await searchErpTdaItems({
+        versionCode: activeVersion.versionCode,
+        keyword: query,
+        assetFilter: "ALL",
+        limit: 20,
+      });
+      if (res.success) {
+        setSingleErpResults(res.items);
+      }
+    } finally {
+      setSingleErpLoading(false);
+    }
+  };
+
+  const handleApplyErpItemToForm = (erp: ErpTdaItemDto) => {
+    const remarkParts: string[] = ["ERP(duksan_TDAItem)"];
+    if (erp.itemClassLName) remarkParts.push(`분류:${erp.itemClassLName}`);
+    if (erp.casNo) remarkParts.push(`CAS:${erp.casNo}`);
+
+    setMatForm((prev) => ({
+      ...prev,
+      itemCode: erp.itemNo.toUpperCase(),
+      itemName: erp.itemName,
+      itemType: erp.mappedItemType,
+      spec: erp.spec || "",
+      unit: erp.itemUnit || "KG",
+      vendorName: erp.itemMaker || prev.vendorName,
+      remark: remarkParts.join(" | "),
+    }));
+    showToast(`✅ ERP 품목 [${erp.itemNo}] '${erp.itemName}' 정보를 불러왔습니다.`);
+  };
+
+  const openErpImportModal = async () => {
+    if (!activeVersion) return;
+    setIsErpModalOpen(true);
+    setSelectedErpMap({});
+    setErpPriceInputMap({});
+    await runErpModalSearch(erpKeyword, erpAssetFilter);
+  };
+
+  const runErpModalSearch = async (kw: string, assetFilter: string) => {
+    if (!activeVersion) return;
+    setErpLoading(true);
+    try {
+      const res = await searchErpTdaItems({
+        versionCode: activeVersion.versionCode,
+        keyword: kw,
+        assetFilter,
+        limit: 100,
+      });
+      if (res.success) {
+        setErpItems(res.items);
+      } else {
+        alert(res.error || "ERP 품목 조회 실패");
+      }
+    } finally {
+      setErpLoading(false);
+    }
+  };
+
+  const toggleSelectErpItem = (item: ErpTdaItemDto) => {
+    if (item.alreadyRegistered) return;
+    setSelectedErpMap((prev) => {
+      const next = { ...prev };
+      if (next[item.itemNo]) {
+        delete next[item.itemNo];
+      } else {
+        next[item.itemNo] = item;
+      }
+      return next;
+    });
+  };
+
+  const handleBulkImportErpItems = async () => {
+    if (!activeVersion) return;
+    const selectedList = Object.values(selectedErpMap);
+    if (selectedList.length === 0) {
+      alert("가져올 ERP 품목을 1개 이상 선택해 주세요.");
+      return;
+    }
+
+    const res = await importErpTdaItemsToVersion({
+      versionCode: activeVersion.versionCode,
+      items: selectedList.map((it) => ({
+        itemNo: it.itemNo,
+        itemName: it.itemName,
+        mappedItemType: it.mappedItemType,
+        spec: it.spec,
+        itemUnit: it.itemUnit,
+        itemMaker: it.itemMaker,
+        casNo: it.casNo,
+        itemClassLName: it.itemClassLName,
+        stdUnitPriceKrw: erpPriceInputMap[it.itemNo] || 0,
+      })),
+    });
+
+    if (!res.success) {
+      alert(res.error || "ERP 품목 일괄 등록 실패");
+      return;
+    }
+
+    setIsErpModalOpen(false);
+    showToast(`🎉 ERP 품목(duksan_TDAItem) ${res.importedCount}건이 현재 버전에 일괄 등록되었습니다.`);
+    loadData(activeVersion.versionCode);
+  };
+
+  const openCreateMaterialModal = () => {
+    setMatForm({
+      id: "",
+      itemCode: "",
+      itemName: "",
+      itemType: "RAW",
+      spec: "",
+      unit: "KG",
+      currency: "KRW",
+      foreignUnitPrice: 0,
+      importDutyRate: 0,
+      vendorName: "",
+      remark: "",
+    });
+    setSingleErpKw("");
+    setSingleErpResults([]);
+    setIsMaterialModalOpen(true);
+  };
+
+  const openEditMaterialModal = (m: StdMaterialPriceDto) => {
+    setMatForm({
+      id: m.id,
+      itemCode: m.itemCode,
+      itemName: m.itemName,
+      itemType: m.itemType,
+      spec: m.spec || "",
+      unit: m.unit,
+      currency: m.currency,
+      foreignUnitPrice: m.foreignUnitPrice,
+      importDutyRate: m.importDutyRate,
+      vendorName: m.vendorName || "",
+      remark: m.remark || "",
+    });
+    setIsMaterialModalOpen(true);
+  };
+
+  const handleSaveMaterial = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeVersion) return;
+    const res = await saveStdMaterialPrice({
+      ...matForm,
+      versionCode: activeVersion.versionCode,
+    });
+    if (!res.success) {
+      alert(res.error || "저장 실패");
+      return;
+    }
+    setIsMaterialModalOpen(false);
+    showToast(`📦 '${matForm.itemName} (${matForm.itemCode})' 표준단가가 저장되었습니다.`);
+    loadData(activeVersion.versionCode);
+  };
+
+  const handleDeleteMaterial = async (m: StdMaterialPriceDto) => {
+    if (!confirm(`'${m.itemName} (${m.itemCode})' 품목 단가를 삭제하시겠습니까?`)) return;
+    const res = await deleteStdMaterialPrice(m.id);
+    if (!res.success) {
+      alert(res.error || "삭제 실패");
+      return;
+    }
+    showToast(`🗑️ '${m.itemCode}' 품목이 삭제되었습니다.`);
+    if (activeVersion) loadData(activeVersion.versionCode);
+  };
+
+  // 공정 임율 모달 열기
+  const openCreateWcModal = () => {
+    setWcForm({
+      id: "",
+      workCenterCode: "",
+      workCenterName: "",
+      timeUnit: "MCH",
+      directLaborRate: 45000,
+      varOverheadRate: 60000,
+      fixOverheadRate: 80000,
+      stdMonthlyHours: 1600,
+      remark: "",
+    });
+    setIsWcModalOpen(true);
+  };
+
+  const openEditWcModal = (w: StdCostCenterRateDto) => {
+    setWcForm({
+      id: w.id,
+      workCenterCode: w.workCenterCode,
+      workCenterName: w.workCenterName,
+      timeUnit: w.timeUnit,
+      directLaborRate: w.directLaborRate,
+      varOverheadRate: w.varOverheadRate,
+      fixOverheadRate: w.fixOverheadRate,
+      stdMonthlyHours: w.stdMonthlyHours,
+      remark: w.remark || "",
+    });
+    setIsWcModalOpen(true);
+  };
+
+  const handleSaveWc = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!activeVersion) return;
+    const res = await saveStdCostCenterRate({
+      ...wcForm,
+      versionCode: activeVersion.versionCode,
+    });
+    if (!res.success) {
+      alert(res.error || "저장 실패");
+      return;
+    }
+    setIsWcModalOpen(false);
+    showToast(`🏭 '${wcForm.workCenterName} (${wcForm.workCenterCode})' 공정 임율이 저장되었습니다.`);
+    loadData(activeVersion.versionCode);
+  };
+
+  const handleDeleteWc = async (w: StdCostCenterRateDto) => {
+    if (!confirm(`'${w.workCenterName} (${w.workCenterCode})' 공정 임율을 삭제하시겠습니까?`)) return;
+    const res = await deleteStdCostCenterRate(w.id);
+    if (!res.success) {
+      alert(res.error || "삭제 실패");
+      return;
+    }
+    showToast(`🗑️ '${w.workCenterCode}' 공정이 삭제되었습니다.`);
+    if (activeVersion) loadData(activeVersion.versionCode);
+  };
+
+  if (loading && !activeVersion) {
+    return (
+      <div className="flex flex-col items-center justify-center py-24 text-gray-500 space-y-3">
+        <div className="size-8 rounded-full border-2 border-[#7c4dff] border-t-transparent animate-spin" />
+        <p className="text-xs font-semibold">표준원가 버전 및 단가/임율 기준정보를 불러오는 중입니다...</p>
+      </div>
+    );
+  }
+
+  const statusInfo = activeVersion
+    ? STATUS_BADGE_MAP[activeVersion.status] || STATUS_BADGE_MAP.DRAFT
+    : STATUS_BADGE_MAP.DRAFT;
+
+  return (
+    <div className="p-6 max-w-7xl mx-auto space-y-5 text-xs">
+      {/* 1. 상단 타이틀 & 버전 선택 바 */}
+      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
+        <div className="flex items-start gap-3">
+          <div className="p-2.5 rounded-xl bg-orange-50 text-orange-600 border border-orange-200 shrink-0">
+            <Calculator className="size-5" />
+          </div>
+          <div>
+            <div className="flex items-center gap-2">
+              <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 font-mono text-[10px] font-bold">
+                STDCOST_0001
+              </span>
+              <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${statusInfo.badge}`}>
+                {statusInfo.label}
+              </span>
+            </div>
+            <h1 className="text-lg font-extrabold text-gray-900 mt-1">
+              표준원가 버전 및 단가/임율 기준정보 관리
+            </h1>
+            <p className="text-gray-500 text-[11px] mt-0.5">
+              표준원가 버전별 기준환율, 원부재료 표준단가(외화/부대비용), 공정(작업장)별 직접노무비·제조경비 배부율을 관리합니다.
+            </p>
+          </div>
+        </div>
+
+        {/* 버전 선택 및 주요 액션 버튼 */}
+        <div className="flex flex-wrap items-center gap-2">
+          <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5">
+            <span className="font-bold text-gray-600 text-[11px]">적용 버전:</span>
+            <select
+              value={activeVersion?.versionCode || ""}
+              onChange={(e) => loadData(e.target.value)}
+              className="bg-white border border-gray-300 rounded px-2.5 py-1 font-bold text-gray-900 focus:outline-none focus:border-[#7c4dff]"
+            >
+              {versions.map((v) => (
+                <option key={v.versionCode} value={v.versionCode}>
+                  [{v.versionCode}] {v.versionName}
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <button
+            onClick={() => {
+              setNewVerForm((prev) => ({
+                ...prev,
+                sourceVersionCode: activeVersion?.versionCode || "2026-H1-STD",
+              }));
+              setIsVersionModalOpen(true);
+            }}
+            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold shadow-xs transition-colors cursor-pointer"
+          >
+            <Copy className="size-3.5" />
+            신규/복제 버전 생성 (SP)
+          </button>
+
+          <button
+            onClick={handleToggleConfirm}
+            disabled={isPending || !activeVersion}
+            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border font-bold transition-colors cursor-pointer ${
+              isConfirmed
+                ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
+                : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
+            }`}
+          >
+            {isConfirmed ? (
+              <>
+                <Unlock className="size-3.5" /> 확정 잠금 해제
+              </>
+            ) : (
+              <>
+                <Lock className="size-3.5" /> 버전 확정 마감
+              </>
+            )}
+          </button>
+
+          <button
+            onClick={() => loadData(activeVersion?.versionCode)}
+            disabled={isPending}
+            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold cursor-pointer"
+          >
+            <RefreshCw className={`size-3.5 ${isPending ? "animate-spin text-[#7c4dff]" : ""}`} />
+            새로고침
+          </button>
+        </div>
+      </div>
+
+      {/* 2. 기준환율 설정 및 SP 원화단가 일괄 재산출 패널 */}
+      {activeVersion && (
+        <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-3">
+          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
+            <div className="flex items-center gap-2">
+              <Coins className="size-4 text-[#7c4dff]" />
+              <span className="font-bold text-gray-900 text-xs">
+                버전 기본정보 및 적용 기준환율 설정 ({activeVersion.versionCode})
+              </span>
+              <span className="text-[11px] text-gray-500">
+                * 환율 변경 후 [환율 적용 및 원화단가 재산출(SP)] 실행 시 외화 품목의 원화 표준단가가 일괄 재계산됩니다.
+              </span>
+            </div>
+
+            <button
+              onClick={handleSaveRatesAndSync}
+              disabled={isPending || isConfirmed}
+              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white font-bold disabled:opacity-40 transition-colors cursor-pointer"
+            >
+              <Sparkles className="size-3.5 text-amber-400" />
+              환율 저장 & 원화단가 일괄 재산출 (SP)
+            </button>
+          </div>
+
+          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
+            <div className="col-span-2">
+              <label className="block text-[11px] font-bold text-gray-600 mb-1">버전 명칭</label>
+              <input
+                type="text"
+                disabled={isConfirmed}
+                value={rateForm.versionName}
+                onChange={(e) => setRateForm({ ...rateForm, versionName: e.target.value })}
+                className="w-full h-8 rounded-lg border border-gray-300 px-2.5 text-xs font-semibold text-gray-900 disabled:bg-gray-100"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-blue-700 mb-1">USD 환율 (원/$)</label>
+              <input
+                type="number"
+                step="0.1"
+                disabled={isConfirmed}
+                value={rateForm.usdRate}
+                onChange={(e) => setRateForm({ ...rateForm, usdRate: Number(e.target.value) })}
+                className="w-full h-8 rounded-lg border border-blue-200 bg-blue-50/40 px-2.5 font-mono text-xs font-bold text-blue-900 text-right disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-emerald-700 mb-1">EUR 환율 (원/€)</label>
+              <input
+                type="number"
+                step="0.1"
+                disabled={isConfirmed}
+                value={rateForm.eurRate}
+                onChange={(e) => setRateForm({ ...rateForm, eurRate: Number(e.target.value) })}
+                className="w-full h-8 rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 font-mono text-xs font-bold text-emerald-900 text-right disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-purple-700 mb-1">JPY 환율 (원/1¥)</label>
+              <input
+                type="number"
+                step="0.01"
+                disabled={isConfirmed}
+                value={rateForm.jpyRate}
+                onChange={(e) => setRateForm({ ...rateForm, jpyRate: Number(e.target.value) })}
+                className="w-full h-8 rounded-lg border border-purple-200 bg-purple-50/40 px-2.5 font-mono text-xs font-bold text-purple-900 text-right disabled:opacity-60"
+              />
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-bold text-rose-700 mb-1">CNY 환율 (원/元)</label>
+              <input
+                type="number"
+                step="0.1"
+                disabled={isConfirmed}
+                value={rateForm.cnyRate}
+                onChange={(e) => setRateForm({ ...rateForm, cnyRate: Number(e.target.value) })}
+                className="w-full h-8 rounded-lg border border-rose-200 bg-rose-50/40 px-2.5 font-mono text-xs font-bold text-rose-900 text-right disabled:opacity-60"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 3. 요약 KPI 스트립 */}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
+          <div className="flex items-center justify-between text-gray-500 font-semibold">
+            <span>등록 품목 마스터</span>
+            <Package className="size-4 text-blue-600" />
+          </div>
+          <p className="text-xl font-black text-gray-900 mt-1">{materials.length}개 품목</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            원재료 {materials.filter((m) => m.itemType === "RAW").length} · 부재료{" "}
+            {materials.filter((m) => m.itemType === "SUB").length} · 반제품{" "}
+            {materials.filter((m) => m.itemType === "HALF").length} · 완제품{" "}
+            {materials.filter((m) => m.itemType === "FIN").length}
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
+          <div className="flex items-center justify-between text-gray-500 font-semibold">
+            <span>외화 수입 원부재료</span>
+            <Coins className="size-4 text-amber-600" />
+          </div>
+          <p className="text-xl font-black text-gray-900 mt-1">
+            {materials.filter((m) => m.currency !== "KRW").length}개 품목
+          </p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            적용 USD {activeVersion?.usdRate.toLocaleString()}원 / JPY {activeVersion?.jpyRate}원
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
+          <div className="flex items-center justify-between text-gray-500 font-semibold">
+            <span>등록 공정 (코스트센터)</span>
+            <Factory className="size-4 text-emerald-600" />
+          </div>
+          <p className="text-xl font-black text-gray-900 mt-1">{workCenters.length}개 공정</p>
+          <p className="text-[11px] text-gray-500 mt-0.5">
+            평균 시간당 가공비율:{" "}
+            {workCenters.length > 0
+              ? Math.round(
+                  workCenters.reduce(
+                    (acc, w) => acc + w.directLaborRate + w.varOverheadRate + w.fixOverheadRate,
+                    0
+                  ) / workCenters.length
+                ).toLocaleString()
+              : 0}
+            원/Hr
+          </p>
+        </div>
+
+        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
+          <div className="flex items-center justify-between text-gray-500 font-semibold">
+            <span>최근 SP 배치 실행</span>
+            <History className="size-4 text-purple-600" />
+          </div>
+          <p className="text-sm font-black text-gray-900 mt-1.5 truncate">
+            {jobLogs[0]?.procName || "실행 이력 없음"}
+          </p>
+          <p className="text-[11px] text-gray-500 mt-1">
+            {jobLogs[0] ? `${jobLogs[0].executedAt} (${jobLogs[0].durationMs}ms)` : "-"}
+          </p>
+        </div>
+      </div>
+
+      {/* 4. 서브 탭 네비게이션 및 데이터 그리드 */}
+      <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
+        <div className="border-b border-gray-200 px-4 py-3 bg-gray-50/70 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+            <button
+              onClick={() => setActiveSubTab("MATERIAL")}
+              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeSubTab === "MATERIAL"
+                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <Package className="size-3.5" />
+              1. 원부재료 및 품목 표준단가 ({materials.length})
+            </button>
+            <button
+              onClick={() => setActiveSubTab("WORKCENTER")}
+              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeSubTab === "WORKCENTER"
+                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <Factory className="size-3.5" />
+              2. 공정별 표준 임율 및 제조경비율 ({workCenters.length})
+            </button>
+            <button
+              onClick={() => setActiveSubTab("LOGS")}
+              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+                activeSubTab === "LOGS"
+                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  : "text-gray-600 hover:text-gray-900"
+              }`}
+            >
+              <History className="size-3.5" />
+              3. SP 배치 실행 로그 ({jobLogs.length})
+            </button>
+          </div>
+
+          {activeSubTab === "MATERIAL" && (
+            <div className="flex flex-wrap items-center gap-2">
+              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[11px]">
+                {[
+                  { code: "ALL", label: "전체" },
+                  { code: "RAW", label: "원재료" },
+                  { code: "SUB", label: "부재료" },
+                  { code: "HALF", label: "반제품" },
+                  { code: "FIN", label: "완제품" },
+                ].map((f) => (
+                  <button
+                    key={f.code}
+                    onClick={() => setItemTypeFilter(f.code)}
+                    className={`px-2.5 py-1 rounded font-bold cursor-pointer ${
+                      itemTypeFilter === f.code
+                        ? "bg-gray-900 text-white"
+                        : "text-gray-600 hover:text-gray-900"
+                    }`}
+                  >
+                    {f.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="relative">
+                <Search className="size-3.5 absolute left-2.5 top-2 text-gray-400" />
+                <input
+                  type="text"
+                  placeholder="품목코드, 품목명, 거래처 검색..."
+                  value={searchQuery}
+                  onChange={(e) => setSearchQuery(e.target.value)}
+                  className="h-8 pl-8 pr-3 rounded-lg border border-gray-300 bg-white text-xs focus:outline-none focus:border-[#7c4dff]"
+                />
+              </div>
+
+              <button
+                onClick={openErpImportModal}
+                disabled={isConfirmed}
+                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold disabled:opacity-40 cursor-pointer transition-colors"
+              >
+                <Database className="size-3.5" /> ERP 품목 불러오기 (duksan_TDAItem)
+              </button>
+
+              <button
+                onClick={openCreateMaterialModal}
+                disabled={isConfirmed}
+                className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
+              >
+                <Plus className="size-3.5" /> 품목 단가 등록
+              </button>
+            </div>
+          )}
+
+          {activeSubTab === "WORKCENTER" && (
+            <button
+              onClick={openCreateWcModal}
+              disabled={isConfirmed}
+              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
+            >
+              <Plus className="size-3.5" /> 공정 임율 등록
+            </button>
+          )}
+        </div>
+
+        {/* 탭 1: 원부재료 및 품목 표준단가 테이블 */}
+        {activeSubTab === "MATERIAL" && (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+                <tr>
+                  <th className="px-3.5 py-2.5">구분</th>
+                  <th className="px-3.5 py-2.5">품목코드</th>
+                  <th className="px-3.5 py-2.5">품목명 / 규격</th>
+                  <th className="px-3.5 py-2.5 text-center">단위</th>
+                  <th className="px-3.5 py-2.5 text-center">통화</th>
+                  <th className="px-3.5 py-2.5 text-right">외화(기준)단가</th>
+                  <th className="px-3.5 py-2.5 text-right">적용환율</th>
+                  <th className="px-3.5 py-2.5 text-right">부대비용률</th>
+                  <th className="px-3.5 py-2.5 text-right bg-purple-50/60 text-purple-900">
+                    원화 표준단가 (KRW)
+                  </th>
+                  <th className="px-3.5 py-2.5">조달처/생산공정</th>
+                  <th className="px-3.5 py-2.5 text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {filteredMaterials.map((m) => {
+                  const typeInfo = ITEM_TYPE_MAP[m.itemType] || ITEM_TYPE_MAP.RAW;
+                  return (
+                    <tr key={m.id} className="hover:bg-gray-50/80">
+                      <td className="px-3.5 py-2.5">
+                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${typeInfo.badge}`}>
+                          {typeInfo.label}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 font-mono font-bold text-gray-900">
+                        {m.itemCode}
+                      </td>
+                      <td className="px-3.5 py-2.5">
+                        <div className="font-bold text-gray-900">{m.itemName}</div>
+                        {m.spec && <div className="text-[10px] text-gray-400">{m.spec}</div>}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-gray-600">
+                        {m.unit}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-center">
+                        <span className="px-1.5 py-0.5 rounded bg-gray-100 font-mono text-[10px] font-bold text-gray-700">
+                          {m.currency}
+                        </span>
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-800">
+                        {m.foreignUnitPrice.toLocaleString()}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-500">
+                        {m.exchangeRate.toLocaleString()}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-500">
+                        {m.importDutyRate}%
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right font-mono font-extrabold text-[#7c4dff] bg-purple-50/30">
+                        ₩{Math.round(m.stdUnitPriceKrw).toLocaleString()}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-gray-600">
+                        <div>{m.vendorName || "-"}</div>
+                        {m.remark && <div className="text-[10px] text-gray-400">{m.remark}</div>}
+                      </td>
+                      <td className="px-3.5 py-2.5 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => openEditMaterialModal(m)}
+                            disabled={isConfirmed}
+                            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
+                            title="수정"
+                          >
+                            <Edit2 className="size-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteMaterial(m)}
+                            disabled={isConfirmed}
+                            className="p-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            title="삭제"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 탭 2: 공정(작업장)별 표준 임율 테이블 */}
+        {activeSubTab === "WORKCENTER" && (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+                <tr>
+                  <th className="px-4 py-2.5">공정코드</th>
+                  <th className="px-4 py-2.5">공정명 (작업장)</th>
+                  <th className="px-4 py-2.5 text-center">시간단위</th>
+                  <th className="px-4 py-2.5 text-right">직접노무비율 (원/Hr)</th>
+                  <th className="px-4 py-2.5 text-right">변동제조경비율 (원/Hr)</th>
+                  <th className="px-4 py-2.5 text-right">고정제조경비율 (원/Hr)</th>
+                  <th className="px-4 py-2.5 text-right bg-emerald-50/60 text-emerald-900">
+                    시간당 총 가공비율
+                  </th>
+                  <th className="px-4 py-2.5 text-right">월 기준 조업시간</th>
+                  <th className="px-4 py-2.5">비고</th>
+                  <th className="px-4 py-2.5 text-right">관리</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {workCenters.map((w) => {
+                  const totalRate =
+                    w.directLaborRate + w.varOverheadRate + w.fixOverheadRate;
+                  return (
+                    <tr key={w.id} className="hover:bg-gray-50/80">
+                      <td className="px-4 py-3 font-mono font-bold text-gray-900">
+                        {w.workCenterCode}
+                      </td>
+                      <td className="px-4 py-3 font-bold text-gray-900">
+                        {w.workCenterName}
+                      </td>
+                      <td className="px-4 py-3 text-center">
+                        <span className="px-2 py-0.5 rounded bg-gray-100 font-mono text-[10px] font-bold">
+                          {w.timeUnit === "MCH" ? "MCH (기계시)" : "MH (인시)"}
+                        </span>
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-blue-700">
+                        ₩{w.directLaborRate.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-teal-700">
+                        ₩{w.varOverheadRate.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-semibold text-amber-700">
+                        ₩{w.fixOverheadRate.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50/40">
+                        ₩{totalRate.toLocaleString()}
+                      </td>
+                      <td className="px-4 py-3 text-right font-mono text-gray-600">
+                        {w.stdMonthlyHours.toLocaleString()} Hr
+                      </td>
+                      <td className="px-4 py-3 text-gray-500">{w.remark || "-"}</td>
+                      <td className="px-4 py-3 text-right">
+                        <div className="inline-flex items-center gap-1">
+                          <button
+                            onClick={() => openEditWcModal(w)}
+                            disabled={isConfirmed}
+                            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
+                          >
+                            <Edit2 className="size-3.5" />
+                          </button>
+                          <button
+                            onClick={() => handleDeleteWc(w)}
+                            disabled={isConfirmed}
+                            className="p-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                          >
+                            <Trash2 className="size-3.5" />
+                          </button>
+                        </div>
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        )}
+
+        {/* 탭 3: SP 배치 실행 로그 */}
+        {activeSubTab === "LOGS" && (
+          <div className="overflow-x-auto">
+            <table className="w-full border-collapse text-left">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+                <tr>
+                  <th className="px-4 py-2.5">실행일시</th>
+                  <th className="px-4 py-2.5">저장 프로시저 (SP)</th>
+                  <th className="px-4 py-2.5">상태</th>
+                  <th className="px-4 py-2.5 text-right">처리건수</th>
+                  <th className="px-4 py-2.5 text-right">소요시간</th>
+                  <th className="px-4 py-2.5">실행 결과 메시지</th>
+                  <th className="px-4 py-2.5">실행자</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-gray-100">
+                {jobLogs.map((l) => (
+                  <tr key={l.id} className="hover:bg-gray-50">
+                    <td className="px-4 py-2.5 font-mono text-gray-600">{l.executedAt}</td>
+                    <td className="px-4 py-2.5 font-mono font-bold text-[#7c4dff]">
+                      {l.procName}
+                    </td>
+                    <td className="px-4 py-2.5">
+                      <span
+                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                          l.status === "SUCCESS"
+                            ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                            : "bg-red-50 text-red-700 border border-red-200"
+                        }`}
+                      >
+                        {l.status}
+                      </span>
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono font-bold">
+                      {l.processedCount}건
+                    </td>
+                    <td className="px-4 py-2.5 text-right font-mono text-gray-600">
+                      {l.durationMs} ms
+                    </td>
+                    <td className="px-4 py-2.5 text-gray-800">{l.message}</td>
+                    <td className="px-4 py-2.5 font-mono text-gray-500">{l.executedBy}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* 모달 1: 신규/복제 버전 생성 모달 */}
+      {isVersionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="font-bold text-sm text-gray-900 flex items-center gap-2">
+                <Copy className="size-4 text-[#7c4dff]" />
+                신규 표준원가 버전 생성 및 SP 기준정보 복제
+              </h3>
+              <button onClick={() => setIsVersionModalOpen(false)} className="text-gray-400 hover:text-gray-700">
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleCreateVersion} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">버전 코드 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={newVerForm.versionCode}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, versionCode: e.target.value.toUpperCase() })}
+                    placeholder="예: 2026-H2-STD"
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">복제할 원본 버전 (SP)</label>
+                  <select
+                    value={newVerForm.sourceVersionCode}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, sourceVersionCode: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2"
+                  >
+                    <option value="">복제 안 함 (빈 버전 생성)</option>
+                    {versions.map((v) => (
+                      <option key={v.versionCode} value={v.versionCode}>
+                        {v.versionCode} ({v.versionName})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">버전 명칭 *</label>
+                <input
+                  type="text"
+                  required
+                  value={newVerForm.versionName}
+                  onChange={(e) => setNewVerForm({ ...newVerForm, versionName: e.target.value })}
+                  className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-4 gap-2">
+                <div>
+                  <label className="block font-bold text-gray-600 mb-1">USD 환율</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={newVerForm.usdRate}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, usdRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-600 mb-1">EUR 환율</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={newVerForm.eurRate}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, eurRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-600 mb-1">JPY 환율</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={newVerForm.jpyRate}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, jpyRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-600 mb-1">CNY 환율</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={newVerForm.cnyRate}
+                    onChange={(e) => setNewVerForm({ ...newVerForm, cnyRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-mono text-right"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsVersionModalOpen(false)}
+                  className="h-8 px-4 rounded-lg border border-gray-300 font-bold text-gray-600"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="h-8 px-4 rounded-lg bg-[#7c4dff] text-white font-bold cursor-pointer"
+                >
+                  버전 생성 및 SP 복제 실행
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 모달 2: 품목 표준단가 등록/수정 모달 */}
+      {isMaterialModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="font-bold text-sm text-gray-900 flex items-center gap-2">
+                <Package className="size-4 text-[#7c4dff]" />
+                품목 및 원부재료 표준단가 {matForm.id ? "수정" : "등록"}
+              </h3>
+              <button onClick={() => setIsMaterialModalOpen(false)} className="text-gray-400 hover:text-gray-700">
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveMaterial} className="space-y-3">
+              {/* ERP 품목(duksan_TDAItem) 빠른 검색 자동완성 패널 */}
+              {!matForm.id && (
+                <div className="rounded-xl bg-indigo-50/70 border border-indigo-200 p-3 space-y-2">
+                  <div className="flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-indigo-900 flex items-center gap-1.5">
+                      <Database className="size-3.5 text-indigo-600" />
+                      ERP 품목 뷰 (dbo.duksan_TDAItem) 검색하여 자동 채우기
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setIsMaterialModalOpen(false);
+                        openErpImportModal();
+                      }}
+                      className="text-[11px] font-bold text-indigo-700 underline hover:text-indigo-900 cursor-pointer"
+                    >
+                      다중 선택 일괄 불러오기 창 열기 →
+                    </button>
+                  </div>
+                  <div className="flex gap-1.5">
+                    <input
+                      type="text"
+                      value={singleErpKw}
+                      onChange={(e) => setSingleErpKw(e.target.value)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") {
+                          e.preventDefault();
+                          handleSearchSingleErp();
+                        }
+                      }}
+                      placeholder="ERP 품목번호(ItemNo), 품목명, 규격, CAS No 입력 후 검색..."
+                      className="flex-1 h-8 rounded-lg border border-indigo-200 bg-white px-2.5 text-xs focus:outline-none focus:border-indigo-500"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => handleSearchSingleErp()}
+                      disabled={singleErpLoading}
+                      className="h-8 px-3 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+                    >
+                      {singleErpLoading ? "조회중..." : "ERP 조회"}
+                    </button>
+                  </div>
+
+                  {singleErpResults.length > 0 && (
+                    <div className="max-h-36 overflow-y-auto rounded-lg border border-indigo-200 bg-white divide-y divide-gray-100">
+                      {singleErpResults.map((erp) => (
+                        <div
+                          key={erp.itemSeq}
+                          onClick={() => handleApplyErpItemToForm(erp)}
+                          className="px-2.5 py-1.5 hover:bg-indigo-50 cursor-pointer flex items-center justify-between gap-2 text-[11px]"
+                        >
+                          <div className="truncate">
+                            <span className="font-mono font-bold text-indigo-700 mr-1.5">
+                              [{erp.itemNo}]
+                            </span>
+                            <span className="font-bold text-gray-900 mr-1.5">{erp.itemName}</span>
+                            <span className="text-gray-500">{erp.spec || ""}</span>
+                          </div>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 font-semibold text-[10px]">
+                              {erp.assetName} → {erp.mappedItemType}
+                            </span>
+                            <span className="px-1.5 py-0.5 rounded bg-indigo-100 text-indigo-700 font-bold text-[10px]">
+                              선택
+                            </span>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">품목코드 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={matForm.itemCode}
+                    onChange={(e) => setMatForm({ ...matForm, itemCode: e.target.value.toUpperCase() })}
+                    placeholder="예: RM-PD-005"
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">품목구분 *</label>
+                  <select
+                    value={matForm.itemType}
+                    onChange={(e) => setMatForm({ ...matForm, itemType: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-bold"
+                  >
+                    <option value="RAW">원재료 (RAW)</option>
+                    <option value="SUB">부재료 (SUB)</option>
+                    <option value="HALF">반제품 (HALF)</option>
+                    <option value="FIN">완제품 (FIN)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div className="col-span-2">
+                  <label className="block font-bold text-gray-700 mb-1">품목명 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={matForm.itemName}
+                    onChange={(e) => setMatForm({ ...matForm, itemName: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">단위 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={matForm.unit}
+                    onChange={(e) => setMatForm({ ...matForm, unit: e.target.value.toUpperCase() })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono"
+                  />
+                </div>
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">통화</label>
+                  <select
+                    value={matForm.currency}
+                    onChange={(e) => setMatForm({ ...matForm, currency: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-mono font-bold"
+                  >
+                    <option value="KRW">KRW (원화)</option>
+                    <option value="USD">USD (달러)</option>
+                    <option value="EUR">EUR (유로)</option>
+                    <option value="JPY">JPY (엔화)</option>
+                    <option value="CNY">CNY (위안)</option>
+                  </select>
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">외화(기준)단가</label>
+                  <input
+                    type="number"
+                    step="0.01"
+                    value={matForm.foreignUnitPrice}
+                    onChange={(e) => setMatForm({ ...matForm, foreignUnitPrice: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">부대비용률 (%)</label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    value={matForm.importDutyRate}
+                    onChange={(e) => setMatForm({ ...matForm, importDutyRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-purple-50 border border-purple-200 p-3 flex items-center justify-between">
+                <span className="font-bold text-purple-900">환산 원화 표준단가 (자동계산):</span>
+                <span className="text-base font-black font-mono text-[#7c4dff]">
+                  ₩{previewKrwPrice.toLocaleString()}
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">규격 (Spec)</label>
+                  <input
+                    type="text"
+                    value={matForm.spec}
+                    onChange={(e) => setMatForm({ ...matForm, spec: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">조달 거래처명</label>
+                  <input
+                    type="text"
+                    value={matForm.vendorName}
+                    onChange={(e) => setMatForm({ ...matForm, vendorName: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsMaterialModalOpen(false)}
+                  className="h-8 px-4 rounded-lg border border-gray-300 font-bold text-gray-600"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="h-8 px-4 rounded-lg bg-[#7c4dff] text-white font-bold cursor-pointer"
+                >
+                  저장하기
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 모달 3: 공정 임율 등록/수정 모달 */}
+      {isWcModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-lg p-5 space-y-4">
+            <div className="flex items-center justify-between border-b border-gray-100 pb-3">
+              <h3 className="font-bold text-sm text-gray-900 flex items-center gap-2">
+                <Factory className="size-4 text-[#7c4dff]" />
+                공정(작업장) 표준 임율 및 제조경비 배부율 {wcForm.id ? "수정" : "등록"}
+              </h3>
+              <button onClick={() => setIsWcModalOpen(false)} className="text-gray-400 hover:text-gray-700">
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSaveWc} className="space-y-3">
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">공정코드 *</label>
+                  <input
+                    type="text"
+                    required
+                    value={wcForm.workCenterCode}
+                    onChange={(e) => setWcForm({ ...wcForm, workCenterCode: e.target.value.toUpperCase() })}
+                    placeholder="예: WC_SYN_02"
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono font-bold"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">기준 시간단위</label>
+                  <select
+                    value={wcForm.timeUnit}
+                    onChange={(e) => setWcForm({ ...wcForm, timeUnit: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2 font-bold"
+                  >
+                    <option value="MCH">MCH (기계시간 기준)</option>
+                    <option value="MH">MH (작업자 인시 기준)</option>
+                  </select>
+                </div>
+              </div>
+
+              <div>
+                <label className="block font-bold text-gray-700 mb-1">공정명 (작업장명) *</label>
+                <input
+                  type="text"
+                  required
+                  value={wcForm.workCenterName}
+                  onChange={(e) => setWcForm({ ...wcForm, workCenterName: e.target.value })}
+                  className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                />
+              </div>
+
+              <div className="grid grid-cols-3 gap-3">
+                <div>
+                  <label className="block font-bold text-blue-700 mb-1">직접노무비율(원/Hr)</label>
+                  <input
+                    type="number"
+                    value={wcForm.directLaborRate}
+                    onChange={(e) => setWcForm({ ...wcForm, directLaborRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-teal-700 mb-1">변동경비율(원/Hr)</label>
+                  <input
+                    type="number"
+                    value={wcForm.varOverheadRate}
+                    onChange={(e) => setWcForm({ ...wcForm, varOverheadRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-amber-700 mb-1">고정경비율(원/Hr)</label>
+                  <input
+                    type="number"
+                    value={wcForm.fixOverheadRate}
+                    onChange={(e) => setWcForm({ ...wcForm, fixOverheadRate: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+              </div>
+
+              <div className="rounded-xl bg-emerald-50 border border-emerald-200 p-3 flex items-center justify-between">
+                <span className="font-bold text-emerald-900">시간당 합계 가공비율:</span>
+                <span className="text-base font-black font-mono text-emerald-700">
+                  ₩
+                  {(
+                    Number(wcForm.directLaborRate) +
+                    Number(wcForm.varOverheadRate) +
+                    Number(wcForm.fixOverheadRate)
+                  ).toLocaleString()}{" "}
+                  / Hr
+                </span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">월 기준 표준조업시간 (Hr)</label>
+                  <input
+                    type="number"
+                    value={wcForm.stdMonthlyHours}
+                    onChange={(e) => setWcForm({ ...wcForm, stdMonthlyHours: Number(e.target.value) })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5 font-mono text-right"
+                  />
+                </div>
+                <div>
+                  <label className="block font-bold text-gray-700 mb-1">비고</label>
+                  <input
+                    type="text"
+                    value={wcForm.remark}
+                    onChange={(e) => setWcForm({ ...wcForm, remark: e.target.value })}
+                    className="w-full h-8 rounded-lg border border-gray-300 px-2.5"
+                  />
+                </div>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-gray-100">
+                <button
+                  type="button"
+                  onClick={() => setIsWcModalOpen(false)}
+                  className="h-8 px-4 rounded-lg border border-gray-300 font-bold text-gray-600"
+                >
+                  취소
+                </button>
+                <button
+                  type="submit"
+                  className="h-8 px-4 rounded-lg bg-[#7c4dff] text-white font-bold cursor-pointer"
+                >
+                  저장하기
+                </button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* 모달 4: ERP 품목 마스터(dbo.duksan_TDAItem) 조회 및 일괄 가져오기 모달 */}
+      {isErpModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
+            {/* 헤더 */}
+            <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 bg-gray-50/70">
+              <div>
+                <div className="flex items-center gap-2">
+                  <span className="px-2 py-0.5 rounded bg-indigo-50 text-indigo-700 border border-indigo-200 font-mono text-[10px] font-bold">
+                    dbo.duksan_TDAItem
+                  </span>
+                  <span className="text-[11px] font-semibold text-emerald-700">
+                    ERP 사용중(SMStatus=2001001) 품목 실시간 연동
+                  </span>
+                </div>
+                <h3 className="font-extrabold text-sm text-gray-900 mt-1 flex items-center gap-2">
+                  <Database className="size-4 text-indigo-600" />
+                  ERP 품목 마스터 조회 및 표준원가 버전({activeVersion?.versionCode}) 일괄 가져오기
+                </h3>
+              </div>
+              <button
+                onClick={() => setIsErpModalOpen(false)}
+                className="text-gray-400 hover:text-gray-700 cursor-pointer"
+              >
+                <X className="size-5" />
+              </button>
+            </div>
+
+            {/* 검색 및 자산구분 필터 바 */}
+            <div className="px-5 py-3 border-b border-gray-200 flex flex-wrap items-center justify-between gap-2 bg-white">
+              <div className="inline-flex flex-wrap rounded-lg border border-gray-200 bg-gray-50 p-0.5 text-[11px]">
+                {[
+                  { code: "ALL", label: "전체 품목" },
+                  { code: "RAW", label: "원자재 → 원재료(RAW)" },
+                  { code: "SUB", label: "부자재/용기 → 부재료(SUB)" },
+                  { code: "HALF", label: "반제품 → 반제품(HALF)" },
+                  { code: "FIN", label: "제품 → 완제품(FIN)" },
+                  { code: "GOODS", label: "상품 → 완제품(FIN)" },
+                ].map((tab) => (
+                  <button
+                    key={tab.code}
+                    type="button"
+                    onClick={() => {
+                      setErpAssetFilter(tab.code);
+                      runErpModalSearch(erpKeyword, tab.code);
+                    }}
+                    className={`px-2.5 py-1 rounded font-bold cursor-pointer transition ${
+                      erpAssetFilter === tab.code
+                        ? "bg-indigo-600 text-white shadow-2xs"
+                        : "text-gray-600 hover:text-gray-900"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+
+              <div className="flex items-center gap-1.5 w-full sm:w-auto">
+                <div className="relative flex-1 sm:w-72">
+                  <Search className="size-3.5 absolute left-2.5 top-2.5 text-gray-400" />
+                  <input
+                    type="text"
+                    value={erpKeyword}
+                    onChange={(e) => setErpKeyword(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter") {
+                        e.preventDefault();
+                        runErpModalSearch(erpKeyword, erpAssetFilter);
+                      }
+                    }}
+                    placeholder="품목번호(ItemNo), 품목명, 규격, CAS No, 제조사 검색..."
+                    className="w-full h-8 pl-8 pr-3 rounded-lg border border-gray-300 text-xs focus:outline-none focus:border-indigo-500"
+                  />
+                </div>
+                <button
+                  type="button"
+                  onClick={() => runErpModalSearch(erpKeyword, erpAssetFilter)}
+                  disabled={erpLoading}
+                  className="h-8 px-3.5 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs cursor-pointer"
+                >
+                  {erpLoading ? "검색중..." : "조회"}
+                </button>
+              </div>
+            </div>
+
+            {/* 결과 그리드 */}
+            <div className="flex-1 overflow-y-auto">
+              <table className="w-full border-collapse text-left text-xs">
+                <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
+                  <tr>
+                    <th className="py-2.5 px-3 text-center w-10">선택</th>
+                    <th className="py-2.5 px-3">ERP 자산구분 → 원가구분</th>
+                    <th className="py-2.5 px-3">품목번호 (ItemNo)</th>
+                    <th className="py-2.5 px-3">품목명 (ItemName)</th>
+                    <th className="py-2.5 px-3">규격 (Spec) / CAS No</th>
+                    <th className="py-2.5 px-2 text-center">단위</th>
+                    <th className="py-2.5 px-3">대분류 / 제조사</th>
+                    <th className="py-2.5 px-3 text-right w-36">초기 기준단가(원, 선택)</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-gray-100">
+                  {erpItems.map((it) => {
+                    const isChecked = Boolean(selectedErpMap[it.itemNo]);
+                    const typeInfo = ITEM_TYPE_MAP[it.mappedItemType] || ITEM_TYPE_MAP.RAW;
+
+                    return (
+                      <tr
+                        key={it.itemSeq}
+                        onClick={() => toggleSelectErpItem(it)}
+                        className={`transition ${
+                          it.alreadyRegistered
+                            ? "bg-gray-50/80 opacity-60 cursor-not-allowed"
+                            : isChecked
+                              ? "bg-indigo-50/70 hover:bg-indigo-50 cursor-pointer"
+                              : "hover:bg-gray-50 cursor-pointer"
+                        }`}
+                      >
+                        <td className="py-2 px-3 text-center" onClick={(e) => e.stopPropagation()}>
+                          {it.alreadyRegistered ? (
+                            <span className="px-1.5 py-0.5 rounded bg-emerald-50 text-emerald-700 border border-emerald-200 text-[10px] font-bold">
+                              등록됨
+                            </span>
+                          ) : (
+                            <input
+                              type="checkbox"
+                              checked={isChecked}
+                              onChange={() => toggleSelectErpItem(it)}
+                              className="size-4 accent-indigo-600 cursor-pointer"
+                            />
+                          )}
+                        </td>
+                        <td className="py-2 px-3">
+                          <div className="flex items-center gap-1.5">
+                            <span className="px-1.5 py-0.5 rounded bg-gray-100 text-gray-700 text-[10px] font-semibold">
+                              {it.assetName}
+                            </span>
+                            <span className="text-gray-400">→</span>
+                            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${typeInfo.badge}`}>
+                              {it.mappedItemType}
+                            </span>
+                          </div>
+                        </td>
+                        <td className="py-2 px-3 font-mono font-bold text-indigo-700">
+                          {it.itemNo}
+                        </td>
+                        <td className="py-2 px-3 font-bold text-gray-900">
+                          {it.itemName}
+                        </td>
+                        <td className="py-2 px-3 text-gray-600">
+                          <div>{it.spec || "-"}</div>
+                          {it.casNo && (
+                            <div className="text-[10px] text-gray-400 font-mono">CAS: {it.casNo}</div>
+                          )}
+                        </td>
+                        <td className="py-2 px-2 text-center font-mono font-semibold text-gray-700">
+                          {it.itemUnit}
+                        </td>
+                        <td className="py-2 px-3 text-gray-600 text-[11px]">
+                          <div>{it.itemClassLName || "-"}</div>
+                          {it.itemMaker && <div className="text-[10px] text-gray-400">{it.itemMaker}</div>}
+                        </td>
+                        <td className="py-2 px-3 text-right" onClick={(e) => e.stopPropagation()}>
+                          {!it.alreadyRegistered && (
+                            <input
+                              type="number"
+                              min="0"
+                              step="1"
+                              placeholder="0"
+                              value={erpPriceInputMap[it.itemNo] ?? ""}
+                              onChange={(e) => {
+                                const val = Number(e.target.value);
+                                setErpPriceInputMap((prev) => ({
+                                  ...prev,
+                                  [it.itemNo]: val,
+                                }));
+                                if (!selectedErpMap[it.itemNo]) {
+                                  setSelectedErpMap((prev) => ({
+                                    ...prev,
+                                    [it.itemNo]: it,
+                                  }));
+                                }
+                              }}
+                              className="w-28 h-7 rounded border border-gray-300 px-2 text-right font-mono text-xs focus:outline-none focus:border-indigo-500 bg-white"
+                            />
+                          )}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                  {!erpLoading && erpItems.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="py-12 text-center text-gray-400">
+                        조건에 해당하는 ERP 품목(dbo.duksan_TDAItem)이 없습니다.
+                      </td>
+                    </tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+
+            {/* 하단 액션 바 */}
+            <div className="px-5 py-3.5 border-t border-gray-200 bg-gray-50 flex flex-wrap items-center justify-between gap-3">
+              <div className="text-xs text-gray-600">
+                선택된 ERP 품목:{" "}
+                <strong className="text-indigo-700 font-extrabold">
+                  {Object.keys(selectedErpMap).length}건
+                </strong>{" "}
+                <span className="text-[11px] text-gray-400 ml-2">
+                  (가져온 후에도 그리드에서 외화단가·부대비용률 등을 자유롭게 수정할 수 있습니다)
+                </span>
+              </div>
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => setIsErpModalOpen(false)}
+                  className="h-8 px-4 rounded-lg border border-gray-300 bg-white font-bold text-gray-600 cursor-pointer"
+                >
+                  닫기
+                </button>
+                <button
+                  type="button"
+                  onClick={handleBulkImportErpItems}
+                  disabled={Object.keys(selectedErpMap).length === 0}
+                  className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white font-bold disabled:opacity-40 cursor-pointer"
+                >
+                  <Download className="size-3.5" />
+                  선택 품목 ({Object.keys(selectedErpMap).length}건) 현재 버전에 일괄 등록
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 토스트 알림 */}
+      {toastMsg && (
+        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2 bg-gray-900 text-white px-4 py-2.5 rounded-xl shadow-xl text-xs font-semibold">
+          <CheckCircle2 className="size-4 text-emerald-400" />
+          <span>{toastMsg}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+

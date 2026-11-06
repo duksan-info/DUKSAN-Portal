@@ -1213,6 +1213,8 @@ export function MenuProgramAssignmentTab() {
     const res = await reorderBiMenuProcess({ processId, direction });
     if (res.success) {
       loadMenuTree(selectedFuncId);
+    } else if (res.error) {
+      await showAlert(res.error);
     }
   };
 
@@ -1221,6 +1223,8 @@ export function MenuProgramAssignmentTab() {
     const res = await reorderBiAssignedProgram({ menuId, direction });
     if (res.success) {
       loadMenuTree(selectedFuncId);
+    } else if (res.error) {
+      await showAlert(res.error);
     }
   };
 
@@ -1540,7 +1544,7 @@ export function MenuProgramAssignmentTab() {
 
                                   {/* 호버 액션 툴바 (하위추가, 수정, 순서이동, 삭제) */}
                                   {!isEditing && (
-                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 ml-2">
+                                    <div className={`${isRootSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"} flex items-center gap-0.5 ml-2`}>
                                       <button
                                         onClick={(e) => {
                                           e.stopPropagation();
@@ -1626,33 +1630,33 @@ export function MenuProgramAssignmentTab() {
                                             <span className="truncate">{prog.programName}</span>
                                           </div>
 
-                                          <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5">
+                                          <div className={`${isProgSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"} flex items-center gap-0.5 shrink-0`}>
                                             <button
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleReorderProgram(prog.menuId, "UP");
                                               }}
-                                              className="p-0.5 hover:text-blue-600"
+                                              className="p-0.5 rounded hover:bg-blue-200/60 hover:text-blue-700"
                                               title="위로 이동"
                                             >
-                                              <ArrowUp className="size-2.5" />
+                                              <ArrowUp className="size-3" />
                                             </button>
                                             <button
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleReorderProgram(prog.menuId, "DOWN");
                                               }}
-                                              className="p-0.5 hover:text-blue-600"
+                                              className="p-0.5 rounded hover:bg-blue-200/60 hover:text-blue-700"
                                               title="아래로 이동"
                                             >
-                                              <ArrowDown className="size-2.5" />
+                                              <ArrowDown className="size-3" />
                                             </button>
                                             <button
                                               onClick={(e) => {
                                                 e.stopPropagation();
                                                 handleDetachProgram(prog.menuId);
                                               }}
-                                              className="p-0.5 hover:text-red-600"
+                                              className="p-0.5 rounded hover:bg-red-100 hover:text-red-600"
                                               title="메뉴에서 제외"
                                             >
                                               <X className="size-3 text-red-500" />
@@ -1749,7 +1753,7 @@ export function MenuProgramAssignmentTab() {
                                             </div>
 
                                             {!isSubEditing && (
-                                              <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5 ml-2">
+                                              <div className={`${isSubSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"} flex items-center gap-0.5 ml-2`}>
                                                 <button
                                                   onClick={(e) => {
                                                     e.stopPropagation();
@@ -1824,13 +1828,33 @@ export function MenuProgramAssignmentTab() {
                                                       <span className="truncate">{prog.programName}</span>
                                                     </div>
 
-                                                    <div className="opacity-0 group-hover:opacity-100 flex items-center gap-0.5">
+                                                    <div className={`${isProgSelected ? "opacity-100" : "opacity-0 group-hover:opacity-100"} flex items-center gap-0.5 shrink-0`}>
+                                                      <button
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          handleReorderProgram(prog.menuId, "UP");
+                                                        }}
+                                                        className="p-0.5 rounded hover:bg-blue-200/60 hover:text-blue-700"
+                                                        title="위로 이동"
+                                                      >
+                                                        <ArrowUp className="size-3" />
+                                                      </button>
+                                                      <button
+                                                        onClick={(e) => {
+                                                          e.stopPropagation();
+                                                          handleReorderProgram(prog.menuId, "DOWN");
+                                                        }}
+                                                        className="p-0.5 rounded hover:bg-blue-200/60 hover:text-blue-700"
+                                                        title="아래로 이동"
+                                                      >
+                                                        <ArrowDown className="size-3" />
+                                                      </button>
                                                       <button
                                                         onClick={(e) => {
                                                           e.stopPropagation();
                                                           handleDetachProgram(prog.menuId);
                                                         }}
-                                                        className="p-0.5 hover:text-red-600"
+                                                        className="p-0.5 rounded hover:bg-red-100 hover:text-red-600"
                                                         title="메뉴에서 제외"
                                                       >
                                                         <X className="size-3 text-red-500" />
@@ -1861,7 +1885,7 @@ export function MenuProgramAssignmentTab() {
 
         {/* 중앙 (3/12): 셔틀 컨트롤 및 프로그램 검색 */}
         <div className="lg:col-span-3 flex flex-col gap-2">
-          {/* 배치 대상 위치 카드 안내 */}
+          {/* 배치 대상 위치 / 선택된 화면 안내 카드 */}
           {selectedTreeItem?.type === "PROCESS" ? (
             <div className="p-2.5 rounded-lg border border-amber-300 dark:border-amber-700/60 bg-amber-50/80 dark:bg-amber-950/30 text-xs">
               <div className="flex items-center justify-between">
@@ -1877,33 +1901,85 @@ export function MenuProgramAssignmentTab() {
                 우측 카탈로그에서 화면을 더블클릭하거나 아래 <b>[← 할당]</b> 버튼을 누르면 즉시 배치됩니다.
               </div>
             </div>
+          ) : selectedTreeItem?.type === "PROGRAM" ? (
+            <div className="p-2.5 rounded-lg border border-blue-300 dark:border-blue-700/60 bg-blue-50/80 dark:bg-blue-950/30 text-xs">
+              <div className="flex items-center justify-between gap-2">
+                <span className="font-bold text-blue-800 dark:text-blue-300 flex items-center gap-1.5 shrink-0">
+                  <FileText className="size-4 text-blue-600" />
+                  선택된 화면
+                </span>
+                <span className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-blue-200 dark:bg-blue-900/60 text-blue-900 dark:text-blue-200 truncate">
+                  {selectedTreeItem.name}
+                </span>
+              </div>
+              <div className="text-[11px] text-blue-700/90 dark:text-blue-400 mt-1">
+                아래 <b>[▲ 위로]</b> / <b>[▼ 아래로]</b> 버튼으로 폴더 내 표시 순서를 조정할 수 있습니다.
+              </div>
+            </div>
           ) : (
             <div className="p-2.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/50 text-xs text-[var(--muted)]">
-              좌측 메뉴 계층 구조에서 화면을 등록할 <b>프로세스 폴더</b>를 먼저 클릭하세요.
+              좌측 메뉴 계층 구조에서 화면을 등록할 <b>프로세스 폴더</b> 또는 순서를 조정할 <b>화면</b>을 클릭하세요.
             </div>
           )}
 
-          {/* 셔틀 버튼 바 */}
-          <div className="flex items-center justify-center gap-2 p-2 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/60">
-            <button
-              onClick={() => handleAssignProgram()}
-              disabled={!selectedSearchPgm || !selectedTreeItem || selectedTreeItem.type !== "PROCESS"}
-              className="flex-1 py-1.5 px-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-30 disabled:hover:bg-blue-600 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
-              title="선택된 프로세스 폴더에 프로그램 등록"
-            >
-              <ArrowLeft className="size-3.5" />
-              <span>← 할당 (배치)</span>
-            </button>
+          {/* 셔틀 및 순서 이동 버튼 바 */}
+          <div className="flex flex-col gap-1.5 p-2 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)]/60">
+            <div className="flex items-center justify-center gap-2">
+              <button
+                onClick={() => handleAssignProgram()}
+                disabled={!selectedSearchPgm || !selectedTreeItem || selectedTreeItem.type !== "PROCESS"}
+                className="flex-1 py-1.5 px-2 rounded bg-blue-600 hover:bg-blue-700 text-white disabled:opacity-30 disabled:hover:bg-blue-600 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+                title="선택된 프로세스 폴더에 프로그램 등록"
+              >
+                <ArrowLeft className="size-3.5" />
+                <span>← 할당 (배치)</span>
+              </button>
 
-            <button
-              onClick={() => handleDetachProgram()}
-              disabled={!selectedTreeItem || selectedTreeItem.type !== "PROGRAM"}
-              className="py-1.5 px-3 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-red-500 hover:text-red-500 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
-              title="선택된 프로그램을 메뉴에서 제외"
-            >
-              <span>해제 →</span>
-              <ArrowRight className="size-3.5" />
-            </button>
+              <button
+                onClick={() => handleDetachProgram()}
+                disabled={!selectedTreeItem || selectedTreeItem.type !== "PROGRAM"}
+                className="py-1.5 px-3 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-red-500 hover:text-red-500 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+                title="선택된 프로그램을 메뉴에서 제외"
+              >
+                <span>해제 →</span>
+                <ArrowRight className="size-3.5" />
+              </button>
+            </div>
+
+            {/* 선택된 화면 또는 프로세스 폴더 순서 조정 버튼 */}
+            <div className="flex items-center justify-center gap-2 pt-1 border-t border-[var(--line)]/60">
+              <button
+                onClick={() => {
+                  if (selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId) {
+                    handleReorderProgram(selectedTreeItem.menuId, "UP");
+                  } else if (selectedTreeItem?.type === "PROCESS" && selectedTreeItem.processId) {
+                    handleReorderProcess(selectedTreeItem.processId, "UP");
+                  }
+                }}
+                disabled={!selectedTreeItem || (selectedTreeItem.type !== "PROGRAM" && selectedTreeItem.type !== "PROCESS")}
+                className="flex-1 py-1.5 px-2 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-blue-500 hover:text-blue-600 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+                title="선택한 메뉴 또는 폴더를 위로 이동"
+              >
+                <ArrowUp className="size-3.5" />
+                <span>▲ 위로 이동</span>
+              </button>
+
+              <button
+                onClick={() => {
+                  if (selectedTreeItem?.type === "PROGRAM" && selectedTreeItem.menuId) {
+                    handleReorderProgram(selectedTreeItem.menuId, "DOWN");
+                  } else if (selectedTreeItem?.type === "PROCESS" && selectedTreeItem.processId) {
+                    handleReorderProcess(selectedTreeItem.processId, "DOWN");
+                  }
+                }}
+                disabled={!selectedTreeItem || (selectedTreeItem.type !== "PROGRAM" && selectedTreeItem.type !== "PROCESS")}
+                className="flex-1 py-1.5 px-2 rounded bg-[var(--surface)] border border-[var(--line)] hover:border-blue-500 hover:text-blue-600 disabled:opacity-30 text-xs font-bold shadow-xs cursor-pointer flex items-center justify-center gap-1 transition-all"
+                title="선택한 메뉴 또는 폴더를 아래로 이동"
+              >
+                <ArrowDown className="size-3.5" />
+                <span>▼ 아래로 이동</span>
+              </button>
+            </div>
           </div>
 
           {/* 추가조회조건 박스 */}

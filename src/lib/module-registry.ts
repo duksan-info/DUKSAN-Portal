@@ -11,6 +11,7 @@ export type ModuleKey =
   | "purchase"
   | "budget"
   | "cost"
+  | "stdcost"
   | "hr"
   | "lab"
   | "system"
@@ -86,14 +87,25 @@ export const MODULE_REGISTRY: Record<ModuleKey, ModuleMetadata> = {
   },
   cost: {
     key: "cost",
-    name: "원가",
-    label: "원가 (cost)",
+    name: "실제원가(재무)",
+    label: "실제원가(재무) (cost)",
     badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30",
-    description: "제조원가명세서, 제품별 원가 분석, 노무비/경비 배부 및 표준원가",
+    description: "실제 제조원가명세서, 제품별 실제원가 분석, 노무비/경비 배부 및 재무 원가 결산",
     frontendDir: "src/components/erp/screens/cost",
     backendDir: "src/app/actions/cost",
     routePrefix: "/user-dashboard/cost",
-    examplePrograms: ["제품별 제조원가 분석", "공정별 간접비 배부현황"],
+    examplePrograms: ["제품별 실제원가 분석", "공정별 간접비 배부현황"],
+  },
+  stdcost: {
+    key: "stdcost",
+    name: "표준원가",
+    label: "표준원가 (stdcost)",
+    badgeClass: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30",
+    description: "제품별 표준원가 산정, BOM/공정별 표준단가 관리 및 표준 대 실제원가 차이 분석",
+    frontendDir: "src/components/erp/screens/stdcost",
+    backendDir: "src/app/actions/stdcost",
+    routePrefix: "/user-dashboard/stdcost",
+    examplePrograms: ["제품별 표준원가 조회", "표준 대 실제원가 차이 분석"],
   },
   hr: {
     key: "hr",
@@ -196,10 +208,11 @@ export function suggestModulePaths(params: {
   const slug = generateProgramSlug(params.programCode, params.programName);
 
   // PascalCase 컴포넌트명 생성 (예: balance-sheet -> BalanceSheetScreen)
-  const pascalName = slug
-    .split("-")
-    .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
-    .join("") + "Screen";
+  const pascalName =
+    slug
+      .split("-")
+      .map((s) => s.charAt(0).toUpperCase() + s.slice(1))
+      .join("") + "Screen";
 
   return {
     moduleKey: mod.key,

@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { ensureStdCostInfrastructure } from "@/app/actions/stdcost/stdcost-setup";
 
 export type ProgramItem = {
   id: string;
@@ -132,6 +133,8 @@ export async function ensureOlapMenuAndProgram(db: ReturnType<typeof getPrisma>)
         }
       } catch {}
     }
+    // 5. 표준원가(stdcost) 테이블, MSSQL SP 3종 및 4개 프로그램(STDCOST_0001~0004) 보장
+    await ensureStdCostInfrastructure();
   } catch (e) {
     console.error("ensureOlapMenuAndProgram failed:", e);
   }
@@ -319,11 +322,12 @@ export async function createProgram(data: {
 }
 
 /**
- * 프로그램 정보 수정
+ * 프로그램 정보 수정 (프로그램 코드 변경 포함)
  */
 export async function updateProgram(
   id: string,
   data: {
+    code?: string;
     name: string;
     category?: string | null;
     path?: string | null;
@@ -337,11 +341,21 @@ export async function updateProgram(
     return { success: false, error: "관리자 권한이 필요합니다." };
   }
 
+  const rawCode = data.code !== undefined ? data.code.trim() : undefined;
   const name = (data.name || "").trim();
   const category = data.category === undefined ? undefined : ((data.category || "").trim().toLowerCase() || null);
   const path = (data.path || "").trim() || null;
   const icon = (data.icon || "").trim() || null;
   const parentId = data.parentCode === undefined ? undefined : (data.parentCode?.trim() || null);
+
+  if (rawCode !== undefined) {
+    if (!rawCode) {
+      return { success: false, error: "프로그램 코드를 입력해 주세요." };
+    }
+    if (!/^[a-zA-Z0-9_\-]+$/.test(rawCode)) {
+      return { success: false, error: "프로그램 코드는 영문, 숫자, '_', '-'만 사용할 수 있습니다." };
+    }
+  }
 
   if (!name) {
     return { success: false, error: "프로그램 이름을 입력해 주세요." };
@@ -353,6 +367,21 @@ export async function updateProgram(
     const existing = await db.menu.findUnique({ where: { id } });
     if (!existing) {
       return { success: false, error: "해당 프로그램을 찾을 수 없습니다." };
+    }
+
+    const finalCode = rawCode || existing.code;
+    const isCodeChanged = finalCode !== existing.code;
+
+    if (isCodeChanged) {
+      const duplicateMenu = await db.menu.findUnique({ where: { code: finalCode } });
+      if (duplicateMenu && duplicateMenu.id !== existing.id) {
+        return { success: false, error: `이미 등록된 코드입니다: ${finalCode}` };
+      }
+
+      const duplicateProg = await db.program.findUnique({ where: { programCode: finalCode } });
+      if (duplicateProg && duplicateProg.programCode !== existing.code && duplicateProg.programId !== existing.programId) {
+        return { success: false, error: `이미 등록된 프로그램 코드입니다: ${finalCode}` };
+      }
     }
 
     let type = existing.type;
@@ -367,6 +396,7 @@ export async function updateProgram(
     await db.menu.update({
       where: { id },
       data: {
+        code: finalCode,
         name,
         path,
         icon,
@@ -376,27 +406,50 @@ export async function updateProgram(
       },
     });
 
-    // 화면 자산 카탈로그(db.program)에도 동기화
+    // 화면 자산 카탈로그(db.program)에도 동기화 (코드 변경 시 기존 레코드 갱신)
     try {
-      await db.program.upsert({
-        where: { programCode: existing.code },
-        update: {
-          programName: name,
-          path: path || existing.path || "",
-          icon,
-          ...(category !== undefined ? { category } : {}),
-          isActive: true,
-        },
-        create: {
-          programId: `PGM_${existing.code.toUpperCase().replace(/[^A-Z0-9_]/g, "")}`,
-          programCode: existing.code,
-          programName: name,
-          category: category !== undefined ? category : existing.category,
-          path: path || existing.path || "",
-          icon,
-          isActive: true,
+      const existingProg = await db.program.findFirst({
+        where: {
+          OR: [
+            { programCode: existing.code },
+            ...(existing.programId ? [{ programId: existing.programId }] : []),
+          ],
         },
       });
+
+      if (existingProg) {
+        await db.program.update({
+          where: { programId: existingProg.programId },
+          data: {
+            programCode: finalCode,
+            programName: name,
+            path: path || existing.path || "",
+            icon,
+            ...(category !== undefined ? { category } : {}),
+            isActive: true,
+          },
+        });
+      } else {
+        await db.program.upsert({
+          where: { programCode: finalCode },
+          update: {
+            programName: name,
+            path: path || existing.path || "",
+            icon,
+            ...(category !== undefined ? { category } : {}),
+            isActive: true,
+          },
+          create: {
+            programId: `PGM_${finalCode.toUpperCase().replace(/[^A-Z0-9_]/g, "")}`,
+            programCode: finalCode,
+            programName: name,
+            category: category !== undefined ? category : existing.category,
+            path: path || existing.path || "",
+            icon,
+            isActive: true,
+          },
+        });
+      }
     } catch {}
 
     try {
@@ -404,7 +457,9 @@ export async function updateProgram(
         data: {
           action: "프로그램 수정",
           actorEmail: currentUser.email || currentUser.userId,
-          target: `${name} (${existing.code})`,
+          target: isCodeChanged
+            ? `${name} (${existing.code} -> ${finalCode})`
+            : `${name} (${finalCode})`,
         },
       });
     } catch {}
@@ -439,6 +494,12 @@ export async function deleteProgram(id: string) {
     await db.menu.delete({
       where: { id },
     });
+
+    try {
+      await db.program.deleteMany({
+        where: { programCode: existing.code },
+      });
+    } catch {}
 
     try {
       await db.auditEvent.create({

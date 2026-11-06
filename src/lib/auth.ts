@@ -173,6 +173,7 @@ export async function authenticateAdmin(
                 { code: { startsWith: "GRP_ADMIN_" } },
                 { name: "시스템/운영 관리 그룹" },
                 { name: "시스템 관리자" },
+                { description: { contains: "관리자 콘솔" } },
               ],
             },
           },

@@ -3,8 +3,9 @@
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { enrichMenusWithThreeTier, type EnrichedMenuItem } from "@/lib/menu-tree";
 
-export async function getMenus() {
+export async function getMenus(): Promise<EnrichedMenuItem[]> {
   const currentUser = await getCurrentUser("ADMIN");
   if (!currentUser) return [];
 
@@ -12,9 +13,22 @@ export async function getMenus() {
   try {
     const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
     await ensureOlapMenuAndProgram(db);
-    return await db.menu.findMany({
-      orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
-    });
+
+    const [menus, functions, processes] = await Promise.all([
+      db.menu.findMany({
+        include: { program: true },
+        orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
+      }),
+      db.menuFunction.findMany({
+        where: { isVisible: true },
+        orderBy: [{ sortOrder: "asc" }, { functionCode: "asc" }],
+      }),
+      db.menuProcess.findMany({
+        orderBy: [{ processSort: "asc" }, { processName: "asc" }],
+      }),
+    ]);
+
+    return enrichMenusWithThreeTier({ menus, functions, processes });
   } catch (err) {
     console.error("Failed to fetch menus:", err);
     return [];
@@ -491,9 +505,19 @@ export async function getUserPermissions(userId: string): Promise<string[]> {
   try {
     const perms = await db.userMenuPermission.findMany({
       where: { userId },
-      select: { menuId: true },
+      include: {
+        menu: {
+          select: {
+            id: true,
+            type: true,
+            isVisible: true,
+          },
+        },
+      },
     });
-    return perms.map((p) => p.menuId);
+    return perms
+      .filter((p) => p.menu && !p.menu.type.includes("MAIN") && p.menu.isVisible !== false)
+      .map((p) => p.menuId);
   } catch (err) {
     console.error("Failed to get user permissions:", err);
     return [];

@@ -11,6 +11,14 @@ import { IncomeStatementViewer } from "@/app/user-dashboard/settlement/income-st
 import { IncomeStatementForm } from "@/app/user-dashboard/settlement/income-statement-input/income-statement-form";
 import { FinancialPositionForm } from "@/app/user-dashboard/settlement/financial-position-input/financial-position-form";
 import { OlapTestScreen } from "./screens/lab/olap-test-screen";
+import {
+  Stdcost0001Screen,
+  Stdcost0002Screen,
+  Stdcost0003Screen,
+  Stdcost0004Screen,
+  Stdcost0005Screen,
+  Stdcost0006Screen,
+} from "./screens/stdcost";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
 import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
 import { showConfirm } from "@/components/ui/confirm-modal";
@@ -660,6 +668,39 @@ export function ErpWorkspace({
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
             const isPermitted = permittedCodeSet.has(tab.code);
+            const isStdCost0001 =
+              tab.code === "STDCOST_0001" ||
+              tab.code === "PGM_STDCOST_0001" ||
+              Boolean(tab.path?.includes("stdcost-0001"));
+            const isStdCost0002 =
+              tab.code === "STDCOST_0002" ||
+              tab.code === "PGM_STDCOST_0002" ||
+              Boolean(tab.path?.includes("stdcost-0002"));
+            const isStdCost0003 =
+              tab.code === "STDCOST_0003" ||
+              tab.code === "PGM_STDCOST_0003" ||
+              Boolean(tab.path?.includes("stdcost-0003"));
+            const isStdCost0004 =
+              tab.code === "STDCOST_0004" ||
+              tab.code === "PGM_STDCOST_0004" ||
+              Boolean(tab.path?.includes("stdcost-0004"));
+            const isStdCost0005 =
+              tab.code === "STDCOST_0005" ||
+              tab.code === "PGM_STDCOST_0005" ||
+              Boolean(tab.path?.includes("stdcost-0005")) ||
+              Boolean(tab.title?.includes("duksan_TDAItem"));
+            const isStdCost0006 =
+              tab.code === "STDCOST_0006" ||
+              tab.code === "PGM_STDCOST_0006" ||
+              Boolean(tab.path?.includes("stdcost-0006")) ||
+              Boolean(tab.title?.includes("구매외주"));
+            const isAnyStdCost =
+              isStdCost0001 ||
+              isStdCost0002 ||
+              isStdCost0003 ||
+              isStdCost0004 ||
+              isStdCost0005 ||
+              isStdCost0006;
 
             return (
               <div
@@ -682,7 +723,7 @@ export function ErpWorkspace({
                       <div className="bg-gray-50 rounded-lg p-3 text-[11px] text-gray-600 text-left border border-gray-100">
                         <div>• 사용자: <span className="font-semibold text-gray-800">{userName}</span></div>
                         <div>• 대상 화면 코드: <span className="font-mono text-purple-600 font-bold">{tab.code}</span></div>
-                        <div>• 문의: 관리자 포털(<span className="font-mono text-purple-600">:3003</span>)에서 메뉴 권한을 설정하세요.</div>
+                        <div>• 문의: 관리자 포털(<span className="font-mono text-purple-600">:3001</span>)에서 메뉴 권한을 설정하세요.</div>
                       </div>
                       <button
                         onClick={() => handleCloseTab(tab.id)}
@@ -766,6 +807,48 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [표준원가 STDCOST_0001] 표준원가 버전 및 단가/임율 관리 화면 */}
+                    {isStdCost0001 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0001Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0002] 표준 BOM 및 공정/외주 기준 관리 화면 */}
+                    {isStdCost0002 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0002Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0003] 표준원가 적상(배치) 및 원가명세서 조회 화면 */}
+                    {isStdCost0003 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0003Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0004] 표준원가 대 실제원가 차이분석 화면 */}
+                    {isStdCost0004 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0004Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0005] ERP 품목 마스터 조회 (duksan_TDAItem) 화면 */}
+                    {isStdCost0005 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0005Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0006] ERP 구매외주 입고정산 단가 조회 (_SPUDelvInBuyingAccQuery) 화면 */}
+                    {isStdCost0006 && (
+                      <div className="h-full overflow-y-auto bg-gray-50">
+                        <Stdcost0006Screen />
+                      </div>
+                    )}
+
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
@@ -782,7 +865,11 @@ export function ErpWorkspace({
                       "OLAP_TEST",
                       "SIDE_SUB_OLAP_TEST",
                       "PGM_OLAP_TEST"
-                    ].includes(tab.code) && !tab.title.includes("손익계산서") && !tab.title.includes("재무상태표") && !tab.title.includes("OLAP") && (
+                    ].includes(tab.code) &&
+                      !isAnyStdCost &&
+                      !tab.title.includes("손익계산서") &&
+                      !tab.title.includes("재무상태표") &&
+                      !tab.title.includes("OLAP") && (
                       <div className="h-full flex flex-col items-center justify-center p-8 bg-gray-50">
                         <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
                           <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">

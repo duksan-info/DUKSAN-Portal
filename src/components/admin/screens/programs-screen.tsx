@@ -55,7 +55,8 @@ export const PROGRAM_CATEGORIES: ProgramCategory[] = [
   { code: "finance", name: "재무", label: "재무 (finance)", badgeClass: "bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 border-emerald-500/30" },
   { code: "purchase", name: "구매", label: "구매 (purchase)", badgeClass: "bg-purple-500/10 text-purple-600 dark:text-purple-400 border-purple-500/30" },
   { code: "budget", name: "예산", label: "예산 (budget)", badgeClass: "bg-teal-500/10 text-teal-600 dark:text-teal-400 border-teal-500/30" },
-  { code: "cost", name: "원가", label: "원가 (cost)", badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30" },
+  { code: "cost", name: "실제원가(재무)", label: "실제원가(재무) (cost)", badgeClass: "bg-rose-500/10 text-rose-600 dark:text-rose-400 border-rose-500/30" },
+  { code: "stdcost", name: "표준원가", label: "표준원가 (stdcost)", badgeClass: "bg-orange-500/10 text-orange-600 dark:text-orange-400 border-orange-500/30" },
   { code: "hr", name: "인사", label: "인사 (hr)", badgeClass: "bg-pink-500/10 text-pink-600 dark:text-pink-400 border-pink-500/30" },
   { code: "lab", name: "실험실", label: "실험실 (lab)", badgeClass: "bg-cyan-500/10 text-cyan-600 dark:text-cyan-400 border-cyan-500/30" },
   { code: "system", name: "시스템", label: "시스템 (system)", badgeClass: "bg-slate-500/10 text-slate-600 dark:text-slate-400 border-slate-500/30" },
@@ -242,6 +243,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
       }, 700);
     } else if (modalMode === "EDIT" && editingProgram) {
       const res = await updateProgram(editingProgram.id, {
+        code: formCode,
         name: formName,
         category: finalCategory || null,
         path: formPath || null,
@@ -712,11 +714,10 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                   <input
                     type="text"
                     required
-                    disabled={modalMode === "EDIT"}
                     value={formCode}
                     onChange={(e) => setFormCode(e.target.value.toUpperCase())}
                     placeholder="예: PRG_SALES_001"
-                    className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 font-mono text-xs focus:outline-none focus:border-[var(--brand)] disabled:opacity-50"
+                    className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 font-mono text-xs focus:outline-none focus:border-[var(--brand)]"
                   />
                   <p className="mt-1 text-[10px] text-[var(--muted)]">영문 대문자, 숫자, &apos;_&apos; 권장</p>
                 </div>

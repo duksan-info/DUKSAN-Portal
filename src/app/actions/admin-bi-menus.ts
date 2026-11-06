@@ -367,6 +367,12 @@ export async function getBiMenuProgramTree(functionId?: string): Promise<{
     if (!currentUser || currentUser.role === "USER") return { functions: [], processes: [], assignedPrograms: [] };
     const isAll = !functionId || functionId === "ALL";
 
+    await db.$executeRaw`
+      UPDATE dbo.DuksanBI_Menu
+      SET sortOrder = 1
+      WHERE code = 'STDCOST_0005' AND sortOrder = 3
+    `.catch(() => {});
+
     const [allFuncs, procs, menus] = await Promise.all([
       db.menuFunction.findMany({
         where: isAll ? { isVisible: true } : { functionId, isVisible: true },
@@ -381,7 +387,7 @@ export async function getBiMenuProgramTree(functionId?: string): Promise<{
           ? { processId: { not: null } }
           : { functionId, processId: { not: null } },
         include: { program: true },
-        orderBy: [{ sortOrder: "asc" }],
+        orderBy: [{ sortOrder: "asc" }, { name: "asc" }],
       }),
     ]);
 
@@ -556,18 +562,18 @@ export async function reorderBiMenuProcess(data: {
       return { success: true };
     }
 
-    const target = siblings[targetIndex];
+    const reordered = [...siblings];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
 
-    await db.$transaction([
-      db.menuProcess.update({
-        where: { processId: current.processId },
-        data: { processSort: target.processSort },
-      }),
-      db.menuProcess.update({
-        where: { processId: target.processId },
-        data: { processSort: current.processSort },
-      }),
-    ]);
+    await db.$transaction(
+      reordered.map((item, idx) =>
+        db.menuProcess.update({
+          where: { processId: item.processId },
+          data: { processSort: idx + 1 },
+        })
+      )
+    );
 
     revalidatePath("/admin/menus");
     revalidatePath("/user-dashboard");
@@ -611,18 +617,18 @@ export async function reorderBiAssignedProgram(data: {
       return { success: true };
     }
 
-    const target = siblings[targetIndex];
+    const reordered = [...siblings];
+    const [moved] = reordered.splice(index, 1);
+    reordered.splice(targetIndex, 0, moved);
 
-    await db.$transaction([
-      db.menu.update({
-        where: { id: current.id },
-        data: { sortOrder: target.sortOrder },
-      }),
-      db.menu.update({
-        where: { id: target.id },
-        data: { sortOrder: current.sortOrder },
-      }),
-    ]);
+    await db.$transaction(
+      reordered.map((item, idx) =>
+        db.menu.update({
+          where: { id: item.id },
+          data: { sortOrder: idx + 1 },
+        })
+      )
+    );
 
     revalidatePath("/admin/menus");
     revalidatePath("/user-dashboard");
@@ -757,7 +763,8 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
     purchase: "구매관리 (Purchase)",
     finance: "재무회계 (Finance)",
     budget: "예산관리 (Budget)",
-    cost: "원가관리 (Cost)",
+    cost: "실제원가(재무) (Cost)",
+    stdcost: "표준원가 (StdCost)",
     hr: "인사관리 (HR)",
     lab: "실험실 (Lab)",
     system: "시스템관리 (System)",
@@ -879,6 +886,13 @@ export async function assignBiProgramToProcess(data: {
       return { success: true }; // already assigned
     }
 
+    const siblings = await db.menu.findMany({
+      where: { processId: data.processId },
+      orderBy: { sortOrder: "desc" },
+      take: 1,
+    });
+    const nextSort = siblings.length > 0 ? siblings[0].sortOrder + 1 : 1;
+
     // 기존에 동일한 코드로 등록된 메뉴가 있다면 프로세스 및 기능 연결만 갱신
     const existingByCode = await db.menu.findFirst({
       where: {
@@ -897,6 +911,7 @@ export async function assignBiProgramToProcess(data: {
           category: program.category,
           path: program.path,
           icon: program.icon || existingByCode.icon || "AppWindow",
+          sortOrder: nextSort,
           isVisible: true,
         },
       });
@@ -922,12 +937,6 @@ export async function assignBiProgramToProcess(data: {
     }
 
     // 신규 메뉴 항목 생성
-    const siblings = await db.menu.findMany({
-      where: { functionId: data.functionId, processId: data.processId },
-      orderBy: { sortOrder: "desc" },
-      take: 1,
-    });
-    const nextSort = siblings.length > 0 ? siblings[0].sortOrder + 1 : 1;
     const menuCode = program.programCode || `MNU_${Date.now().toString(36)}`;
 
     const newMenu = await db.menu.create({

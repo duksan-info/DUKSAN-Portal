@@ -158,7 +158,7 @@ export async function getAdminUsers() {
           g.group.code.startsWith("GRP_ADMIN_") ||
           g.group.name === "시스템/운영 관리 그룹" ||
           g.group.name === "시스템 관리자" ||
-          false
+          Boolean(g.group.description && g.group.description.includes("관리자 콘솔"))
       )
     )
       ? "ADMIN"

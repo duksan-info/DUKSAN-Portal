@@ -64,7 +64,10 @@ export function getPrisma(database: string = "default"): PrismaClient {
     globalForPrisma.prismaClients.has(normalizedKey) &&
     globalForPrisma.prismaUrls.get(normalizedKey) === url
   ) {
-    return globalForPrisma.prismaClients.get(normalizedKey)!;
+    const cached = globalForPrisma.prismaClients.get(normalizedKey)!;
+    if ("stdCostVersion" in cached) {
+      return cached;
+    }
   }
 
   if (!url) {

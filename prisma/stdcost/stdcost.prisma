@@ -1,0 +1,156 @@
+model StdCostVersion {
+  versionCode      String    @id
+  versionName      String
+  baseYear         String
+  baseHalf         String    @default("H1") // H1, H2, Q1, Q2, Q3, Q4
+  status           String    @default("DRAFT") // DRAFT(작성중), CALCULATED(계산완료), CONFIRMED(확정마감)
+  usdRate          Float     @default(1380)
+  eurRate          Float     @default(1490)
+  jpyRate          Float     @default(9.2)
+  cnyRate          Float     @default(192)
+  remark           String?
+  lastCalculatedAt DateTime?
+  confirmedBy      String?
+  confirmedAt      DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+
+  @@map("DuksanBI_StdCostVersion")
+}
+
+model StdMaterialPrice {
+  id               String   @id @default(cuid())
+  versionCode      String
+  itemCode         String
+  itemName         String
+  itemType         String   // RAW(원재료), SUB(부재료), HALF(반제품), FIN(완제품)
+  spec             String?
+  unit             String   @default("KG")
+  currency         String   @default("KRW") // KRW, USD, EUR, JPY, CNY
+  foreignUnitPrice Float    @default(0)
+  exchangeRate     Float    @default(1)
+  importDutyRate   Float    @default(0) // 관세/부대비용률 (%)
+  stdUnitPriceKrw  Float    @default(0) // 원화 환산 표준단가
+  vendorName       String?
+  remark           String?
+  updatedAt        DateTime @default(now()) @updatedAt
+
+  @@unique([versionCode, itemCode])
+  @@index([versionCode])
+  @@map("DuksanBI_StdMaterialPrice")
+}
+
+model StdCostCenterRate {
+  id              String   @id @default(cuid())
+  versionCode     String
+  workCenterCode  String
+  workCenterName  String
+  timeUnit        String   @default("MH") // MH(인시), MCH(기계시)
+  directLaborRate Float    @default(0) // 시간당 직접노무비 단가(원)
+  varOverheadRate Float    @default(0) // 시간당 변동제조경비 배부율(원)
+  fixOverheadRate Float    @default(0) // 시간당 고정제조경비 배부율(원)
+  stdMonthlyHours Float    @default(1600) // 월 기준 표준조업시간
+  remark          String?
+  updatedAt       DateTime @default(now()) @updatedAt
+
+  @@unique([versionCode, workCenterCode])
+  @@index([versionCode])
+  @@map("DuksanBI_StdCostCenterRate")
+}
+
+model StdBomRouting {
+  id                String   @id @default(cuid())
+  versionCode       String
+  parentItemCode    String
+  childItemCode     String
+  seqNo             Int      @default(1)
+  netQty            Float    @default(1) // 정미소요량 (모품목 1단위당)
+  lossRate          Float    @default(0) // 스크랩/Loss율 (%)
+  yieldRate         Float    @default(100) // 공정 표준수율 (%)
+  stdInputQty       Float    @default(1) // 표준투입소요량 = netQty * (1 + lossRate/100) / (yieldRate/100)
+  workCenterCode    String?  // 작업공정 코드
+  stdWorkHours      Float    @default(0) // 모품목 1단위당 표준작업시간
+  isOutsourced      Boolean  @default(false) // 외주가공 여부
+  outsourceVendor   String?  // 외주처명
+  outsourceUnitCost Float    @default(0) // 단위당 외주가공단가(원)
+  remark            String?
+  updatedAt         DateTime @default(now()) @updatedAt
+
+  @@unique([versionCode, parentItemCode, childItemCode])
+  @@index([versionCode, parentItemCode])
+  @@map("DuksanBI_StdBomRouting")
+}
+
+model StdCostRollupResult {
+  id                String   @id @default(cuid())
+  versionCode       String
+  itemCode          String
+  itemName          String
+  itemType          String   // RAW, SUB, HALF, FIN
+  spec              String?
+  unit              String   @default("KG")
+  lowLevelCode      Int      @default(0) // 0: 완제품, 1: 반제품, 2+: 원부재료
+  yieldRate         Float    @default(100)
+  slMaterialCost    Float    @default(0) // 당단계 원부재료비
+  slLaborCost       Float    @default(0) // 당단계 직접노무비
+  slVarOverheadCost Float    @default(0) // 당단계 변동제조경비
+  slFixOverheadCost Float    @default(0) // 당단계 고정제조경비
+  slOutsourceCost   Float    @default(0) // 당단계 외주가공비
+  mlMaterialCost    Float    @default(0) // 누적 원부재료비
+  mlLaborCost       Float    @default(0) // 누적 직접노무비
+  mlVarOverheadCost Float    @default(0) // 누적 변동제조경비
+  mlFixOverheadCost Float    @default(0) // 누적 고정제조경비
+  mlOutsourceCost   Float    @default(0) // 누적 외주가공비
+  totalStdUnitCost  Float    @default(0) // 최종 표준원가 단가
+  calculatedAt      DateTime @default(now())
+
+  @@unique([versionCode, itemCode])
+  @@index([versionCode])
+  @@map("DuksanBI_StdCostRollupResult")
+}
+
+model StdVsActualVariance {
+  id                String   @id @default(cuid())
+  versionCode       String
+  yearMonth         String   // 귀속연월 (예: 2026-04)
+  itemCode          String
+  itemName          String
+  itemType          String   // HALF, FIN
+  unit              String   @default("KG")
+  actualProdQty     Float    @default(0) // 실제 생산수량
+  stdUnitCost       Float    @default(0) // 표준단가
+  actualUnitCost    Float    @default(0) // 실제단가
+  stdTotalCost      Float    @default(0) // 표준원가 총액
+  actualTotalCost   Float    @default(0) // 실제원가 총액
+  matVariance       Float    @default(0) // 재료비 차이 (실제 - 표준)
+  laborVariance     Float    @default(0) // 노무비 차이
+  overheadVariance  Float    @default(0) // 제조경비 차이
+  outsourceVariance Float    @default(0) // 외주가공비 차이
+  priceVariance     Float    @default(0) // 가격/임율 차이
+  usageVariance     Float    @default(0) // 수량/수율 차이
+  volumeVariance    Float    @default(0) // 조업도/능률 차이
+  totalVariance     Float    @default(0) // 총원가차이 (양수: 불리[U], 음수: 유리[F])
+  varianceRate      Float    @default(0) // 차이율 (%)
+  analyzedAt        DateTime @default(now())
+
+  @@unique([versionCode, yearMonth, itemCode])
+  @@index([versionCode, yearMonth])
+  @@map("DuksanBI_StdVsActualVariance")
+}
+
+model StdBatchJobLog {
+  id             String   @id @default(cuid())
+  procName       String   // USP_STDCOST_SYNC_MASTER | USP_STDCOST_ROLLUP_BATCH | USP_STDCOST_VARIANCE_BATCH
+  versionCode    String
+  yearMonth      String?
+  status         String   // SUCCESS | FAILED
+  processedCount Int      @default(0)
+  durationMs     Int      @default(0)
+  message        String?
+  executedBy     String?
+  executedAt     DateTime @default(now())
+
+  @@index([versionCode, executedAt])
+  @@map("DuksanBI_StdBatchJobLog")
+}
+

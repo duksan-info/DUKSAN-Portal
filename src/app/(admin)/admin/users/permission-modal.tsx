@@ -1,50 +1,48 @@
 "use client";
 
-import { useState, useTransition, useMemo } from "react";
-import { 
-  Shield, 
-  X, 
-  Loader2, 
-  Check, 
-  ChevronRight, 
-  ChevronDown, 
-  Folder, 
-  FolderOpen, 
+import { useState, useTransition, useMemo, useCallback } from "react";
+import {
+  Shield,
+  X,
+  Loader2,
+  Check,
+  ChevronRight,
+  ChevronDown,
+  Folder,
+  FolderOpen,
   FileText,
-  Users,
   Layers,
   Info,
   CheckCircle2,
   ShieldCheck,
-  Crown
+  Crown,
+  Search,
+  ChevronsUpDown,
+  ChevronsDownUp,
 } from "lucide-react";
 import { saveUserPermissions, getUserPermissions } from "@/app/actions/admin-menus";
-import { 
-  PermissionGroupItem, 
-  assignUserToGroups, 
-  getUserAssignedGroups 
+import {
+  PermissionGroupItem,
+  assignUserToGroups,
+  getUserAssignedGroups,
 } from "@/app/actions/admin-groups";
+import {
+  buildThreeTierTreeFromMenus,
+  type EnrichedMenuItem,
+  type ThreeTierTreeNode,
+} from "@/lib/menu-tree";
 
-type Menu = {
-  id: string;
-  code: string;
-  name: string;
-  type: string;
-  parentId: string | null;
-  sortOrder: number;
-};
-
-export function PermissionModal({ 
-  userId, 
-  userName, 
+export function PermissionModal({
+  userId,
+  userName,
   allMenus,
   availableGroups = [],
   initialAssignedGroupIds = [],
   onSuccess,
-}: { 
+}: {
   userId: string;
   userName: string;
-  allMenus: Menu[];
+  allMenus: EnrichedMenuItem[];
   availableGroups?: PermissionGroupItem[];
   initialAssignedGroupIds?: string[];
   onSuccess?: () => void;
@@ -55,25 +53,66 @@ export function PermissionModal({
   const [activeTab, setActiveTab] = useState<"groups" | "menus">("groups");
 
   // Groups and Direct Menu IDs
-  const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(new Set(initialAssignedGroupIds));
+  const [selectedGroupIds, setSelectedGroupIds] = useState<Set<string>>(
+    new Set(initialAssignedGroupIds)
+  );
   const [selectedMenuIds, setSelectedMenuIds] = useState<Set<string>>(new Set());
+  const [menuSearch, setMenuSearch] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
-  
+
+  // 3-Tier 메뉴 트리 (기능 -> 프로세스 -> 프로그램)
+  const threeTierTree = useMemo<ThreeTierTreeNode[]>(() => {
+    return buildThreeTierTreeFromMenus(allMenus);
+  }, [allMenus]);
+
+  // 실제 할당 가능한 리프 프로그램 맵 및 ID 목록
+  const assignableMenuMap = useMemo(() => {
+    const map = new Map<string, EnrichedMenuItem>();
+    for (const m of allMenus) {
+      if (!m.type.includes("MAIN") && m.isVisible !== false) {
+        map.set(m.id, m);
+      }
+    }
+    return map;
+  }, [allMenus]);
+
+  const allLeafMenuIds = useMemo(() => {
+    return Array.from(assignableMenuMap.keys());
+  }, [assignableMenuMap]);
+
+  // 트리 내 모든 폴더(FUNCTION / PROCESS) ID 수집
+  const allFolderNodeIds = useMemo(() => {
+    const ids: string[] = [];
+    const walk = (nodes: ThreeTierTreeNode[]) => {
+      for (const n of nodes) {
+        if (n.type !== "PROGRAM") {
+          ids.push(n.id);
+          if (n.children.length > 0) walk(n.children);
+        }
+      }
+    };
+    walk(threeTierTree);
+    return ids;
+  }, [threeTierTree]);
+
   // UI State: track expanded nodes by unique identifier
-  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set(["CAT_TOP", "CAT_SIDE"]));
+  const [expandedNodes, setExpandedNodes] = useState<Set<string>>(new Set());
 
   async function openModal() {
     setIsOpen(true);
     setIsLoading(true);
     setMessage(null);
+    setMenuSearch("");
     setActiveTab("groups");
-    setExpandedNodes(new Set(["CAT_TOP", "CAT_SIDE"]));
+    setExpandedNodes(new Set(allFolderNodeIds));
     try {
       const [directPerms, assignedGroups] = await Promise.all([
         getUserPermissions(userId),
         getUserAssignedGroups(userId),
       ]);
-      setSelectedMenuIds(new Set(directPerms));
+      setSelectedMenuIds(
+        new Set(directPerms.filter((id) => assignableMenuMap.has(id)))
+      );
       setSelectedGroupIds(new Set(assignedGroups));
     } catch (err) {
       console.error("Failed to load user permissions or groups:", err);
@@ -83,7 +122,7 @@ export function PermissionModal({
   }
 
   function toggleGroup(groupId: string) {
-    setSelectedGroupIds(prev => {
+    setSelectedGroupIds((prev) => {
       const next = new Set(prev);
       if (next.has(groupId)) {
         next.delete(groupId);
@@ -100,13 +139,26 @@ export function PermissionModal({
       (g) =>
         g.code === "GRP_SYSTEM" ||
         g.code === "GRP_ADMIN" ||
+        g.code.startsWith("GRP_ADMIN_") ||
         g.name.includes("시스템/운영") ||
-        g.name.includes("관리자")
+        g.name.includes("관리자") ||
+        Boolean(g.description && g.description.includes("관리자 콘솔"))
     );
   }, [availableGroups]);
 
   const isSuperAdmin = userId.toLowerCase() === "admin";
-  const isAdmin = isSuperAdmin || (adminGroup ? selectedGroupIds.has(adminGroup.id) : false);
+  const isAdmin =
+    isSuperAdmin ||
+    availableGroups.some(
+      (g) =>
+        selectedGroupIds.has(g.id) &&
+        (g.code === "GRP_SYSTEM" ||
+          g.code === "GRP_ADMIN" ||
+          g.code.startsWith("GRP_ADMIN_") ||
+          g.name.includes("시스템/운영") ||
+          g.name.includes("관리자") ||
+          Boolean(g.description && g.description.includes("관리자 콘솔")))
+    );
 
   const handleToggleAdminRole = () => {
     if (isSuperAdmin) return;
@@ -123,7 +175,7 @@ export function PermissionModal({
   };
 
   function toggleExpand(nodeId: string) {
-    setExpandedNodes(prev => {
+    setExpandedNodes((prev) => {
       const next = new Set(prev);
       if (next.has(nodeId)) next.delete(nodeId);
       else next.add(nodeId);
@@ -131,48 +183,19 @@ export function PermissionModal({
     });
   }
 
-  function toggleMenu(menuId: string, isMainMenu: boolean = false) {
-    const next = new Set(selectedMenuIds);
-    const isCurrentlySelected = next.has(menuId);
-    
-    if (isCurrentlySelected) {
-      next.delete(menuId);
-    } else {
-      next.add(menuId);
-    }
-
-    if (isMainMenu) {
-      const mainMenuCode = allMenus.find(m => m.id === menuId)?.code;
-      if (mainMenuCode) {
-        const subMenus = allMenus.filter(m => m.parentId === mainMenuCode);
-        subMenus.forEach(sub => {
-          if (isCurrentlySelected) next.delete(sub.id);
-          else next.add(sub.id);
-        });
+  // 3-Tier 노드(FUNCTION, PROCESS, PROGRAM) 일괄 선택/해제
+  function toggleTreeNodeSelection(leafIds: string[]) {
+    if (leafIds.length === 0) return;
+    setSelectedMenuIds((prev) => {
+      const next = new Set(prev);
+      const allSelected = leafIds.every((id) => next.has(id));
+      if (allSelected) {
+        leafIds.forEach((id) => next.delete(id));
+      } else {
+        leafIds.forEach((id) => next.add(id));
       }
-    } else {
-      if (!isCurrentlySelected) {
-        const subMenu = allMenus.find(m => m.id === menuId);
-        if (subMenu?.parentId) {
-          const parentMenu = allMenus.find(m => m.code === subMenu.parentId);
-          if (parentMenu) next.add(parentMenu.id);
-        }
-      }
-    }
-
-    setSelectedMenuIds(next);
-  }
-
-  function toggleCategory(categoryPrefix: "TOP" | "SIDE") {
-    const categoryMenus = allMenus.filter(m => m.type.includes(categoryPrefix));
-    const allSelected = categoryMenus.every(m => selectedMenuIds.has(m.id));
-    
-    const next = new Set(selectedMenuIds);
-    categoryMenus.forEach(m => {
-      if (allSelected) next.delete(m.id);
-      else next.add(m.id);
+      return next;
     });
-    setSelectedMenuIds(next);
   }
 
   // Set of menu IDs inherited from selected groups
@@ -181,30 +204,83 @@ export function PermissionModal({
     for (const group of availableGroups) {
       if (selectedGroupIds.has(group.id)) {
         for (const m of group.menus) {
-          set.add(m.id);
+          if (assignableMenuMap.has(m.id)) {
+            set.add(m.id);
+          }
         }
       }
     }
     return set;
-  }, [availableGroups, selectedGroupIds]);
+  }, [availableGroups, selectedGroupIds, assignableMenuMap]);
+
+  // 검색어로 3-Tier 트리 필터링
+  const filterTreeBySearch = useCallback(
+    (nodes: ThreeTierTreeNode[], query: string): ThreeTierTreeNode[] => {
+      if (!query.trim()) return nodes;
+      const q = query.trim().toLowerCase();
+
+      const filterNode = (node: ThreeTierTreeNode): ThreeTierTreeNode | null => {
+        const selfMatches =
+          node.name.toLowerCase().includes(q) ||
+          node.code.toLowerCase().includes(q) ||
+          (node.processBreadcrumb && node.processBreadcrumb.toLowerCase().includes(q));
+
+        if (node.type === "PROGRAM") {
+          return selfMatches ? node : null;
+        }
+
+        if (selfMatches) {
+          return node;
+        }
+
+        const matchedChildren = node.children
+          .map(filterNode)
+          .filter((c): c is ThreeTierTreeNode => Boolean(c));
+
+        if (matchedChildren.length === 0) {
+          return null;
+        }
+
+        return {
+          ...node,
+          children: matchedChildren,
+          leafMenuIds: matchedChildren.flatMap((c) => c.leafMenuIds),
+        };
+      };
+
+      return nodes.map(filterNode).filter((n): n is ThreeTierTreeNode => Boolean(n));
+    },
+    []
+  );
+
+  const filteredTree = useMemo(() => {
+    return filterTreeBySearch(threeTierTree, menuSearch);
+  }, [threeTierTree, menuSearch, filterTreeBySearch]);
 
   function handleSave() {
     startTransition(async () => {
       setMessage(null);
       try {
+        const cleanMenuIds = Array.from(selectedMenuIds).filter((id) =>
+          assignableMenuMap.has(id)
+        );
         const [groupRes, menuRes] = await Promise.all([
           assignUserToGroups(userId, Array.from(selectedGroupIds)),
-          saveUserPermissions(userId, Array.from(selectedMenuIds)),
+          saveUserPermissions(userId, cleanMenuIds),
         ]);
 
         if (groupRes.success && menuRes.success) {
-          setMessage({ type: "success", text: "권한 그룹 및 메뉴 권한이 성공적으로 저장되었습니다." });
+          setMessage({
+            type: "success",
+            text: "권한 그룹 및 메뉴 권한이 성공적으로 저장되었습니다.",
+          });
           setTimeout(() => {
             setIsOpen(false);
             onSuccess?.();
           }, 1200);
         } else {
-          const errorMsg = groupRes.error || menuRes.error || "권한 저장 중 오류가 발생했습니다.";
+          const errorMsg =
+            groupRes.error || menuRes.error || "권한 저장 중 오류가 발생했습니다.";
           setMessage({ type: "error", text: errorMsg });
         }
       } catch (err) {
@@ -214,29 +290,157 @@ export function PermissionModal({
     });
   }
 
-  // Hierarchy Data Structure
-  const hierarchy = useMemo(() => {
-    const sideMains = allMenus.filter(m => m.type.startsWith("SIDE") || !m.parentId).sort((a, b) => a.sortOrder - b.sortOrder);
+  // 프로세스 및 프로그램 노드 재귀 렌더러
+  const renderProcessOrProgramNode = (node: ThreeTierTreeNode, depth: number = 0) => {
+    if (node.type === "PROGRAM") {
+      const isSelected = selectedMenuIds.has(node.id);
+      const isInherited = inheritedMenuIds.has(node.id);
 
-    const buildChildren = (mainMenuCode: string) => {
-      return allMenus.filter(m => m.parentId === mainMenuCode).sort((a, b) => a.sortOrder - b.sortOrder);
-    };
+      return (
+        <label
+          key={node.id}
+          className={`flex items-center justify-between gap-2 px-3 py-2 rounded-lg border cursor-pointer transition-colors ${
+            isSelected
+              ? "bg-[var(--brand)]/10 border-[var(--brand)]/40 text-[var(--foreground)] font-semibold"
+              : isInherited
+              ? "bg-teal-50/40 border-teal-200/80 text-[var(--foreground)]"
+              : "bg-[var(--surface)] border-[var(--line)] hover:bg-[var(--surface-soft)] text-[var(--muted)]"
+          }`}
+        >
+          <div className="flex items-center gap-2.5 min-w-0">
+            <div className="relative flex items-center justify-center shrink-0">
+              <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => toggleTreeNodeSelection([node.id])}
+                className="w-3.5 h-3.5 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)] cursor-pointer"
+              />
+              {isSelected && (
+                <Check
+                  className="absolute size-2.5 text-white pointer-events-none"
+                  strokeWidth={3}
+                />
+              )}
+            </div>
+            <FileText className="size-3.5 text-[var(--muted)] shrink-0" />
+            <span
+              className={`text-xs truncate ${
+                isSelected ? "text-[var(--brand-strong)] font-bold" : "font-medium"
+              }`}
+            >
+              {node.name}
+            </span>
+          </div>
 
-    return [
-      {
-        id: "CAT_SIDE",
-        label: "사이드바 메뉴 (Side Menus)",
-        prefix: "SIDE",
-        children: sideMains.map(main => ({ ...main, children: buildChildren(main.code) }))
-      }
-    ];
-  }, [allMenus]);
+          <div className="flex items-center gap-1.5 shrink-0">
+            {isInherited && (
+              <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                그룹 상속
+              </span>
+            )}
+            <span className="text-[10px] font-mono text-[var(--muted)]">{node.code}</span>
+          </div>
+        </label>
+      );
+    }
+
+    // PROCESS 노드 렌더링
+    const isExpanded = Boolean(menuSearch.trim()) || expandedNodes.has(node.id);
+    const totalCount = node.leafMenuIds.length;
+    const selectedCount = node.leafMenuIds.filter((id) => selectedMenuIds.has(id)).length;
+    const inheritedCount = node.leafMenuIds.filter((id) => inheritedMenuIds.has(id)).length;
+    const isAllSelected = totalCount > 0 && selectedCount === totalCount;
+    const isPartialSelected = selectedCount > 0 && !isAllSelected;
+
+    const childProcesses = node.children.filter((c) => c.type === "PROCESS");
+    const childPrograms = node.children.filter((c) => c.type === "PROGRAM");
+
+    return (
+      <div
+        key={node.id}
+        className={`rounded-lg border border-[var(--line)] bg-[var(--surface)] overflow-hidden ${
+          depth > 0 ? "ml-4 mt-2" : ""
+        }`}
+      >
+        <div className="flex items-center justify-between px-3 py-2 bg-[var(--surface-soft)]/70 border-b border-[var(--line)]">
+          <div className="flex items-center gap-2 min-w-0">
+            <button
+              type="button"
+              onClick={() => toggleExpand(node.id)}
+              className="p-0.5 rounded hover:bg-[var(--line)] text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer"
+            >
+              {isExpanded ? (
+                <ChevronDown className="size-3.5" />
+              ) : (
+                <ChevronRight className="size-3.5" />
+              )}
+            </button>
+
+            <label className="flex items-center gap-2 cursor-pointer select-none min-w-0">
+              <div className="relative flex items-center justify-center">
+                <input
+                  type="checkbox"
+                  checked={isAllSelected}
+                  onChange={() => toggleTreeNodeSelection(node.leafMenuIds)}
+                  className="w-3.5 h-3.5 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)] cursor-pointer"
+                />
+                {isAllSelected && (
+                  <Check
+                    className="absolute size-2.5 text-white pointer-events-none"
+                    strokeWidth={3}
+                  />
+                )}
+                {isPartialSelected && (
+                  <div className="absolute w-2 h-0.5 bg-[var(--brand)] rounded-full pointer-events-none" />
+                )}
+              </div>
+              {isExpanded ? (
+                <FolderOpen className="size-3.5 text-amber-500 shrink-0" />
+              ) : (
+                <Folder className="size-3.5 text-amber-500 shrink-0" />
+              )}
+              <span className="text-xs font-semibold text-[var(--foreground)] truncate">
+                {node.name}
+              </span>
+              <span className="text-[10px] px-1.5 py-0.2 rounded bg-amber-50 text-amber-700 border border-amber-200 font-medium">
+                프로세스
+              </span>
+              {inheritedCount > 0 && (
+                <span className="text-[10px] font-bold px-1.5 py-0.2 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                  그룹 상속 {inheritedCount}
+                </span>
+              )}
+            </label>
+          </div>
+
+          <span className="text-[11px] font-mono text-[var(--muted)]">
+            {selectedCount} / {totalCount}
+          </span>
+        </div>
+
+        {isExpanded && (
+          <div className="p-2.5 space-y-2 bg-[var(--surface)]">
+            {childProcesses.length > 0 && (
+              <div className="space-y-2">
+                {childProcesses.map((cp) => renderProcessOrProgramNode(cp, depth + 1))}
+              </div>
+            )}
+            {childPrograms.length > 0 && (
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                {childPrograms.map((pg) => renderProcessOrProgramNode(pg, depth + 1))}
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   return (
     <>
-      <button 
+      <button
         onClick={openModal}
-        className="inline-flex h-8 items-center gap-1.5 rounded bg-[var(--surface-soft)] border border-[var(--line)] px-2.5 text-xs font-semibold text-[var(--foreground)] hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors"
+        className="inline-flex h-8 items-center gap-1.5 rounded bg-[var(--surface-soft)] border border-[var(--line)] px-2.5 text-xs font-semibold text-[var(--foreground)] hover:border-[var(--brand)] hover:text-[var(--brand)] transition-colors cursor-pointer"
         title="권한 및 그룹 설정"
       >
         <Shield className="size-3.5 text-[var(--brand)]" />
@@ -246,7 +450,6 @@ export function PermissionModal({
       {isOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
           <div className="bg-[var(--surface)] w-full max-w-3xl rounded-xl shadow-2xl border border-[var(--line)] flex flex-col max-h-[90vh]">
-            
             {/* Header */}
             <div className="flex flex-col p-5 border-b border-[var(--line)] gap-3 bg-[var(--surface)]">
               <div className="flex items-center justify-between">
@@ -255,15 +458,17 @@ export function PermissionModal({
                     <Shield className="size-5" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-lg text-[var(--foreground)]">{userName} 권한 관리</h3>
+                    <h3 className="font-bold text-lg text-[var(--foreground)]">
+                      {userName} 권한 관리
+                    </h3>
                     <p className="text-xs text-[var(--muted)]">
-                      권한 그룹을 배정하여 여러 메뉴를 일괄 부여하거나, 개별 메뉴 권한을 추가로 조정할 수 있습니다.
+                      권한 그룹을 배정하여 여러 메뉴를 일괄 부여하거나, 3-Tier(기능 ➔ 프로세스 ➔ 프로그램) 구조에서 개별 메뉴 권한을 추가할 수 있습니다.
                     </p>
                   </div>
                 </div>
-                <button 
-                  onClick={() => setIsOpen(false)} 
-                  className="text-[var(--muted)] hover:text-[var(--foreground)] p-1 rounded-md hover:bg-[var(--line)] transition"
+                <button
+                  onClick={() => setIsOpen(false)}
+                  className="text-[var(--muted)] hover:text-[var(--foreground)] p-1 rounded-md hover:bg-[var(--line)] transition cursor-pointer"
                 >
                   <X className="size-5" />
                 </button>
@@ -274,7 +479,7 @@ export function PermissionModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab("groups")}
-                  className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-colors ${
+                  className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-colors cursor-pointer ${
                     activeTab === "groups"
                       ? "border-[var(--brand)] text-[var(--brand)]"
                       : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
@@ -291,14 +496,14 @@ export function PermissionModal({
                 <button
                   type="button"
                   onClick={() => setActiveTab("menus")}
-                  className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-colors ${
+                  className={`flex items-center gap-2 pb-3 px-3 text-sm font-bold border-b-2 transition-colors cursor-pointer ${
                     activeTab === "menus"
                       ? "border-[var(--brand)] text-[var(--brand)]"
                       : "border-transparent text-[var(--muted)] hover:text-[var(--foreground)]"
                   }`}
                 >
                   <Folder className="size-4" />
-                  개별 메뉴 직접 권한 (상세)
+                  개별 메뉴 직접 권한 (3-Tier 상세)
                   {selectedMenuIds.size > 0 && (
                     <span className="rounded-full bg-[var(--surface-soft)] px-2 py-0.5 text-xs text-[var(--foreground)] font-bold border border-[var(--line)]">
                       {selectedMenuIds.size}
@@ -319,19 +524,29 @@ export function PermissionModal({
                 /* Tab 1: Group Assignment */
                 <div className="space-y-4">
                   {/* 시스템 관리자(ADMIN) 권한 퀵 설정 카드 */}
-                  <div className={`p-4 rounded-xl border transition-all ${
-                    isAdmin
-                      ? "bg-amber-50/70 border-amber-300 shadow-xs"
-                      : "bg-[var(--surface-soft)]/60 border-[var(--line)]"
-                  }`}>
+                  <div
+                    className={`p-4 rounded-xl border transition-all ${
+                      isAdmin
+                        ? "bg-amber-50/70 border-amber-300 shadow-xs"
+                        : "bg-[var(--surface-soft)]/60 border-[var(--line)]"
+                    }`}
+                  >
                     <div className="flex items-center justify-between gap-3">
                       <div className="flex items-start gap-3">
-                        <div className={`p-2.5 rounded-lg shrink-0 ${isAdmin ? "bg-amber-500 text-white shadow-xs" : "bg-gray-200 text-gray-500"}`}>
+                        <div
+                          className={`p-2.5 rounded-lg shrink-0 ${
+                            isAdmin
+                              ? "bg-amber-500 text-white shadow-xs"
+                              : "bg-gray-200 text-gray-500"
+                          }`}
+                        >
                           <Crown className="size-5" />
                         </div>
                         <div>
                           <div className="flex items-center gap-2">
-                            <h4 className="font-bold text-sm text-[var(--foreground)]">시스템 관리자(ADMIN) 권한</h4>
+                            <h4 className="font-bold text-sm text-[var(--foreground)]">
+                              시스템 관리자(ADMIN) 권한
+                            </h4>
                             {isAdmin ? (
                               <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-800 border border-amber-300 flex items-center gap-1">
                                 <ShieldCheck className="size-3" />
@@ -384,7 +599,7 @@ export function PermissionModal({
                     <div>
                       <p className="font-semibold text-[var(--brand)]">소속 권한 그룹 배정 안내</p>
                       <p className="text-[var(--muted)] mt-0.5 leading-relaxed">
-                        사용자가 속한 그룹에 포함된 모든 메뉴는 자동으로 권한이 부여됩니다. 여러 그룹에 동시 가입할 수 있으며, 메뉴 권한은 합집합으로 누적 적용됩니다.
+                        사용자가 속한 그룹에 포함된 모든 프로그램 메뉴는 자동으로 권한이 부여됩니다. 여러 그룹에 동시 가입할 수 있으며, 메뉴 권한은 합집합으로 누적 적용됩니다.
                       </p>
                     </div>
                   </div>
@@ -392,7 +607,9 @@ export function PermissionModal({
                   {availableGroups.length === 0 ? (
                     <div className="text-center py-12 border border-dashed border-[var(--line)] rounded-xl bg-[var(--surface)]">
                       <Layers className="size-10 text-[var(--muted)] mx-auto mb-2 opacity-50" />
-                      <p className="text-sm font-bold text-[var(--foreground)]">등록된 권한 그룹이 없습니다.</p>
+                      <p className="text-sm font-bold text-[var(--foreground)]">
+                        등록된 권한 그룹이 없습니다.
+                      </p>
                       <p className="text-xs text-[var(--muted)] mt-1">
                         관리자 메뉴의 [권한 그룹 관리]에서 먼저 그룹을 생성해주세요.
                       </p>
@@ -404,8 +621,10 @@ export function PermissionModal({
                         const isAdminGroup =
                           group.code === "GRP_SYSTEM" ||
                           group.code === "GRP_ADMIN" ||
+                          group.code.startsWith("GRP_ADMIN_") ||
                           group.name.includes("시스템/운영") ||
-                          group.name.includes("관리자");
+                          group.name.includes("관리자") ||
+                          Boolean(group.description && group.description.includes("관리자 콘솔"));
 
                         return (
                           <div
@@ -425,7 +644,7 @@ export function PermissionModal({
                                   <input
                                     type="checkbox"
                                     checked={isAssigned}
-                                    onChange={() => {}} // Handled by container onClick
+                                    onChange={() => {}}
                                     className={`w-4 h-4 rounded cursor-pointer ${
                                       isAdminGroup
                                         ? "border-amber-400 text-amber-500 focus:ring-amber-400"
@@ -435,7 +654,9 @@ export function PermissionModal({
                                 </div>
                                 <div>
                                   <div className="flex items-center gap-2 flex-wrap">
-                                    <h4 className="font-bold text-sm text-[var(--foreground)]">{group.name}</h4>
+                                    <h4 className="font-bold text-sm text-[var(--foreground)]">
+                                      {group.name}
+                                    </h4>
                                     <span className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-soft)] text-[var(--muted)] border border-[var(--line)]">
                                       {group.code}
                                     </span>
@@ -446,7 +667,9 @@ export function PermissionModal({
                                     )}
                                   </div>
                                   {group.description && (
-                                    <p className="text-xs text-[var(--muted)] mt-1">{group.description}</p>
+                                    <p className="text-xs text-[var(--muted)] mt-1">
+                                      {group.description}
+                                    </p>
                                   )}
                                 </div>
                               </div>
@@ -454,7 +677,7 @@ export function PermissionModal({
                               <div className="flex items-center gap-2 shrink-0">
                                 <span className="inline-flex items-center gap-1 rounded bg-[var(--surface-soft)] px-2 py-1 text-xs font-semibold text-[var(--muted)] border border-[var(--line)]">
                                   <Folder className="size-3 text-[var(--brand)]" />
-                                  메뉴 {group.menuCount}개
+                                  프로그램 {group.menuCount}개
                                 </span>
                               </div>
                             </div>
@@ -462,7 +685,9 @@ export function PermissionModal({
                             {/* Menu Preview Badges */}
                             {group.menus && group.menus.length > 0 && (
                               <div className="pt-2 border-t border-[var(--line)] flex flex-wrap gap-1.5 items-center">
-                                <span className="text-[11px] text-[var(--muted)] mr-1">포함 메뉴:</span>
+                                <span className="text-[11px] text-[var(--muted)] mr-1">
+                                  포함 프로그램:
+                                </span>
                                 {group.menus.slice(0, 6).map((m) => (
                                   <span
                                     key={m.id}
@@ -485,156 +710,183 @@ export function PermissionModal({
                   )}
                 </div>
               ) : (
-                /* Tab 2: Direct Menu Permissions */
+                /* Tab 2: 3-Tier Direct Menu Permissions */
                 <div className="space-y-4">
                   <div className="flex items-start gap-2.5 p-3 rounded-lg bg-[var(--surface-soft)] border border-[var(--line)] text-xs text-[var(--muted)]">
                     <Info className="size-4 text-[var(--brand)] shrink-0 mt-0.5" />
                     <div>
-                      <span className="font-semibold text-[var(--foreground)]">개별 직접 권한 설정:</span>
-                      {" "}특정 사용자에게만 예외적으로 추가 메뉴를 열어주어야 할 때 체크하세요. 그룹으로 이미 부여된 메뉴는{" "}
-                      <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-teal-50 text-teal-700 text-[10px] font-bold">
+                      <span className="font-semibold text-[var(--foreground)]">
+                        3-Tier 개별 직접 권한 설정 (기능 ➔ 프로세스 ➔ 프로그램):
+                      </span>{" "}
+                      특정 사용자에게만 예외적으로 추가 프로그램을 열어주어야 할 때 체크하세요. 소속 그룹으로 이미 부여된 프로그램은{" "}
+                      <span className="inline-flex items-center gap-1 px-1.5 py-0.2 rounded bg-teal-50 text-teal-700 text-[10px] font-bold border border-teal-200">
                         그룹 상속
                       </span>{" "}
                       태그로 표시됩니다.
                     </div>
                   </div>
 
+                  {/* Search & Actions Toolbar */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 p-3 rounded-lg border border-[var(--line)] bg-[var(--surface)]">
+                    <div className="relative flex-1 min-w-[200px]">
+                      <Search className="size-3.5 absolute left-3 top-2.5 text-[var(--muted)]" />
+                      <input
+                        type="text"
+                        placeholder="메뉴기능, 프로세스, 프로그램명 또는 코드 검색..."
+                        value={menuSearch}
+                        onChange={(e) => setMenuSearch(e.target.value)}
+                        className="w-full h-8 pl-8 pr-7 text-xs bg-[var(--background)] border border-[var(--line)] rounded-lg focus:outline-none focus:border-[var(--brand)]"
+                      />
+                      {menuSearch && (
+                        <button
+                          type="button"
+                          onClick={() => setMenuSearch("")}
+                          className="absolute right-2.5 top-2 text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer"
+                        >
+                          <X className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
+
+                    <div className="flex items-center gap-2 text-xs">
+                      <button
+                        type="button"
+                        onClick={() => setExpandedNodes(new Set(allFolderNodeIds))}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--foreground)] hover:bg-[var(--line)] cursor-pointer"
+                      >
+                        <ChevronsUpDown className="size-3" />
+                        <span>전체 펼치기</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setExpandedNodes(new Set())}
+                        className="inline-flex items-center gap-1 px-2 py-1 rounded border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--foreground)] hover:bg-[var(--line)] cursor-pointer"
+                      >
+                        <ChevronsDownUp className="size-3" />
+                        <span>전체 접기</span>
+                      </button>
+                      <span className="text-[var(--line)]">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMenuIds(new Set(allLeafMenuIds))}
+                        className="text-[var(--brand)] hover:underline font-semibold cursor-pointer"
+                      >
+                        전체 선택
+                      </button>
+                      <span className="text-[var(--line)]">|</span>
+                      <button
+                        type="button"
+                        onClick={() => setSelectedMenuIds(new Set())}
+                        className="text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer"
+                      >
+                        선택 해제
+                      </button>
+                    </div>
+                  </div>
+
+                  {/* 3-Tier Tree */}
                   <div className="space-y-4">
-                    {hierarchy.map(category => {
-                      const categoryMenus = allMenus.filter(m => m.type.includes(category.prefix));
-                      const isAllSelected = categoryMenus.length > 0 && categoryMenus.every(m => selectedMenuIds.has(m.id));
-                      const isPartiallySelected = !isAllSelected && categoryMenus.some(m => selectedMenuIds.has(m.id));
-                      const isExpanded = expandedNodes.has(category.id);
+                    {filteredTree.length === 0 ? (
+                      <div className="text-center py-12 text-xs text-[var(--muted)] border border-dashed border-[var(--line)] rounded-xl bg-[var(--surface)]">
+                        일치하는 메뉴(기능/프로세스/프로그램)가 없습니다.
+                      </div>
+                    ) : (
+                      filteredTree.map((fnNode) => {
+                        const isFnExpanded =
+                          Boolean(menuSearch.trim()) || expandedNodes.has(fnNode.id);
+                        const totalLeafCount = fnNode.leafMenuIds.length;
+                        const selectedLeafCount = fnNode.leafMenuIds.filter((id) =>
+                          selectedMenuIds.has(id)
+                        ).length;
+                        const inheritedLeafCount = fnNode.leafMenuIds.filter((id) =>
+                          inheritedMenuIds.has(id)
+                        ).length;
+                        const isFnAllSelected =
+                          totalLeafCount > 0 && selectedLeafCount === totalLeafCount;
+                        const isFnPartialSelected = selectedLeafCount > 0 && !isFnAllSelected;
 
-                      return (
-                        <div key={category.id} className="border border-[var(--line)] rounded-lg overflow-hidden bg-[var(--surface)] shadow-sm">
-                          {/* Level 1: Category */}
-                          <div className="flex items-center gap-2 p-3 bg-[var(--surface-soft)] hover:bg-[var(--line)] border-b border-[var(--line)] transition-colors">
-                            <button onClick={() => toggleExpand(category.id)} className="p-1 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)]">
-                              {isExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                            </button>
-                            
-                            <label className="flex items-center gap-3 cursor-pointer flex-1">
-                              <div className="relative flex items-center justify-center">
-                                <input 
-                                  type="checkbox"
-                                  checked={isAllSelected}
-                                  onChange={() => toggleCategory(category.prefix as any)}
-                                  className="w-4 h-4 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)]"
-                                />
-                                {isAllSelected && !isPartiallySelected && (
-                                  <Check className="absolute size-3 text-white pointer-events-none" strokeWidth={3} />
-                                )}
-                                {isPartiallySelected && (
-                                  <div className="absolute w-2 h-0.5 bg-[var(--brand)] rounded-full pointer-events-none" />
-                                )}
-                              </div>
-                              <div className="flex items-center gap-2">
-                                {isExpanded ? <FolderOpen className="size-4 text-[var(--brand)]" /> : <Folder className="size-4 text-[var(--brand)]" />}
-                                <span className="font-bold text-sm text-[var(--foreground)]">{category.label}</span>
-                              </div>
-                            </label>
-                          </div>
+                        return (
+                          <div
+                            key={fnNode.id}
+                            className="border border-[var(--line)] rounded-xl overflow-hidden bg-[var(--surface)] shadow-xs"
+                          >
+                            {/* Level 1: MenuFunction Header */}
+                            <div className="flex items-center justify-between gap-2 px-4 py-2.5 bg-[var(--surface-soft)] border-b border-[var(--line)]">
+                              <div className="flex items-center gap-2 min-w-0">
+                                <button
+                                  type="button"
+                                  onClick={() => toggleExpand(fnNode.id)}
+                                  className="p-1 rounded hover:bg-[var(--surface)] text-[var(--muted)] hover:text-[var(--foreground)] cursor-pointer"
+                                >
+                                  {isFnExpanded ? (
+                                    <ChevronDown className="size-4" />
+                                  ) : (
+                                    <ChevronRight className="size-4" />
+                                  )}
+                                </button>
 
-                          {/* Level 2: Main Menus */}
-                          {isExpanded && (
-                            <div className="flex flex-col py-1">
-                              {category.children.length === 0 ? (
-                                <div className="p-3 text-xs text-[var(--muted)] pl-12">등록된 메뉴가 없습니다.</div>
-                              ) : category.children.map(mainMenu => {
-                                const isMenuExpanded = expandedNodes.has(mainMenu.id);
-                                const isMainSelected = selectedMenuIds.has(mainMenu.id);
-                                const isAllSubSelected = mainMenu.children.length > 0 && mainMenu.children.every(s => selectedMenuIds.has(s.id));
-                                const isPartiallySubSelected = !isAllSubSelected && mainMenu.children.some(s => selectedMenuIds.has(s.id));
-                                const showPartial = !isAllSubSelected && (isMainSelected || isPartiallySubSelected);
-                                const isMainInherited = inheritedMenuIds.has(mainMenu.id);
-
-                                return (
-                                  <div key={mainMenu.id} className="flex flex-col">
-                                    <div className="flex items-center gap-2 py-2 px-3 pl-9 hover:bg-[var(--background)] transition-colors">
-                                      <button 
-                                        onClick={() => toggleExpand(mainMenu.id)} 
-                                        className={`p-1 rounded hover:bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)] ${mainMenu.children.length === 0 ? 'invisible' : ''}`}
-                                      >
-                                        {isMenuExpanded ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}
-                                      </button>
-
-                                      <label className="flex items-center gap-3 cursor-pointer flex-1">
-                                        <div className="relative flex items-center justify-center">
-                                          <input 
-                                            type="checkbox"
-                                            checked={isMainSelected}
-                                            onChange={() => toggleMenu(mainMenu.id, true)}
-                                            className="w-4 h-4 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)]"
-                                          />
-                                          {isMainSelected && !showPartial && (
-                                            <Check className="absolute size-3 text-white pointer-events-none" strokeWidth={3} />
-                                          )}
-                                          {showPartial && (
-                                            <div className="absolute w-2 h-0.5 bg-[var(--brand)] rounded-full pointer-events-none" />
-                                          )}
-                                        </div>
-                                        <div className="flex items-center gap-2">
-                                          {isMenuExpanded ? <FolderOpen className="size-4 text-[var(--brand-strong)]" /> : <Folder className="size-4 text-[var(--brand-strong)]" />}
-                                          <span className={`text-sm font-semibold ${isMainSelected ? 'text-[var(--foreground)]' : 'text-[var(--muted)]'}`}>
-                                            {mainMenu.name}
-                                          </span>
-                                          {isMainInherited && (
-                                            <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
-                                              그룹 상속
-                                            </span>
-                                          )}
-                                        </div>
-                                      </label>
-                                    </div>
-
-                                    {/* Level 3: Sub Menus */}
-                                    {isMenuExpanded && mainMenu.children.length > 0 && (
-                                      <div className="flex flex-col pb-2 relative">
-                                        <div className="absolute left-[3.25rem] top-0 bottom-4 w-px bg-[var(--line)]" />
-                                        
-                                        {mainMenu.children.map(subMenu => {
-                                          const isSubSelected = selectedMenuIds.has(subMenu.id);
-                                          const isSubInherited = inheritedMenuIds.has(subMenu.id);
-                                          return (
-                                            <label key={subMenu.id} className="flex items-center gap-3 py-1.5 px-3 pl-[4.5rem] hover:bg-[var(--background)] cursor-pointer transition-colors relative">
-                                              <div className="absolute left-[3.25rem] top-1/2 w-3 h-px bg-[var(--line)]" />
-                                              
-                                              <div className="relative flex items-center justify-center">
-                                                <input 
-                                                  type="checkbox"
-                                                  checked={isSubSelected}
-                                                  onChange={() => toggleMenu(subMenu.id, false)}
-                                                  className="w-3.5 h-3.5 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)]"
-                                                />
-                                                {isSubSelected && (
-                                                  <Check className="absolute size-2.5 text-white pointer-events-none" strokeWidth={3} />
-                                                )}
-                                              </div>
-                                              <div className="flex items-center gap-2">
-                                                <FileText className="size-3.5 text-[var(--muted)]" />
-                                                <span className={`text-xs ${isSubSelected ? 'text-[var(--brand-strong)] font-bold' : 'text-[var(--muted)] font-medium'}`}>
-                                                  {subMenu.name}
-                                                </span>
-                                                {isSubInherited && (
-                                                  <span className="text-[10px] font-semibold px-1.5 py-0.2 rounded bg-teal-50 text-teal-700 border border-teal-200">
-                                                    그룹 상속
-                                                  </span>
-                                                )}
-                                              </div>
-                                            </label>
-                                          );
-                                        })}
-                                      </div>
+                                <label className="flex items-center gap-2.5 cursor-pointer select-none flex-wrap">
+                                  <div className="relative flex items-center justify-center">
+                                    <input
+                                      type="checkbox"
+                                      checked={isFnAllSelected}
+                                      onChange={() => toggleTreeNodeSelection(fnNode.leafMenuIds)}
+                                      className="w-4 h-4 rounded border-[var(--line)] text-[var(--brand)] focus:ring-[var(--brand)] appearance-none bg-[var(--surface)] checked:bg-[var(--brand)] checked:border-[var(--brand)] cursor-pointer"
+                                    />
+                                    {isFnAllSelected && (
+                                      <Check
+                                        className="absolute size-3 text-white pointer-events-none"
+                                        strokeWidth={3}
+                                      />
+                                    )}
+                                    {isFnPartialSelected && (
+                                      <div className="absolute w-2 h-0.5 bg-[var(--brand)] rounded-full pointer-events-none" />
                                     )}
                                   </div>
-                                );
-                              })}
+                                  <div className="flex items-center gap-2">
+                                    {isFnExpanded ? (
+                                      <FolderOpen className="size-4 text-[var(--brand)]" />
+                                    ) : (
+                                      <Folder className="size-4 text-[var(--brand)]" />
+                                    )}
+                                    <span className="font-bold text-sm text-[var(--foreground)]">
+                                      {fnNode.name}
+                                    </span>
+                                    <span className="text-[10px] font-mono font-semibold px-1.5 py-0.5 rounded bg-[var(--brand)]/10 text-[var(--brand)] border border-[var(--brand)]/20">
+                                      기능 · {fnNode.code}
+                                    </span>
+                                    {inheritedLeafCount > 0 && (
+                                      <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200">
+                                        그룹 상속 {inheritedLeafCount}개
+                                      </span>
+                                    )}
+                                  </div>
+                                </label>
+                              </div>
+
+                              <span
+                                className={`text-xs font-mono px-2 py-0.5 rounded-full ${
+                                  selectedLeafCount > 0
+                                    ? "bg-[var(--brand)] text-white font-bold"
+                                    : "bg-[var(--background)] text-[var(--muted)]"
+                                }`}
+                              >
+                                {selectedLeafCount} / {totalLeafCount}
+                              </span>
                             </div>
-                          )}
-                        </div>
-                      );
-                    })}
+
+                            {/* Level 2: MenuProcess & Level 3: Program */}
+                            {isFnExpanded && (
+                              <div className="p-3 space-y-2.5 bg-[var(--background)]/40">
+                                {fnNode.children.map((childNode) =>
+                                  renderProcessOrProgramNode(childNode, 0)
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
+                    )}
                   </div>
                 </div>
               )}
@@ -644,7 +896,11 @@ export function PermissionModal({
             <div className="p-4 border-t border-[var(--line)] bg-[var(--surface-soft)] flex items-center justify-between rounded-b-xl">
               <div className="text-sm">
                 {message && (
-                  <span className={`font-semibold flex items-center gap-1.5 ${message.type === "success" ? "text-teal-600" : "text-red-500"}`}>
+                  <span
+                    className={`font-semibold flex items-center gap-1.5 ${
+                      message.type === "success" ? "text-teal-600" : "text-red-500"
+                    }`}
+                  >
                     {message.type === "success" && <CheckCircle2 className="size-4" />}
                     {message.text}
                   </span>
@@ -652,17 +908,19 @@ export function PermissionModal({
                 {!message && !isLoading && (
                   <div className="flex items-center gap-3 text-xs text-[var(--muted)]">
                     <span>
-                      선택된 그룹: <strong className="text-[var(--brand)]">{selectedGroupIds.size}</strong>개
+                      선택된 그룹:{" "}
+                      <strong className="text-[var(--brand)]">{selectedGroupIds.size}</strong>개
                     </span>
                     <span>•</span>
                     <span>
-                      개별 메뉴: <strong className="text-[var(--brand)]">{selectedMenuIds.size}</strong>개
+                      개별 프로그램:{" "}
+                      <strong className="text-[var(--brand)]">{selectedMenuIds.size}</strong>개
                     </span>
                     {inheritedMenuIds.size > 0 && (
                       <>
                         <span>•</span>
                         <span className="text-teal-700 font-semibold">
-                          그룹 상속 메뉴: {inheritedMenuIds.size}개
+                          그룹 상속 프로그램: {inheritedMenuIds.size}개
                         </span>
                       </>
                     )}
@@ -670,22 +928,21 @@ export function PermissionModal({
                 )}
               </div>
               <div className="flex gap-2">
-                <button 
+                <button
                   onClick={() => setIsOpen(false)}
-                  className="px-4 py-2 rounded text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--line)] transition"
+                  className="px-4 py-2 rounded text-sm font-semibold text-[var(--muted)] hover:text-[var(--foreground)] hover:bg-[var(--line)] transition cursor-pointer"
                 >
                   닫기
                 </button>
-                <button 
+                <button
                   onClick={handleSave}
                   disabled={isPending || isLoading}
-                  className="inline-flex items-center gap-2 px-5 py-2 rounded bg-[var(--brand)] hover:bg-[var(--brand-strong)] text-white text-sm font-bold disabled:opacity-50 transition shadow-sm"
+                  className="inline-flex items-center gap-2 px-5 py-2 rounded bg-[var(--brand)] hover:bg-[var(--brand-strong)] text-white text-sm font-bold disabled:opacity-50 transition shadow-sm cursor-pointer"
                 >
                   {isPending ? <Loader2 className="size-4 animate-spin" /> : "저장 적용"}
                 </button>
               </div>
             </div>
-
           </div>
         </div>
       )}
