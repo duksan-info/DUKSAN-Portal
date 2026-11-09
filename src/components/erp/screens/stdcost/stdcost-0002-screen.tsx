@@ -20,6 +20,7 @@ import {
   getStdCost0002Data,
   saveStdBomRouting,
   deleteStdBomRouting,
+  syncStdBomFromErpActuals,
   type StdBomRoutingDto,
 } from "@/app/actions/stdcost/stdcost-0002";
 import type {
@@ -195,6 +196,21 @@ export function Stdcost0002Screen() {
     if (activeVersion) loadData(activeVersion.versionCode);
   };
 
+  const handleSyncFromErpActuals = () => {
+    if (!activeVersion) return;
+    startTransition(async () => {
+      const res = await syncStdBomFromErpActuals(activeVersion.versionCode);
+      if (!res.success) {
+        alert(res.error || "ERP BOM 동기화 실패");
+        return;
+      }
+      showToast(
+        `✅ ERP 생산·자재투입실적(${res.baseCostYM}) 기준 BOM ${res.syncedBomCount}건(품목 ${res.syncedItemCount}건) 동기화 및 원가적상이 완료되었습니다.`
+      );
+      loadData(activeVersion.versionCode);
+    });
+  };
+
   if (loading && !activeVersion) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-gray-500 space-y-3">
@@ -210,38 +226,52 @@ export function Stdcost0002Screen() {
       : "100.0";
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-5 text-xs">
-      {/* 1. 상단 헤더 & 버전 선택 바 */}
-      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-amber-50 text-amber-600 border border-amber-200 shrink-0">
-            <FileSpreadsheet className="size-5" />
+    <div className="w-full max-w-none h-full flex flex-col overflow-hidden p-2 gap-1.5 text-[11px]">
+      {/* 1. 상단 헤더 & 인라인 KPI & 버전 선택 바 */}
+      <div className="bg-white rounded-lg border border-gray-200 px-3 py-1.5 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 rounded-lg bg-amber-50 text-amber-600 border border-amber-200 shrink-0">
+            <FileSpreadsheet className="size-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-mono text-[10px] font-bold">
-                STDCOST_0002
-              </span>
-              <span className="text-[11px] font-semibold text-gray-500">
-                표준원가 ➔ 기준정보 관리
-              </span>
-            </div>
-            <h1 className="text-lg font-extrabold text-gray-900 mt-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-1.5 py-0.5 rounded bg-amber-50 text-amber-700 border border-amber-200 font-mono text-[10px] font-bold">
+              STDCOST_0002
+            </span>
+            <h1 className="text-sm font-extrabold text-gray-900">
               표준 BOM 및 공정/외주 기준 관리
             </h1>
-            <p className="text-gray-500 text-[11px] mt-0.5">
-              모품목-자품목 간 정미소요량, 스크랩(Loss)율, 공정 수율(Yield), 공정별 표준작업시간 및 외주가공단가를 관리합니다.
-            </p>
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5">
-            <span className="font-bold text-gray-600 text-[11px]">적용 버전:</span>
+        {/* 인라인 KPI 요약 */}
+        <div className="hidden xl:flex items-center gap-2 text-[10px]">
+          <div className="px-2 py-0.5 rounded bg-gray-50 border border-gray-200">
+            <span className="text-gray-500">모품목:</span>{" "}
+            <span className="font-mono font-bold text-gray-900">{parentCandidates.length}종</span>
+          </div>
+          <div className="px-2 py-0.5 rounded bg-blue-50/70 border border-blue-200">
+            <span className="text-blue-700">BOM 라인:</span>{" "}
+            <span className="font-mono font-bold text-blue-800">{bomRows.length}건</span>
+          </div>
+          <div className="px-2 py-0.5 rounded bg-emerald-50/70 border border-emerald-200">
+            <span className="text-emerald-700">평균수율:</span>{" "}
+            <span className="font-mono font-bold text-emerald-800">{avgYield}%</span>
+          </div>
+          <div className="px-2 py-0.5 rounded bg-amber-50/70 border border-amber-200">
+            <span className="text-amber-700">외주공정:</span>{" "}
+            <span className="font-mono font-bold text-amber-800">
+              {bomRows.filter((b) => b.isOutsourced).length}건
+            </span>
+          </div>
+        </div>
+
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-md px-2 py-0.5">
+            <span className="font-bold text-gray-600 text-[10px]">적용 버전:</span>
             <select
               value={activeVersion?.versionCode || ""}
               onChange={(e) => loadData(e.target.value)}
-              className="bg-white border border-gray-300 rounded px-2.5 py-1 font-bold text-gray-900 focus:outline-none focus:border-[#7c4dff]"
+              className="bg-white border border-gray-300 rounded px-1.5 py-0.5 font-bold text-gray-900 text-[11px] focus:outline-none focus:border-[#7c4dff]"
             >
               {versions.map((v) => (
                 <option key={v.versionCode} value={v.versionCode}>
@@ -252,83 +282,39 @@ export function Stdcost0002Screen() {
           </div>
 
           <button
+            onClick={handleSyncFromErpActuals}
+            disabled={isConfirmed || isPending}
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white font-bold disabled:opacity-40 cursor-pointer"
+          >
+            <Factory className="size-3" /> ERP 생산·자재투입 BOM 자동동기화
+          </button>
+
+          <button
             onClick={openCreateModal}
             disabled={isConfirmed}
-            className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
           >
-            <Plus className="size-3.5" /> 표준 BOM / 공정 추가
+            <Plus className="size-3" /> 표준 BOM / 공정 추가
           </button>
 
           <button
             onClick={() => loadData(activeVersion?.versionCode)}
             disabled={isPending}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 ${isPending ? "animate-spin text-[#7c4dff]" : ""}`} />
+            <RefreshCw className={`size-3 ${isPending ? "animate-spin text-[#7c4dff]" : ""}`} />
             새로고침
           </button>
         </div>
       </div>
 
-      {/* 2. 요약 KPI 카드 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>완제품 / 반제품 모품목</span>
-            <Layers className="size-4 text-purple-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">
-            {parentCandidates.length}개 모품목
-          </p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            완제품 {parentCandidates.filter((p) => p.itemType === "FIN").length} · 반제품{" "}
-            {parentCandidates.filter((p) => p.itemType === "HALF").length}
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>등록 표준 BOM 라인</span>
-            <FolderTree className="size-4 text-blue-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">{bomRows.length}건</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            다단계 BOM 구조 (Level 0 완제품 ➔ Level 1 반제품 ➔ Level 2 원부재료)
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>평균 공정 표준수율 (Yield)</span>
-            <Percent className="size-4 text-emerald-600" />
-          </div>
-          <p className="text-xl font-black text-emerald-700 mt-1">{avgYield}%</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            표준투입량 = 정미소요량 × (1+Loss%) ÷ (수율%)
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>외주가공 적용 공정</span>
-            <Truck className="size-4 text-amber-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">
-            {bomRows.filter((b) => b.isOutsourced).length}건
-          </p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            정밀제거·공인인증 시험 등 단위당 외주가공단가 반영
-          </p>
-        </div>
-      </div>
-
-      {/* 3. 좌측 다단계 BOM 트리 + 우측 BOM/공정/외주 상세 그리드 */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+      {/* 2. 좌측 다단계 BOM 트리 + 우측 BOM/공정/외주 상세 그리드 */}
+      <div className="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-2 overflow-hidden">
         {/* 좌측: 모품목 선택 및 다단계 BOM 트리 탐색기 */}
-        <div className="lg:col-span-4 bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+        <div className="lg:col-span-4 bg-white rounded-lg border border-gray-200 shadow-2xs overflow-hidden flex flex-col h-full min-h-0">
+          <div className="px-3 py-1.5 border-b border-gray-200 bg-gray-50 shrink-0 flex items-center justify-between">
             <span className="font-bold text-gray-900 flex items-center gap-1.5">
-              <FolderTree className="size-4 text-[#7c4dff]" />
+              <FolderTree className="size-3.5 text-[#7c4dff]" />
               모품목 및 다단계 BOM 트리
             </span>
             <button
@@ -343,7 +329,7 @@ export function Stdcost0002Screen() {
             </button>
           </div>
 
-          <div className="p-3 space-y-2.5 overflow-y-auto max-h-[540px]">
+          <div className="p-2 space-y-1.5 flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
             {parentCandidates.map((parent) => {
               const children = bomRows.filter(
                 (b) => b.parentItemCode === parent.itemCode
@@ -352,9 +338,9 @@ export function Stdcost0002Screen() {
               return (
                 <div
                   key={parent.itemCode}
-                  className={`rounded-xl border transition-all ${
+                  className={`rounded-lg border transition-all ${
                     isSelected
-                      ? "border-[#7c4dff] bg-purple-50/40 shadow-xs"
+                      ? "border-[#7c4dff] bg-purple-50/40 shadow-2xs"
                       : "border-gray-200 bg-white hover:border-gray-300"
                   }`}
                 >
@@ -364,7 +350,7 @@ export function Stdcost0002Screen() {
                         isSelected ? "ALL" : parent.itemCode
                       )
                     }
-                    className="w-full p-3 text-left flex items-center justify-between cursor-pointer"
+                    className="w-full p-2 text-left flex items-center justify-between cursor-pointer"
                   >
                     <div className="min-w-0">
                       <div className="flex items-center gap-1.5">
@@ -379,7 +365,7 @@ export function Stdcost0002Screen() {
                           {parent.itemCode}
                         </span>
                       </div>
-                      <div className="font-bold text-gray-800 mt-1 truncate">
+                      <div className="font-bold text-gray-800 mt-0.5 truncate">
                         {parent.itemName}
                       </div>
                     </div>
@@ -389,16 +375,16 @@ export function Stdcost0002Screen() {
                   </button>
 
                   {children.length > 0 && (
-                    <div className="px-3 pb-2.5 pt-1 border-t border-gray-100 space-y-1">
+                    <div className="px-2 pb-2 pt-1 border-t border-gray-100 space-y-1">
                       {children.map((c) => (
                         <div
                           key={c.id}
-                          className="flex items-center justify-between text-[11px] py-1 px-2 rounded bg-gray-50/80 text-gray-700"
+                          className="flex items-center justify-between text-[10px] py-0.5 px-1.5 rounded bg-gray-50/80 text-gray-700"
                         >
-                          <div className="flex items-center gap-1.5 truncate">
+                          <div className="flex items-center gap-1 truncate">
                             <ChevronRight className="size-3 text-gray-400 shrink-0" />
                             <span
-                              className={`px-1 rounded text-[9px] font-bold border ${
+                              className={`px-1 rounded text-[8px] font-bold border ${
                                 TYPE_BADGE[c.childItemType] || TYPE_BADGE.RAW
                               }`}
                             >
@@ -411,7 +397,7 @@ export function Stdcost0002Screen() {
                               {c.childItemName}
                             </span>
                           </div>
-                          <span className="font-mono text-[10px] font-bold text-[#7c4dff] shrink-0 ml-2">
+                          <span className="font-mono text-[10px] font-bold text-[#7c4dff] shrink-0 ml-1">
                             {c.stdInputQty.toFixed(3)} {c.childUnit}
                           </span>
                         </div>
@@ -425,33 +411,33 @@ export function Stdcost0002Screen() {
         </div>
 
         {/* 우측: 표준 BOM 소요량 · 수율 · 공정시간 · 외주가공 상세 테이블 */}
-        <div className="lg:col-span-8 bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden flex flex-col">
-          <div className="px-4 py-3 border-b border-gray-200 bg-gray-50 flex items-center justify-between">
+        <div className="lg:col-span-8 bg-white rounded-lg border border-gray-200 shadow-2xs overflow-hidden flex flex-col h-full min-h-0">
+          <div className="px-3 py-1.5 border-b border-gray-200 bg-gray-50 shrink-0 flex items-center justify-between">
             <div className="font-bold text-gray-900">
               표준 BOM 소요량 및 공정/외주 라우팅 명세{" "}
               <span className="text-[#7c4dff]">
                 ({selectedParentCode === "ALL" ? "전체 모품목" : selectedParentCode})
               </span>
             </div>
-            <span className="text-[11px] text-gray-500">
+            <span className="text-[10px] text-gray-500">
               총 {filteredBoms.length}개 공정/투입 라인
             </span>
           </div>
 
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold text-[11px]">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold text-[10px] sticky top-0 z-10">
                 <tr>
-                  <th className="px-3 py-2.5">모품목</th>
-                  <th className="px-3 py-2.5">자품목 (투입원료/반제품)</th>
-                  <th className="px-2.5 py-2.5 text-right">정미량</th>
-                  <th className="px-2.5 py-2.5 text-right">Loss / 수율</th>
-                  <th className="px-3 py-2.5 text-right bg-purple-50/60 text-purple-900">
+                  <th className="px-2 py-1.5 w-[13%]">모품목</th>
+                  <th className="px-2 py-1.5 w-[21%]">자품목 (투입원료/반제품)</th>
+                  <th className="px-1.5 py-1.5 text-right w-[9%]">정미량</th>
+                  <th className="px-1.5 py-1.5 text-right w-[10%]">Loss / 수율</th>
+                  <th className="px-2 py-1.5 text-right bg-purple-50/60 text-purple-900 w-[13%]">
                     표준투입량
                   </th>
-                  <th className="px-3 py-2.5">작업공정 / 표준시간</th>
-                  <th className="px-3 py-2.5 text-right">외주가공단가</th>
-                  <th className="px-3 py-2.5 text-right">관리</th>
+                  <th className="px-2 py-1.5 w-[18%]">작업공정 / 표준시간</th>
+                  <th className="px-1.5 py-1.5 text-right w-[10%]">외주가공단가</th>
+                  <th className="px-1.5 py-1.5 text-right w-[6%]">관리</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -463,60 +449,60 @@ export function Stdcost0002Screen() {
 
                   return (
                     <tr key={b.id} className="hover:bg-gray-50/80">
-                      <td className="px-3 py-2.5">
-                        <div className="font-mono font-bold text-gray-900">
+                      <td className="px-2 py-1.5 truncate" title={`${b.parentItemCode} ${b.parentItemName}`}>
+                        <div className="font-mono font-bold text-gray-900 truncate">
                           {b.parentItemCode}
                         </div>
-                        <div className="text-[10px] text-gray-500 truncate max-w-[120px]">
+                        <div className="text-[10px] text-gray-500 truncate">
                           {b.parentItemName}
                         </div>
                       </td>
 
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-1.5 truncate" title={`${b.childItemCode} ${b.childItemName}`}>
                         <div className="flex items-center gap-1">
                           <span
-                            className={`px-1.5 py-0.2 rounded border text-[9px] font-bold ${
+                            className={`px-1 py-0.2 rounded border text-[8px] font-bold shrink-0 ${
                               TYPE_BADGE[b.childItemType] || TYPE_BADGE.RAW
                             }`}
                           >
                             {b.childItemType}
                           </span>
-                          <span className="font-mono font-bold text-gray-900">
+                          <span className="font-mono font-bold text-gray-900 truncate">
                             {b.childItemCode}
                           </span>
                         </div>
-                        <div className="text-gray-700 font-semibold mt-0.5">
+                        <div className="text-gray-700 font-semibold truncate">
                           {b.childItemName}
                         </div>
                       </td>
 
-                      <td className="px-2.5 py-2.5 text-right font-mono text-gray-700">
+                      <td className="px-1.5 py-1.5 text-right font-mono text-gray-700">
                         {b.netQty} {b.childUnit}
                       </td>
 
-                      <td className="px-2.5 py-2.5 text-right font-mono text-[11px]">
-                        <div className="text-rose-600">Loss {b.lossRate}%</div>
-                        <div className="text-emerald-700 font-bold">수율 {b.yieldRate}%</div>
+                      <td className="px-1.5 py-1.5 text-right font-mono text-[10px]">
+                        <div className="text-rose-600">L {b.lossRate}%</div>
+                        <div className="text-emerald-700 font-bold">Y {b.yieldRate}%</div>
                       </td>
 
-                      <td className="px-3 py-2.5 text-right font-mono bg-purple-50/30">
+                      <td className="px-2 py-1.5 text-right font-mono bg-purple-50/30">
                         <div className="font-extrabold text-[#7c4dff]">
                           {b.stdInputQty.toFixed(4)} {b.childUnit}
                         </div>
-                        <div className="text-[10px] text-gray-500">
+                        <div className="text-[9px] text-gray-500">
                           ≈ ₩{estMatCost.toLocaleString()}
                         </div>
                       </td>
 
-                      <td className="px-3 py-2.5">
+                      <td className="px-2 py-1.5 truncate">
                         {b.workCenterCode ? (
                           <div>
-                            <div className="font-bold text-gray-800 flex items-center gap-1">
-                              <Factory className="size-3 text-emerald-600" />
-                              <span>{b.workCenterName || b.workCenterCode}</span>
+                            <div className="font-bold text-gray-800 flex items-center gap-1 truncate">
+                              <Factory className="size-3 text-emerald-600 shrink-0" />
+                              <span className="truncate">{b.workCenterName || b.workCenterCode}</span>
                             </div>
-                            <div className="font-mono text-[10px] text-gray-500 mt-0.5">
-                              {b.stdWorkHours} {b.timeUnit || "Hr"} (가공비 ₩
+                            <div className="font-mono text-[9px] text-gray-500 truncate">
+                              {b.stdWorkHours} {b.timeUnit || "Hr"} (₩
                               {estProcCost.toLocaleString()})
                             </div>
                           </div>
@@ -525,13 +511,13 @@ export function Stdcost0002Screen() {
                         )}
                       </td>
 
-                      <td className="px-3 py-2.5 text-right">
+                      <td className="px-1.5 py-1.5 text-right truncate">
                         {b.isOutsourced ? (
                           <div>
                             <span className="font-mono font-bold text-amber-700">
                               ₩{b.outsourceUnitCost.toLocaleString()}
                             </span>
-                            <div className="text-[10px] text-gray-500">
+                            <div className="text-[9px] text-gray-500 truncate">
                               {b.outsourceVendor || "외주처"}
                             </div>
                           </div>
@@ -540,21 +526,21 @@ export function Stdcost0002Screen() {
                         )}
                       </td>
 
-                      <td className="px-3 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="px-1.5 py-1.5 text-right">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             onClick={() => openEditModal(b)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
                           >
-                            <Edit2 className="size-3.5" />
+                            <Edit2 className="size-3" />
                           </button>
                           <button
                             onClick={() => handleDeleteBom(b)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
                           >
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3" />
                           </button>
                         </div>
                       </td>

@@ -33,6 +33,7 @@ import {
   deleteStdCostCenterRate,
   searchErpTdaItems,
   importErpTdaItemsToVersion,
+  syncVersionMasterFromErpActuals,
   type StdCostVersionDto,
   type StdMaterialPriceDto,
   type StdCostCenterRateDto,
@@ -294,12 +295,32 @@ export function Stdcost0001Screen() {
     showToast(`✅ ERP 품목 [${erp.itemNo}] '${erp.itemName}' 정보를 불러왔습니다.`);
   };
 
-  const openErpImportModal = async () => {
+  const [erpSyncing, setErpSyncing] = useState(false);
+
+  const handleSyncFromErpActuals = async () => {
+    if (!activeVersion) return;
+    setErpSyncing(true);
+    try {
+      const res = await syncVersionMasterFromErpActuals(activeVersion.versionCode);
+      if (!res.success) {
+        alert(res.error || "ERP 실데이터 연동 실패");
+        return;
+      }
+      showToast(
+        `✅ ERP 실데이터(${res.baseCostYM}) 기준 품목단가 ${res.updatedPriceCount}건 갱신 및 작업장 공정임율 ${res.syncedWorkCenterCount}건 자동 산출 완료!`
+      );
+      loadData(activeVersion.versionCode);
+    } finally {
+      setErpSyncing(false);
+    }
+  };
+
+  const openErpImportModal = () => {
     if (!activeVersion) return;
     setIsErpModalOpen(true);
     setSelectedErpMap({});
     setErpPriceInputMap({});
-    await runErpModalSearch(erpKeyword, erpAssetFilter);
+    setErpItems([]);
   };
 
   const runErpModalSearch = async (kw: string, assetFilter: string) => {
@@ -314,6 +335,15 @@ export function Stdcost0001Screen() {
       });
       if (res.success) {
         setErpItems(res.items);
+        setErpPriceInputMap((prev) => {
+          const next = { ...prev };
+          for (const it of res.items) {
+            if (next[it.itemNo] === undefined && it.erpSuggestedPriceKrw && it.erpSuggestedPriceKrw > 0) {
+              next[it.itemNo] = it.erpSuggestedPriceKrw;
+            }
+          }
+          return next;
+        });
       } else {
         alert(res.error || "ERP 품목 조회 실패");
       }
@@ -503,39 +533,52 @@ export function Stdcost0001Screen() {
     : STATUS_BADGE_MAP.DRAFT;
 
   return (
-    <div className="p-6 max-w-7xl mx-auto space-y-5 text-xs">
-      {/* 1. 상단 타이틀 & 버전 선택 바 */}
-      <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
-        <div className="flex items-start gap-3">
-          <div className="p-2.5 rounded-xl bg-orange-50 text-orange-600 border border-orange-200 shrink-0">
-            <Calculator className="size-5" />
+    <div className="w-full max-w-none h-full flex flex-col overflow-hidden p-2 gap-1.5 text-[11px]">
+      {/* 1. 상단 타이틀 & 인라인 KPI & 버전 선택 바 */}
+      <div className="bg-white rounded-lg border border-gray-200 px-3 py-1.5 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="p-1.5 rounded-lg bg-orange-50 text-orange-600 border border-orange-200 shrink-0">
+            <Calculator className="size-4" />
           </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="px-2 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 font-mono text-[10px] font-bold">
-                STDCOST_0001
-              </span>
-              <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${statusInfo.badge}`}>
-                {statusInfo.label}
-              </span>
-            </div>
-            <h1 className="text-lg font-extrabold text-gray-900 mt-1">
+          <div className="flex items-center gap-2 flex-wrap">
+            <span className="px-1.5 py-0.5 rounded bg-orange-50 text-orange-700 border border-orange-200 font-mono text-[10px] font-bold">
+              STDCOST_0001
+            </span>
+            <h1 className="text-sm font-extrabold text-gray-900">
               표준원가 버전 및 단가/임율 기준정보 관리
             </h1>
-            <p className="text-gray-500 text-[11px] mt-0.5">
-              표준원가 버전별 기준환율, 원부재료 표준단가(외화/부대비용), 공정(작업장)별 직접노무비·제조경비 배부율을 관리합니다.
-            </p>
+            <span className={`px-1.5 py-0.5 rounded border text-[10px] font-bold ${statusInfo.badge}`}>
+              {statusInfo.label}
+            </span>
+          </div>
+        </div>
+
+        {/* 인라인 KPI 요약 */}
+        <div className="hidden xl:flex items-center gap-2 text-[10px]">
+          <div className="px-2 py-0.5 rounded bg-gray-50 border border-gray-200">
+            <span className="text-gray-500">품목 마스터:</span>{" "}
+            <span className="font-mono font-bold text-gray-900">{materials.length}종</span>
+          </div>
+          <div className="px-2 py-0.5 rounded bg-amber-50/70 border border-amber-200">
+            <span className="text-amber-700">외화 품목:</span>{" "}
+            <span className="font-mono font-bold text-amber-800">
+              {materials.filter((m) => m.currency !== "KRW").length}종
+            </span>
+          </div>
+          <div className="px-2 py-0.5 rounded bg-emerald-50/70 border border-emerald-200">
+            <span className="text-emerald-700">등록 공정:</span>{" "}
+            <span className="font-mono font-bold text-emerald-800">{workCenters.length}개</span>
           </div>
         </div>
 
         {/* 버전 선택 및 주요 액션 버튼 */}
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center gap-1.5 bg-gray-50 border border-gray-200 rounded-lg px-2.5 py-1.5">
-            <span className="font-bold text-gray-600 text-[11px]">적용 버전:</span>
+        <div className="flex flex-wrap items-center gap-1.5">
+          <div className="flex items-center gap-1 bg-gray-50 border border-gray-200 rounded-md px-2 py-0.5">
+            <span className="font-bold text-gray-600 text-[10px]">적용 버전:</span>
             <select
               value={activeVersion?.versionCode || ""}
               onChange={(e) => loadData(e.target.value)}
-              className="bg-white border border-gray-300 rounded px-2.5 py-1 font-bold text-gray-900 focus:outline-none focus:border-[#7c4dff]"
+              className="bg-white border border-gray-300 rounded px-1.5 py-0.5 font-bold text-gray-900 text-[11px] focus:outline-none focus:border-[#7c4dff]"
             >
               {versions.map((v) => (
                 <option key={v.versionCode} value={v.versionCode}>
@@ -553,16 +596,16 @@ export function Stdcost0001Screen() {
               }));
               setIsVersionModalOpen(true);
             }}
-            className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold shadow-xs transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold shadow-2xs transition-colors cursor-pointer"
           >
-            <Copy className="size-3.5" />
-            신규/복제 버전 생성 (SP)
+            <Copy className="size-3" />
+            신규/복제 버전 (SP)
           </button>
 
           <button
             onClick={handleToggleConfirm}
             disabled={isPending || !activeVersion}
-            className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border font-bold transition-colors cursor-pointer ${
+            className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-md border font-bold transition-colors cursor-pointer ${
               isConfirmed
                 ? "border-amber-300 bg-amber-50 text-amber-700 hover:bg-amber-100"
                 : "border-emerald-300 bg-emerald-50 text-emerald-700 hover:bg-emerald-100"
@@ -570,11 +613,11 @@ export function Stdcost0001Screen() {
           >
             {isConfirmed ? (
               <>
-                <Unlock className="size-3.5" /> 확정 잠금 해제
+                <Unlock className="size-3" /> 잠금 해제
               </>
             ) : (
               <>
-                <Lock className="size-3.5" /> 버전 확정 마감
+                <Lock className="size-3" /> 확정 마감
               </>
             )}
           </button>
@@ -582,206 +625,136 @@ export function Stdcost0001Screen() {
           <button
             onClick={() => loadData(activeVersion?.versionCode)}
             disabled={isPending}
-            className="inline-flex items-center gap-1 h-8 px-2.5 rounded-lg border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-gray-200 bg-white hover:bg-gray-50 text-gray-700 font-semibold cursor-pointer"
           >
-            <RefreshCw className={`size-3.5 ${isPending ? "animate-spin text-[#7c4dff]" : ""}`} />
+            <RefreshCw className={`size-3 ${isPending ? "animate-spin text-[#7c4dff]" : ""}`} />
             새로고침
           </button>
         </div>
       </div>
 
-      {/* 2. 기준환율 설정 및 SP 원화단가 일괄 재산출 패널 */}
+      {/* 2. 기준환율 설정 및 SP 원화단가 일괄 재산출 바 (1줄 컴팩트) */}
       {activeVersion && (
-        <div className="bg-white rounded-xl border border-gray-200 p-4 shadow-xs space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-gray-100 pb-2.5">
-            <div className="flex items-center gap-2">
-              <Coins className="size-4 text-[#7c4dff]" />
-              <span className="font-bold text-gray-900 text-xs">
-                버전 기본정보 및 적용 기준환율 설정 ({activeVersion.versionCode})
-              </span>
-              <span className="text-[11px] text-gray-500">
-                * 환율 변경 후 [환율 적용 및 원화단가 재산출(SP)] 실행 시 외화 품목의 원화 표준단가가 일괄 재계산됩니다.
-              </span>
+        <div className="bg-white rounded-lg border border-gray-200 px-3 py-1.5 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center gap-2 flex-1">
+            <div className="flex items-center gap-1 text-gray-800 font-bold shrink-0">
+              <Coins className="size-3.5 text-[#7c4dff]" />
+              <span>기준환율 ({activeVersion.versionCode})</span>
             </div>
 
-            <button
-              onClick={handleSaveRatesAndSync}
-              disabled={isPending || isConfirmed}
-              className="inline-flex items-center gap-1.5 h-8 px-3.5 rounded-lg bg-gray-900 hover:bg-gray-800 text-white font-bold disabled:opacity-40 transition-colors cursor-pointer"
-            >
-              <Sparkles className="size-3.5 text-amber-400" />
-              환율 저장 & 원화단가 일괄 재산출 (SP)
-            </button>
-          </div>
-
-          <div className="grid grid-cols-2 sm:grid-cols-6 gap-3">
-            <div className="col-span-2">
-              <label className="block text-[11px] font-bold text-gray-600 mb-1">버전 명칭</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold text-gray-500">버전명</span>
               <input
                 type="text"
                 disabled={isConfirmed}
                 value={rateForm.versionName}
                 onChange={(e) => setRateForm({ ...rateForm, versionName: e.target.value })}
-                className="w-full h-8 rounded-lg border border-gray-300 px-2.5 text-xs font-semibold text-gray-900 disabled:bg-gray-100"
+                className="w-44 h-6 rounded border border-gray-300 px-2 text-[11px] font-semibold text-gray-900 disabled:bg-gray-100"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-blue-700 mb-1">USD 환율 (원/$)</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold text-blue-700">USD</span>
               <input
                 type="number"
                 step="0.1"
                 disabled={isConfirmed}
                 value={rateForm.usdRate}
                 onChange={(e) => setRateForm({ ...rateForm, usdRate: Number(e.target.value) })}
-                className="w-full h-8 rounded-lg border border-blue-200 bg-blue-50/40 px-2.5 font-mono text-xs font-bold text-blue-900 text-right disabled:opacity-60"
+                className="w-20 h-6 rounded border border-blue-200 bg-blue-50/40 px-1.5 font-mono text-[11px] font-bold text-blue-900 text-right disabled:opacity-60"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-emerald-700 mb-1">EUR 환율 (원/€)</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold text-emerald-700">EUR</span>
               <input
                 type="number"
                 step="0.1"
                 disabled={isConfirmed}
                 value={rateForm.eurRate}
                 onChange={(e) => setRateForm({ ...rateForm, eurRate: Number(e.target.value) })}
-                className="w-full h-8 rounded-lg border border-emerald-200 bg-emerald-50/40 px-2.5 font-mono text-xs font-bold text-emerald-900 text-right disabled:opacity-60"
+                className="w-20 h-6 rounded border border-emerald-200 bg-emerald-50/40 px-1.5 font-mono text-[11px] font-bold text-emerald-900 text-right disabled:opacity-60"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-purple-700 mb-1">JPY 환율 (원/1¥)</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold text-purple-700">JPY</span>
               <input
                 type="number"
                 step="0.01"
                 disabled={isConfirmed}
                 value={rateForm.jpyRate}
                 onChange={(e) => setRateForm({ ...rateForm, jpyRate: Number(e.target.value) })}
-                className="w-full h-8 rounded-lg border border-purple-200 bg-purple-50/40 px-2.5 font-mono text-xs font-bold text-purple-900 text-right disabled:opacity-60"
+                className="w-16 h-6 rounded border border-purple-200 bg-purple-50/40 px-1.5 font-mono text-[11px] font-bold text-purple-900 text-right disabled:opacity-60"
               />
             </div>
 
-            <div>
-              <label className="block text-[11px] font-bold text-rose-700 mb-1">CNY 환율 (원/元)</label>
+            <div className="flex items-center gap-1">
+              <span className="text-[10px] font-bold text-rose-700">CNY</span>
               <input
                 type="number"
                 step="0.1"
                 disabled={isConfirmed}
                 value={rateForm.cnyRate}
                 onChange={(e) => setRateForm({ ...rateForm, cnyRate: Number(e.target.value) })}
-                className="w-full h-8 rounded-lg border border-rose-200 bg-rose-50/40 px-2.5 font-mono text-xs font-bold text-rose-900 text-right disabled:opacity-60"
+                className="w-16 h-6 rounded border border-rose-200 bg-rose-50/40 px-1.5 font-mono text-[11px] font-bold text-rose-900 text-right disabled:opacity-60"
               />
             </div>
           </div>
+
+          <button
+            onClick={handleSaveRatesAndSync}
+            disabled={isPending || isConfirmed}
+            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-gray-900 hover:bg-gray-800 text-white font-bold disabled:opacity-40 transition-colors cursor-pointer shrink-0"
+          >
+            <Sparkles className="size-3 text-amber-400" />
+            환율 저장 & 원화단가 재산출 (SP)
+          </button>
         </div>
       )}
 
-      {/* 3. 요약 KPI 스트립 */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>등록 품목 마스터</span>
-            <Package className="size-4 text-blue-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">{materials.length}개 품목</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            원재료 {materials.filter((m) => m.itemType === "RAW").length} · 부재료{" "}
-            {materials.filter((m) => m.itemType === "SUB").length} · 반제품{" "}
-            {materials.filter((m) => m.itemType === "HALF").length} · 완제품{" "}
-            {materials.filter((m) => m.itemType === "FIN").length}
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>외화 수입 원부재료</span>
-            <Coins className="size-4 text-amber-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">
-            {materials.filter((m) => m.currency !== "KRW").length}개 품목
-          </p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            적용 USD {activeVersion?.usdRate.toLocaleString()}원 / JPY {activeVersion?.jpyRate}원
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>등록 공정 (코스트센터)</span>
-            <Factory className="size-4 text-emerald-600" />
-          </div>
-          <p className="text-xl font-black text-gray-900 mt-1">{workCenters.length}개 공정</p>
-          <p className="text-[11px] text-gray-500 mt-0.5">
-            평균 시간당 가공비율:{" "}
-            {workCenters.length > 0
-              ? Math.round(
-                  workCenters.reduce(
-                    (acc, w) => acc + w.directLaborRate + w.varOverheadRate + w.fixOverheadRate,
-                    0
-                  ) / workCenters.length
-                ).toLocaleString()
-              : 0}
-            원/Hr
-          </p>
-        </div>
-
-        <div className="bg-white rounded-xl border border-gray-200 p-3.5 shadow-xs">
-          <div className="flex items-center justify-between text-gray-500 font-semibold">
-            <span>최근 SP 배치 실행</span>
-            <History className="size-4 text-purple-600" />
-          </div>
-          <p className="text-sm font-black text-gray-900 mt-1.5 truncate">
-            {jobLogs[0]?.procName || "실행 이력 없음"}
-          </p>
-          <p className="text-[11px] text-gray-500 mt-1">
-            {jobLogs[0] ? `${jobLogs[0].executedAt} (${jobLogs[0].durationMs}ms)` : "-"}
-          </p>
-        </div>
-      </div>
-
-      {/* 4. 서브 탭 네비게이션 및 데이터 그리드 */}
-      <div className="bg-white rounded-xl border border-gray-200 shadow-xs overflow-hidden">
-        <div className="border-b border-gray-200 px-4 py-3 bg-gray-50/70 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-          <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5">
+      {/* 3. 서브 탭 네비게이션 및 데이터 그리드 */}
+      <div className="bg-white rounded-lg border border-gray-200 shadow-2xs flex-1 min-h-0 flex flex-col overflow-hidden">
+        <div className="border-b border-gray-200 px-3 py-1.5 bg-gray-50/70 shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-md border border-gray-200 bg-white p-0.5">
             <button
               onClick={() => setActiveSubTab("MATERIAL")}
-              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 activeSubTab === "MATERIAL"
-                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  ? "bg-[#7c4dff] text-white shadow-2xs"
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              <Package className="size-3.5" />
+              <Package className="size-3" />
               1. 원부재료 및 품목 표준단가 ({materials.length})
             </button>
             <button
               onClick={() => setActiveSubTab("WORKCENTER")}
-              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 activeSubTab === "WORKCENTER"
-                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  ? "bg-[#7c4dff] text-white shadow-2xs"
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              <Factory className="size-3.5" />
+              <Factory className="size-3" />
               2. 공정별 표준 임율 및 제조경비율 ({workCenters.length})
             </button>
             <button
               onClick={() => setActiveSubTab("LOGS")}
-              className={`px-3.5 py-1.5 rounded-md font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded font-bold transition-colors cursor-pointer flex items-center gap-1 ${
                 activeSubTab === "LOGS"
-                  ? "bg-[#7c4dff] text-white shadow-xs"
+                  ? "bg-[#7c4dff] text-white shadow-2xs"
                   : "text-gray-600 hover:text-gray-900"
               }`}
             >
-              <History className="size-3.5" />
+              <History className="size-3" />
               3. SP 배치 실행 로그 ({jobLogs.length})
             </button>
           </div>
 
           {activeSubTab === "MATERIAL" && (
-            <div className="flex flex-wrap items-center gap-2">
-              <div className="inline-flex rounded-lg border border-gray-200 bg-white p-0.5 text-[11px]">
+            <div className="flex flex-wrap items-center gap-1.5">
+              <div className="inline-flex rounded-md border border-gray-200 bg-white p-0.5 text-[10px]">
                 {[
                   { code: "ALL", label: "전체" },
                   { code: "RAW", label: "원재료" },
@@ -792,7 +765,7 @@ export function Stdcost0001Screen() {
                   <button
                     key={f.code}
                     onClick={() => setItemTypeFilter(f.code)}
-                    className={`px-2.5 py-1 rounded font-bold cursor-pointer ${
+                    className={`px-2 py-0.5 rounded font-bold cursor-pointer ${
                       itemTypeFilter === f.code
                         ? "bg-gray-900 text-white"
                         : "text-gray-600 hover:text-gray-900"
@@ -804,64 +777,84 @@ export function Stdcost0001Screen() {
               </div>
 
               <div className="relative">
-                <Search className="size-3.5 absolute left-2.5 top-2 text-gray-400" />
+                <Search className="size-3 absolute left-2 top-1.5 text-gray-400" />
                 <input
                   type="text"
-                  placeholder="품목코드, 품목명, 거래처 검색..."
+                  placeholder="품목코드, 품목명, 거래처..."
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
-                  className="h-8 pl-8 pr-3 rounded-lg border border-gray-300 bg-white text-xs focus:outline-none focus:border-[#7c4dff]"
+                  className="h-6 pl-6 pr-2 rounded border border-gray-300 bg-white text-[11px] focus:outline-none focus:border-[#7c4dff]"
                 />
               </div>
 
               <button
+                onClick={handleSyncFromErpActuals}
+                disabled={isConfirmed || erpSyncing}
+                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold disabled:opacity-40 cursor-pointer transition-colors"
+                title="ERP 최근 구매입고단가(_TPUBuyingAcc) 및 계정별 실제원가(_TESMCProdFGoodCostResult)로 현재 버전 단가·공정임율을 일괄 갱신합니다."
+              >
+                <Sparkles className="size-3" />
+                {erpSyncing ? "동기화중..." : "ERP 실단가·임율 동기화"}
+              </button>
+
+              <button
                 onClick={openErpImportModal}
                 disabled={isConfirmed}
-                className="inline-flex items-center gap-1.5 h-8 px-3 rounded-lg border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold disabled:opacity-40 cursor-pointer transition-colors"
+                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-indigo-200 bg-indigo-50 hover:bg-indigo-100 text-indigo-700 font-bold disabled:opacity-40 cursor-pointer transition-colors"
               >
-                <Database className="size-3.5" /> ERP 품목 불러오기 (duksan_TDAItem)
+                <Database className="size-3" /> ERP 품목 불러오기
               </button>
 
               <button
                 onClick={openCreateMaterialModal}
                 disabled={isConfirmed}
-                className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
               >
-                <Plus className="size-3.5" /> 품목 단가 등록
+                <Plus className="size-3" /> 품목 단가 등록
               </button>
             </div>
           )}
 
           {activeSubTab === "WORKCENTER" && (
-            <button
-              onClick={openCreateWcModal}
-              disabled={isConfirmed}
-              className="inline-flex items-center gap-1 h-8 px-3 rounded-lg bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
-            >
-              <Plus className="size-3.5" /> 공정 임율 등록
-            </button>
+            <div className="flex items-center gap-1.5">
+              <button
+                onClick={handleSyncFromErpActuals}
+                disabled={isConfirmed || erpSyncing}
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded border border-emerald-200 bg-emerald-50 hover:bg-emerald-100 text-emerald-700 font-bold disabled:opacity-40 cursor-pointer transition-colors"
+              >
+                <Sparkles className="size-3" />
+                {erpSyncing ? "산출중..." : "ERP 생산실적·원가 기반 공정임율 자동산출"}
+              </button>
+              <button
+                onClick={openCreateWcModal}
+                disabled={isConfirmed}
+                className="inline-flex items-center gap-1 h-6 px-2.5 rounded bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
+              >
+                <Plus className="size-3" /> 공정 임율 등록
+              </button>
+            </div>
           )}
         </div>
 
         {/* 탭 1: 원부재료 및 품목 표준단가 테이블 */}
         {activeSubTab === "MATERIAL" && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="px-3.5 py-2.5">구분</th>
-                  <th className="px-3.5 py-2.5">품목코드</th>
-                  <th className="px-3.5 py-2.5">품목명 / 규격</th>
-                  <th className="px-3.5 py-2.5 text-center">단위</th>
-                  <th className="px-3.5 py-2.5 text-center">통화</th>
-                  <th className="px-3.5 py-2.5 text-right">외화(기준)단가</th>
-                  <th className="px-3.5 py-2.5 text-right">적용환율</th>
-                  <th className="px-3.5 py-2.5 text-right">부대비용률</th>
-                  <th className="px-3.5 py-2.5 text-right bg-purple-50/60 text-purple-900">
-                    원화 표준단가 (KRW)
+                  <th className="px-2 py-1.5 w-[7%]">구분</th>
+                  <th className="px-2 py-1.5 w-[9%]">품목코드</th>
+                  <th className="px-2 py-1.5 w-[22%]">품목명 / 규격</th>
+                  <th className="px-1.5 py-1.5 text-center w-[5%]">단위</th>
+                  <th className="px-1.5 py-1.5 text-center w-[5%]">통화</th>
+                  <th className="px-2 py-1.5 text-right w-[9%]">외화(기준)단가</th>
+                  <th className="px-2 py-1.5 text-right w-[7%]">적용환율</th>
+                  <th className="px-1.5 py-1.5 text-right w-[6%]">부대율</th>
+                  <th className="px-2 py-1.5 text-right bg-purple-50/60 text-purple-900 w-[11%]">
+                    원화 표준단가
                   </th>
-                  <th className="px-3.5 py-2.5">조달처/생산공정</th>
-                  <th className="px-3.5 py-2.5 text-right">관리</th>
+                  <th className="px-2 py-1.5 w-[13%]">조달처/생산공정</th>
+                  <th className="px-2 py-1.5 text-right w-[6%]">관리</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -869,59 +862,59 @@ export function Stdcost0001Screen() {
                   const typeInfo = ITEM_TYPE_MAP[m.itemType] || ITEM_TYPE_MAP.RAW;
                   return (
                     <tr key={m.id} className="hover:bg-gray-50/80">
-                      <td className="px-3.5 py-2.5">
-                        <span className={`px-2 py-0.5 rounded border text-[10px] font-bold ${typeInfo.badge}`}>
+                      <td className="px-2 py-1.5">
+                        <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${typeInfo.badge}`}>
                           {typeInfo.label}
                         </span>
                       </td>
-                      <td className="px-3.5 py-2.5 font-mono font-bold text-gray-900">
+                      <td className="px-2 py-1.5 font-mono font-bold text-gray-900 truncate" title={m.itemCode}>
                         {m.itemCode}
                       </td>
-                      <td className="px-3.5 py-2.5">
-                        <div className="font-bold text-gray-900">{m.itemName}</div>
-                        {m.spec && <div className="text-[10px] text-gray-400">{m.spec}</div>}
+                      <td className="px-2 py-1.5 truncate" title={`${m.itemName} ${m.spec || ""}`}>
+                        <span className="font-bold text-gray-900">{m.itemName}</span>
+                        {m.spec && <span className="text-[10px] text-gray-400 ml-1.5">({m.spec})</span>}
                       </td>
-                      <td className="px-3.5 py-2.5 text-center font-mono font-semibold text-gray-600">
+                      <td className="px-1.5 py-1.5 text-center font-mono font-semibold text-gray-600">
                         {m.unit}
                       </td>
-                      <td className="px-3.5 py-2.5 text-center">
-                        <span className="px-1.5 py-0.5 rounded bg-gray-100 font-mono text-[10px] font-bold text-gray-700">
+                      <td className="px-1.5 py-1.5 text-center">
+                        <span className="px-1 py-0.5 rounded bg-gray-100 font-mono text-[9px] font-bold text-gray-700">
                           {m.currency}
                         </span>
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-800">
+                      <td className="px-2 py-1.5 text-right font-mono text-gray-800">
                         {m.foreignUnitPrice.toLocaleString()}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-500">
+                      <td className="px-2 py-1.5 text-right font-mono text-gray-500">
                         {m.exchangeRate.toLocaleString()}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono text-gray-500">
+                      <td className="px-1.5 py-1.5 text-right font-mono text-gray-500">
                         {m.importDutyRate}%
                       </td>
-                      <td className="px-3.5 py-2.5 text-right font-mono font-extrabold text-[#7c4dff] bg-purple-50/30">
+                      <td className="px-2 py-1.5 text-right font-mono font-extrabold text-[#7c4dff] bg-purple-50/30">
                         ₩{Math.round(m.stdUnitPriceKrw).toLocaleString()}
                       </td>
-                      <td className="px-3.5 py-2.5 text-gray-600">
-                        <div>{m.vendorName || "-"}</div>
-                        {m.remark && <div className="text-[10px] text-gray-400">{m.remark}</div>}
+                      <td className="px-2 py-1.5 text-gray-600 truncate" title={`${m.vendorName || ""} ${m.remark || ""}`}>
+                        <span>{m.vendorName || "-"}</span>
+                        {m.remark && <span className="text-[10px] text-gray-400 ml-1">({m.remark})</span>}
                       </td>
-                      <td className="px-3.5 py-2.5 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="px-2 py-1.5 text-right">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             onClick={() => openEditMaterialModal(m)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
                             title="수정"
                           >
-                            <Edit2 className="size-3.5" />
+                            <Edit2 className="size-3" />
                           </button>
                           <button
                             onClick={() => handleDeleteMaterial(m)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
                             title="삭제"
                           >
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3" />
                           </button>
                         </div>
                       </td>
@@ -935,22 +928,22 @@ export function Stdcost0001Screen() {
 
         {/* 탭 2: 공정(작업장)별 표준 임율 테이블 */}
         {activeSubTab === "WORKCENTER" && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="px-4 py-2.5">공정코드</th>
-                  <th className="px-4 py-2.5">공정명 (작업장)</th>
-                  <th className="px-4 py-2.5 text-center">시간단위</th>
-                  <th className="px-4 py-2.5 text-right">직접노무비율 (원/Hr)</th>
-                  <th className="px-4 py-2.5 text-right">변동제조경비율 (원/Hr)</th>
-                  <th className="px-4 py-2.5 text-right">고정제조경비율 (원/Hr)</th>
-                  <th className="px-4 py-2.5 text-right bg-emerald-50/60 text-emerald-900">
-                    시간당 총 가공비율
+                  <th className="px-2.5 py-1.5 w-[9%]">공정코드</th>
+                  <th className="px-2.5 py-1.5 w-[16%]">공정명 (작업장)</th>
+                  <th className="px-2 py-1.5 text-center w-[8%]">시간단위</th>
+                  <th className="px-2.5 py-1.5 text-right w-[11%]">직접노무비율</th>
+                  <th className="px-2.5 py-1.5 text-right w-[11%]">변동제조경비율</th>
+                  <th className="px-2.5 py-1.5 text-right w-[11%]">고정제조경비율</th>
+                  <th className="px-2.5 py-1.5 text-right bg-emerald-50/60 text-emerald-900 w-[12%]">
+                    시간당 총가공비율
                   </th>
-                  <th className="px-4 py-2.5 text-right">월 기준 조업시간</th>
-                  <th className="px-4 py-2.5">비고</th>
-                  <th className="px-4 py-2.5 text-right">관리</th>
+                  <th className="px-2 py-1.5 text-right w-[8%]">월기준시간</th>
+                  <th className="px-2.5 py-1.5 w-[8%]">비고</th>
+                  <th className="px-2 py-1.5 text-right w-[6%]">관리</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
@@ -959,48 +952,50 @@ export function Stdcost0001Screen() {
                     w.directLaborRate + w.varOverheadRate + w.fixOverheadRate;
                   return (
                     <tr key={w.id} className="hover:bg-gray-50/80">
-                      <td className="px-4 py-3 font-mono font-bold text-gray-900">
+                      <td className="px-2.5 py-1.5 font-mono font-bold text-gray-900 truncate">
                         {w.workCenterCode}
                       </td>
-                      <td className="px-4 py-3 font-bold text-gray-900">
+                      <td className="px-2.5 py-1.5 font-bold text-gray-900 truncate" title={w.workCenterName}>
                         {w.workCenterName}
                       </td>
-                      <td className="px-4 py-3 text-center">
-                        <span className="px-2 py-0.5 rounded bg-gray-100 font-mono text-[10px] font-bold">
-                          {w.timeUnit === "MCH" ? "MCH (기계시)" : "MH (인시)"}
+                      <td className="px-2 py-1.5 text-center">
+                        <span className="px-1.5 py-0.5 rounded bg-gray-100 font-mono text-[9px] font-bold">
+                          {w.timeUnit === "MCH" ? "MCH(기계)" : "MH(인시)"}
                         </span>
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-blue-700">
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold text-blue-700">
                         ₩{w.directLaborRate.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-teal-700">
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold text-teal-700">
                         ₩{w.varOverheadRate.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-semibold text-amber-700">
+                      <td className="px-2.5 py-1.5 text-right font-mono font-semibold text-amber-700">
                         ₩{w.fixOverheadRate.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50/40">
+                      <td className="px-2.5 py-1.5 text-right font-mono font-extrabold text-emerald-700 bg-emerald-50/40">
                         ₩{totalRate.toLocaleString()}
                       </td>
-                      <td className="px-4 py-3 text-right font-mono text-gray-600">
+                      <td className="px-2 py-1.5 text-right font-mono text-gray-600">
                         {w.stdMonthlyHours.toLocaleString()} Hr
                       </td>
-                      <td className="px-4 py-3 text-gray-500">{w.remark || "-"}</td>
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="px-2.5 py-1.5 text-gray-500 truncate" title={w.remark || ""}>
+                        {w.remark || "-"}
+                      </td>
+                      <td className="px-2 py-1.5 text-right">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             onClick={() => openEditWcModal(w)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-gray-100 text-gray-500 hover:text-[#7c4dff] disabled:opacity-30 cursor-pointer"
                           >
-                            <Edit2 className="size-3.5" />
+                            <Edit2 className="size-3" />
                           </button>
                           <button
                             onClick={() => handleDeleteWc(w)}
                             disabled={isConfirmed}
-                            className="p-1.5 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
+                            className="p-1 rounded hover:bg-red-50 text-gray-500 hover:text-red-600 disabled:opacity-30 cursor-pointer"
                           >
-                            <Trash2 className="size-3.5" />
+                            <Trash2 className="size-3" />
                           </button>
                         </div>
                       </td>
@@ -1014,29 +1009,29 @@ export function Stdcost0001Screen() {
 
         {/* 탭 3: SP 배치 실행 로그 */}
         {activeSubTab === "LOGS" && (
-          <div className="overflow-x-auto">
-            <table className="w-full border-collapse text-left">
-              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+              <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="px-4 py-2.5">실행일시</th>
-                  <th className="px-4 py-2.5">저장 프로시저 (SP)</th>
-                  <th className="px-4 py-2.5">상태</th>
-                  <th className="px-4 py-2.5 text-right">처리건수</th>
-                  <th className="px-4 py-2.5 text-right">소요시간</th>
-                  <th className="px-4 py-2.5">실행 결과 메시지</th>
-                  <th className="px-4 py-2.5">실행자</th>
+                  <th className="px-2.5 py-1.5 w-[14%]">실행일시</th>
+                  <th className="px-2.5 py-1.5 w-[20%]">저장 프로시저 (SP)</th>
+                  <th className="px-2 py-1.5 w-[8%]">상태</th>
+                  <th className="px-2 py-1.5 text-right w-[8%]">처리건수</th>
+                  <th className="px-2 py-1.5 text-right w-[8%]">소요시간</th>
+                  <th className="px-2.5 py-1.5 w-[34%]">실행 결과 메시지</th>
+                  <th className="px-2 py-1.5 w-[8%]">실행자</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {jobLogs.map((l) => (
                   <tr key={l.id} className="hover:bg-gray-50">
-                    <td className="px-4 py-2.5 font-mono text-gray-600">{l.executedAt}</td>
-                    <td className="px-4 py-2.5 font-mono font-bold text-[#7c4dff]">
+                    <td className="px-2.5 py-1.5 font-mono text-gray-600 truncate">{l.executedAt}</td>
+                    <td className="px-2.5 py-1.5 font-mono font-bold text-[#7c4dff] truncate">
                       {l.procName}
                     </td>
-                    <td className="px-4 py-2.5">
+                    <td className="px-2 py-1.5">
                       <span
-                        className={`px-2 py-0.5 rounded text-[10px] font-bold ${
+                        className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
                           l.status === "SUCCESS"
                             ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
                             : "bg-red-50 text-red-700 border border-red-200"
@@ -1045,14 +1040,16 @@ export function Stdcost0001Screen() {
                         {l.status}
                       </span>
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono font-bold">
+                    <td className="px-2 py-1.5 text-right font-mono font-bold">
                       {l.processedCount}건
                     </td>
-                    <td className="px-4 py-2.5 text-right font-mono text-gray-600">
+                    <td className="px-2 py-1.5 text-right font-mono text-gray-600">
                       {l.durationMs} ms
                     </td>
-                    <td className="px-4 py-2.5 text-gray-800">{l.message}</td>
-                    <td className="px-4 py-2.5 font-mono text-gray-500">{l.executedBy}</td>
+                    <td className="px-2.5 py-1.5 text-gray-800 truncate" title={l.message || ""}>
+                      {l.message}
+                    </td>
+                    <td className="px-2 py-1.5 font-mono text-gray-500 truncate">{l.executedBy}</td>
                   </tr>
                 ))}
               </tbody>
@@ -1540,7 +1537,7 @@ export function Stdcost0001Screen() {
       {/* 모달 4: ERP 품목 마스터(dbo.duksan_TDAItem) 조회 및 일괄 가져오기 모달 */}
       {isErpModalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 backdrop-blur-xs p-4">
-          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-5xl max-h-[88vh] flex flex-col overflow-hidden">
+          <div className="bg-white rounded-2xl border border-gray-200 shadow-2xl w-full max-w-7xl max-h-[90vh] flex flex-col overflow-hidden">
             {/* 헤더 */}
             <div className="flex items-center justify-between px-5 py-4 border-b border-gray-200 bg-gray-50/70">
               <div>
@@ -1700,27 +1697,34 @@ export function Stdcost0001Screen() {
                         </td>
                         <td className="py-2 px-3 text-right" onClick={(e) => e.stopPropagation()}>
                           {!it.alreadyRegistered && (
-                            <input
-                              type="number"
-                              min="0"
-                              step="1"
-                              placeholder="0"
-                              value={erpPriceInputMap[it.itemNo] ?? ""}
-                              onChange={(e) => {
-                                const val = Number(e.target.value);
-                                setErpPriceInputMap((prev) => ({
-                                  ...prev,
-                                  [it.itemNo]: val,
-                                }));
-                                if (!selectedErpMap[it.itemNo]) {
-                                  setSelectedErpMap((prev) => ({
+                            <div className="flex flex-col items-end gap-0.5">
+                              <input
+                                type="number"
+                                min="0"
+                                step="1"
+                                placeholder="0"
+                                value={erpPriceInputMap[it.itemNo] ?? it.erpSuggestedPriceKrw ?? ""}
+                                onChange={(e) => {
+                                  const val = Number(e.target.value);
+                                  setErpPriceInputMap((prev) => ({
                                     ...prev,
-                                    [it.itemNo]: it,
+                                    [it.itemNo]: val,
                                   }));
-                                }
-                              }}
-                              className="w-28 h-7 rounded border border-gray-300 px-2 text-right font-mono text-xs focus:outline-none focus:border-indigo-500 bg-white"
-                            />
+                                  if (!selectedErpMap[it.itemNo]) {
+                                    setSelectedErpMap((prev) => ({
+                                      ...prev,
+                                      [it.itemNo]: it,
+                                    }));
+                                  }
+                                }}
+                                className="w-28 h-7 rounded border border-gray-300 px-2 text-right font-mono text-xs focus:outline-none focus:border-indigo-500 bg-white"
+                              />
+                              {it.erpPriceSource && (
+                                <span className="text-[10px] font-semibold text-emerald-600">
+                                  {it.erpPriceSource}
+                                </span>
+                              )}
+                            </div>
                           )}
                         </td>
                       </tr>

@@ -775,7 +775,7 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
     // OLAP 메뉴 및 프로그램 기본 데이터 보장
     if (!currentUser || currentUser.role === "USER") return [];
     const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-    await ensureOlapMenuAndProgram(db);
+    await ensureOlapMenuAndProgram(db, currentUser.database ?? "default");
 
     // db.menu에 등록된 화면들도 db.program에 자동 동기화
     try {

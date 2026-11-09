@@ -549,8 +549,8 @@ export function AdminShell({
         />
 
         {/* 활성 탭 화면 본문 콘텐츠 - 모든 열린 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 (새로고침 방지) */}
-        <main className="flex-1 overflow-y-auto w-full p-4 md:p-6 lg:p-8 bg-[var(--background)]">
-          <div className="mx-auto w-full max-w-7xl">
+        <main className="flex-1 overflow-y-auto w-full px-3 py-2 md:px-4 md:py-2.5 bg-[var(--background)]">
+          <div className="w-full max-w-none">
             {tabs.map((tab) => {
               const isActive = tab.href === activeHref;
 

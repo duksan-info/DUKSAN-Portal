@@ -295,31 +295,28 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
   }
 
   return (
-    <div className="space-y-6">
-      {/* 화면 헤더 및 빠른 전환 탭 */}
-      <div className="flex flex-col gap-4 border-b border-[var(--line)] pb-5 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <div className="flex items-center gap-2">
-            <span className="text-xs font-bold uppercase tracking-wider text-[var(--brand)] bg-[var(--brand)]/10 px-2 py-0.5 rounded">
-              System Management
-            </span>
-          </div>
-          <h1 className="mt-1.5 text-2xl font-black text-[var(--foreground)] tracking-tight">
+    <div className="space-y-1.5">
+      {/* 화면 헤더 및 빠른 전환 탭 (컴팩트 1줄 구성) */}
+      <div className="flex flex-col gap-1.5 border-b border-[var(--line)] pb-1.5 sm:flex-row sm:items-center sm:justify-between">
+        <div className="flex flex-wrap items-baseline gap-2">
+          <span className="text-[10px] font-bold uppercase tracking-wider text-[var(--brand)] bg-[var(--brand)]/10 px-2 py-0.5 rounded">
+            System
+          </span>
+          <h1 className="text-base font-black text-[var(--foreground)] tracking-tight">
             프로그램 등록 관리
           </h1>
-          <p className="mt-1 text-xs text-[var(--muted)]">
-            화면(프로그램) 자체의 업무 도메인(영업 sale, 생산 product, 재무 finance, 실험실 lab 등)을 구분하여 관리합니다. 등록된 화면은 [메뉴 트리 구성] 화면에서 메뉴 기능 및 프로세스 폴더에 배치할 수 있습니다.
-          </p>
+          <span className="text-[11px] text-[var(--muted)] hidden xl:inline">
+            업무 도메인별 화면 마스터 관리 및 메뉴 트리 연결 현황
+          </span>
         </div>
 
         {/* 탭 네비게이션 & 주요 액션 */}
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 상단 탭 전환기 */}
+        <div className="flex flex-wrap items-center gap-1.5">
           <div className="inline-flex rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs font-semibold">
             <button
-              className="inline-flex items-center gap-1.5 rounded-md bg-[var(--surface)] px-3 py-1.5 font-bold text-[var(--brand)] shadow-sm cursor-default"
+              className="inline-flex items-center gap-1 rounded-md bg-[var(--surface)] px-2.5 py-1 font-bold text-[var(--brand)] shadow-xs cursor-default text-[11px]"
             >
-              <AppWindow className="size-3.5" />
+              <AppWindow className="size-3" />
               1. 프로그램 등록
             </button>
             <button
@@ -328,9 +325,9 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                 if (trigger) trigger.click();
                 else router.push("/admin/menus");
               }}
-              className="inline-flex items-center gap-1.5 rounded-md px-3 py-1.5 text-[var(--muted)] hover:text-[var(--foreground)] transition-colors cursor-pointer"
+              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[var(--muted)] hover:text-[var(--foreground)] transition-colors cursor-pointer text-[11px]"
             >
-              <FolderTree className="size-3.5" />
+              <FolderTree className="size-3" />
               2. 메뉴 트리 구성
             </button>
           </div>
@@ -338,210 +335,194 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
           <button
             onClick={loadData}
             disabled={isPending}
-            className="inline-flex items-center gap-1.5 h-9 px-3 text-xs font-semibold rounded-lg border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] transition-colors cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-2.5 text-[11px] font-semibold rounded-lg border border-[var(--line)] bg-[var(--surface)] hover:bg-[var(--surface-soft)] transition-colors cursor-pointer"
             title="새로고침"
           >
-            <RefreshCw className={`size-3.5 ${isPending ? "animate-spin text-[var(--brand)]" : ""}`} />
+            <RefreshCw className={`size-3 ${isPending ? "animate-spin text-[var(--brand)]" : ""}`} />
             새로고침
           </button>
 
           <button
             onClick={openCreateModal}
-            className="inline-flex items-center gap-1.5 h-9 px-4 text-xs font-bold rounded-lg bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)] transition-colors shadow-sm cursor-pointer"
+            className="inline-flex items-center gap-1 h-7 px-3 text-[11px] font-bold rounded-lg bg-[var(--brand)] text-white hover:bg-[var(--brand-strong)] transition-colors shadow-xs cursor-pointer"
           >
-            <Plus className="size-4" />
+            <Plus className="size-3.5" />
             신규 프로그램 등록
           </button>
         </div>
       </div>
 
-      {/* 요약 통계 카드 */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">전체 등록 프로그램</span>
-            <AppWindow className="size-4 text-[var(--brand)]" />
+      {/* 요약 통계 + 검색/필터 통합 컴팩트 바 */}
+      <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] px-2.5 py-1.5 space-y-1.5 shadow-2xs">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          {/* 좌측: 4개 요약 배지 */}
+          <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 py-1">
+              <AppWindow className="size-3.5 text-[var(--brand)]" />
+              <span className="text-[var(--muted)] font-medium">전체</span>
+              <strong className="font-black text-[var(--foreground)]">{stats.total}개</strong>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-500/20 bg-emerald-500/5 px-2.5 py-1">
+              <FolderTree className="size-3.5 text-emerald-500" />
+              <span className="text-[var(--muted)] font-medium">메뉴배치</span>
+              <strong className="font-black text-emerald-600 dark:text-emerald-400">{stats.attached}개</strong>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/20 bg-amber-500/5 px-2.5 py-1">
+              <AlertCircle className="size-3.5 text-amber-500" />
+              <span className="text-[var(--muted)] font-medium">미배치</span>
+              <strong className="font-black text-amber-600 dark:text-amber-400">{stats.unattached}개</strong>
+            </div>
+            <div className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 py-1">
+              <CheckCircle2 className="size-3.5 text-[var(--brand)]" />
+              <span className="text-[var(--muted)] font-medium">URL매핑</span>
+              <strong className="font-black text-[var(--foreground)]">
+                {stats.total > 0 ? Math.round((stats.withPath / stats.total) * 100) : 0}%
+              </strong>
+            </div>
           </div>
-          <p className="mt-2 text-2xl font-black text-[var(--foreground)]">{stats.total}개</p>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">시스템 전체 화면 마스터</p>
-        </div>
 
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">메뉴 트리 배치됨</span>
-            <FolderTree className="size-4 text-emerald-500" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-emerald-600 dark:text-emerald-400">{stats.attached}개</p>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">사이드바 메뉴 트리에 노출</p>
-        </div>
+          {/* 우측: 검색창 + 배치상태 + 업무구분 셀렉트 */}
+          <div className="flex flex-wrap items-center gap-1.5 flex-1 justify-end min-w-[260px]">
+            <div className="relative flex-1 max-w-xs min-w-[180px]">
+              <Search className="absolute left-2.5 top-2 size-3.5 text-[var(--muted)]" />
+              <input
+                type="text"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                placeholder="프로그램명, 코드, 모듈, URL 검색..."
+                className="w-full h-7 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] pl-8 pr-6 text-[11px] text-[var(--foreground)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--brand)]"
+              />
+              {searchQuery && (
+                <button
+                  onClick={() => setSearchQuery("")}
+                  className="absolute right-2 top-1.5 text-[var(--muted)] hover:text-[var(--foreground)]"
+                >
+                  <X className="size-3.5" />
+                </button>
+              )}
+            </div>
 
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">미배치 프로그램</span>
-            <AlertCircle className="size-4 text-amber-500" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-amber-600 dark:text-amber-400">{stats.unattached}개</p>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">메뉴 트리에 미연결 상태</p>
-        </div>
+            <div className="flex items-center gap-0.5 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-[11px]">
+              <button
+                onClick={() => setStatusFilter("ALL")}
+                className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
+                  statusFilter === "ALL"
+                    ? "bg-[var(--surface)] text-[var(--brand)] shadow-2xs font-bold"
+                    : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                전체({programs.length})
+              </button>
+              <button
+                onClick={() => setStatusFilter("ATTACHED")}
+                className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
+                  statusFilter === "ATTACHED"
+                    ? "bg-[var(--surface)] text-emerald-600 dark:text-emerald-400 shadow-2xs font-bold"
+                    : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                배치({stats.attached})
+              </button>
+              <button
+                onClick={() => setStatusFilter("UNATTACHED")}
+                className={`rounded px-2 py-0.5 font-semibold transition-colors cursor-pointer ${
+                  statusFilter === "UNATTACHED"
+                    ? "bg-[var(--surface)] text-amber-600 dark:text-amber-400 shadow-2xs font-bold"
+                    : "text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                미배치({stats.unattached})
+              </button>
+            </div>
 
-        <div className="rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--muted)]">URL 경로 매핑률</span>
-            <CheckCircle2 className="size-4 text-[var(--brand)]" />
-          </div>
-          <p className="mt-2 text-2xl font-black text-[var(--foreground)]">
-            {stats.total > 0 ? Math.round((stats.withPath / stats.total) * 100) : 0}%
-          </p>
-          <p className="mt-1 text-[11px] text-[var(--muted)]">{stats.withPath}개 화면 경로 연결됨</p>
-        </div>
-      </div>
-
-      {/* 검색 및 필터 바 */}
-      <div className="flex flex-col gap-3 rounded-xl border border-[var(--line)] bg-[var(--surface)] p-4 sm:flex-row sm:items-center sm:justify-between">
-        <div className="relative flex-1 min-w-[240px]">
-          <Search className="absolute left-3 top-2.5 size-4 text-[var(--muted)]" />
-          <input
-            type="text"
-            value={searchQuery}
-            onChange={(e) => setSearchQuery(e.target.value)}
-            placeholder="프로그램명, 코드, 업무구분(sale, product 등), URL 검색..."
-            className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] pl-9 pr-3 text-xs text-[var(--foreground)] placeholder-[var(--muted)] focus:outline-none focus:border-[var(--brand)]"
-          />
-          {searchQuery && (
-            <button
-              onClick={() => setSearchQuery("")}
-              className="absolute right-2.5 top-2.5 text-[var(--muted)] hover:text-[var(--foreground)]"
+            <select
+              value={categoryFilter}
+              onChange={(e) => setCategoryFilter(e.target.value)}
+              className="h-7 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2 text-[11px] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)] font-semibold"
             >
-              <X className="size-4" />
-            </button>
-          )}
+              <option value="ALL">전체 업무 구분</option>
+              {PROGRAM_CATEGORIES.map((c) => (
+                <option key={c.code} value={c.code}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          {/* 상태 필터 */}
-          <div className="flex items-center gap-1 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] p-0.5 text-xs">
-            <button
-              onClick={() => setStatusFilter("ALL")}
-              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
-                statusFilter === "ALL"
-                  ? "bg-[var(--surface)] text-[var(--brand)] shadow-sm font-bold"
-                  : "text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              전체 ({programs.length})
-            </button>
-            <button
-              onClick={() => setStatusFilter("ATTACHED")}
-              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
-                statusFilter === "ATTACHED"
-                  ? "bg-[var(--surface)] text-emerald-600 dark:text-emerald-400 shadow-sm font-bold"
-                  : "text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              배치됨 ({stats.attached})
-            </button>
-            <button
-              onClick={() => setStatusFilter("UNATTACHED")}
-              className={`rounded-md px-2.5 py-1 font-semibold transition-colors cursor-pointer ${
-                statusFilter === "UNATTACHED"
-                  ? "bg-[var(--surface)] text-amber-600 dark:text-amber-400 shadow-sm font-bold"
-                  : "text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              미배치 ({stats.unattached})
-            </button>
-          </div>
-
-          {/* 프로그램 업무 구분 (Category / Module) 필터 */}
-          <select
-            value={categoryFilter}
-            onChange={(e) => setCategoryFilter(e.target.value)}
-            className="h-8 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2.5 text-xs text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)] font-semibold"
+        {/* 모듈(업무구분)별 빠른 필터 칩 바 */}
+        <div className="flex items-center gap-1 overflow-x-auto pt-1.5 border-t border-[var(--line)]/60 text-[11px]">
+          <span className="text-[10px] font-bold text-[var(--muted)] shrink-0 mr-1">모듈:</span>
+          <button
+            onClick={() => setCategoryFilter("ALL")}
+            className={`px-2 py-0.5 rounded-md font-bold transition-all text-[10px] shrink-0 cursor-pointer ${
+              categoryFilter === "ALL"
+                ? "bg-[var(--brand)] text-white shadow-2xs"
+                : "border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
+            }`}
           >
-            <option value="ALL">전체 업무 구분 (Module)</option>
-            {PROGRAM_CATEGORIES.map((c) => (
-              <option key={c.code} value={c.code}>
-                {c.label}
-              </option>
-            ))}
-          </select>
+            전체 ({programs.length})
+          </button>
+          {PROGRAM_CATEGORIES.map((cat) => {
+            const count = programs.filter(
+              (p) => p.category?.toLowerCase() === cat.code.toLowerCase()
+            ).length;
+            const isSelected = categoryFilter.toLowerCase() === cat.code.toLowerCase();
+            return (
+              <button
+                key={cat.code}
+                onClick={() => setCategoryFilter(isSelected ? "ALL" : cat.code)}
+                className={`px-2 py-0.5 rounded-md font-bold transition-all text-[10px] shrink-0 flex items-center gap-1 cursor-pointer border ${
+                  isSelected
+                    ? `${cat.badgeClass} ring-1 ring-current font-extrabold`
+                    : "border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
+                }`}
+              >
+                <span>{cat.name}</span>
+                <span className="px-1 rounded-full text-[9px] bg-black/10 dark:bg-white/10 font-mono">
+                  {count}
+                </span>
+              </button>
+            );
+          })}
         </div>
       </div>
 
-      {/* 모듈(업무구분)별 빠른 필터 칩 바 */}
-      <div className="flex items-center gap-1.5 overflow-x-auto pb-1 text-xs">
-        <span className="text-[11px] font-bold text-[var(--muted)] shrink-0 mr-1">모듈별 바로가기:</span>
-        <button
-          onClick={() => setCategoryFilter("ALL")}
-          className={`px-2.5 py-1 rounded-lg font-bold transition-all text-[11px] shrink-0 cursor-pointer ${
-            categoryFilter === "ALL"
-              ? "bg-[var(--brand)] text-white shadow-sm"
-              : "border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
-          }`}
-        >
-          전체 ({programs.length})
-        </button>
-        {PROGRAM_CATEGORIES.map((cat) => {
-          const count = programs.filter(
-            (p) => p.category?.toLowerCase() === cat.code.toLowerCase()
-          ).length;
-          const isSelected = categoryFilter.toLowerCase() === cat.code.toLowerCase();
-          return (
-            <button
-              key={cat.code}
-              onClick={() => setCategoryFilter(isSelected ? "ALL" : cat.code)}
-              className={`px-2.5 py-1 rounded-lg font-bold transition-all text-[11px] shrink-0 flex items-center gap-1 cursor-pointer border ${
-                isSelected
-                  ? `${cat.badgeClass} ring-2 ring-offset-1 ring-current shadow-sm font-extrabold`
-                  : "border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)] hover:text-[var(--foreground)]"
-              }`}
-            >
-              <span>{cat.name}</span>
-              <span className="font-mono text-[10px] opacity-75">({cat.code})</span>
-              <span className="ml-0.5 px-1.5 py-0.2 rounded-full text-[9px] bg-black/10 dark:bg-white/10 font-mono">
-                {count}
-              </span>
-            </button>
-          );
-        })}
-      </div>
-
-      {/* 프로그램 목록 데이터 테이블 */}
-      <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-sm">
-        <div className="border-b border-[var(--line)] px-5 py-3.5 flex items-center justify-between bg-[var(--surface-soft)]/50">
-          <div className="flex items-center gap-2">
-            <h2 className="text-sm font-bold text-[var(--foreground)]">등록된 프로그램 목록</h2>
-            <span className="rounded-full bg-[var(--brand)]/10 px-2 py-0.5 text-[11px] font-bold text-[var(--brand)]">
+      {/* 프로그램 목록 데이터 테이블 (고밀도 그리드 - 내부 수직 스크롤 제거 및 전체 가로폭 활용) */}
+      <section className="rounded-xl border border-[var(--line)] bg-[var(--surface)] overflow-hidden shadow-xs">
+        <div className="border-b border-[var(--line)] px-3 py-1.5 flex items-center justify-between bg-[var(--surface-soft)]/50">
+          <div className="flex items-center gap-1.5">
+            <h2 className="text-xs font-bold text-[var(--foreground)]">등록된 프로그램 목록</h2>
+            <span className="rounded-full bg-[var(--brand)]/10 px-2 py-0.2 text-[10px] font-bold text-[var(--brand)]">
               {filteredPrograms.length}개
             </span>
           </div>
-          <span className="text-xs text-[var(--muted)]">
-            * 프로그램 자체의 업무 구분(영업, 생산, 재무 등)과 메뉴 트리의 프로세스 배치는 독립적으로 관리됩니다.
+          <span className="text-[11px] text-[var(--muted)] hidden md:inline">
+            * 행을 더블클릭하거나 우측 수정 아이콘을 클릭해 정보를 편집할 수 있습니다.
           </span>
         </div>
 
         <div className="overflow-x-auto">
-          <table className="w-full min-w-[880px] border-collapse text-left text-xs">
+          <table className="w-full border-collapse text-left text-[11px]">
             <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)]">
               <tr>
-                <th className="px-4 py-3 font-semibold w-12 text-center">번호</th>
-                <th className="px-4 py-3 font-semibold w-28">업무 구분</th>
-                <th className="px-4 py-3 font-semibold">프로그램명 (화면명)</th>
-                <th className="px-4 py-3 font-semibold">프로그램 코드</th>
-                <th className="px-4 py-3 font-semibold">개발 표준 폴더 (FE / BE)</th>
-                <th className="px-4 py-3 font-semibold">실행 URL 경로</th>
-                <th className="px-4 py-3 font-semibold">메뉴 트리 소속</th>
-                <th className="px-4 py-3 font-semibold text-center w-20">순서</th>
-                <th className="px-4 py-3 font-semibold text-right w-28">관리</th>
+                <th className="px-2.5 py-1.5 font-semibold w-10 text-center">No</th>
+                <th className="px-2.5 py-1.5 font-semibold w-32">업무 구분</th>
+                <th className="px-2.5 py-1.5 font-semibold">프로그램명 (화면명)</th>
+                <th className="px-2.5 py-1.5 font-semibold w-44">프로그램 코드</th>
+                <th className="px-2.5 py-1.5 font-semibold">표준 폴더 (FE / BE)</th>
+                <th className="px-2.5 py-1.5 font-semibold">실행 URL 경로</th>
+                <th className="px-2.5 py-1.5 font-semibold">메뉴 트리 소속</th>
+                <th className="px-2 py-1.5 font-semibold text-center w-14">순서</th>
+                <th className="px-2.5 py-1.5 font-semibold text-right w-20">관리</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-[var(--line)]">
               {filteredPrograms.length === 0 ? (
                 <tr>
-                  <td colSpan={9} className="px-4 py-12 text-center text-[var(--muted)]">
-                    <AppWindow className="size-8 mx-auto mb-2 opacity-40" />
-                    <p className="font-semibold text-sm">일치하는 프로그램이 없습니다.</p>
-                    <p className="text-xs mt-1">검색어를 변경하거나 우측 상단에서 새 프로그램을 등록해 보세요.</p>
+                  <td colSpan={9} className="px-4 py-10 text-center text-[var(--muted)]">
+                    <AppWindow className="size-7 mx-auto mb-1.5 opacity-40" />
+                    <p className="font-semibold text-xs">일치하는 프로그램이 없습니다.</p>
                   </td>
                 </tr>
               ) : (
@@ -551,91 +532,80 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                   return (
                     <tr
                       key={prog.id}
+                      onDoubleClick={() => openEditModal(prog)}
                       className="hover:bg-[var(--surface-soft)]/70 transition-colors group"
                     >
-                      <td className="px-4 py-3 text-center font-mono text-[var(--muted)]">
+                      <td className="px-2.5 py-1 text-center font-mono text-[var(--muted)]">
                         {idx + 1}
                       </td>
 
                       {/* 업무 구분 (Category / Module) */}
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-1 whitespace-nowrap">
                         {catInfo ? (
-                          <span className={`inline-flex items-center rounded-md border px-2 py-0.5 text-[11px] font-bold ${catInfo.badgeClass}`}>
+                          <span className={`inline-flex items-center rounded border px-1.5 py-0.5 text-[10px] font-bold ${catInfo.badgeClass}`}>
                             {catInfo.name} ({catInfo.code})
                           </span>
                         ) : (
-                          <span className="inline-flex items-center rounded-md border border-gray-400/20 bg-gray-400/10 px-2 py-0.5 text-[10px] text-[var(--muted)]">
+                          <span className="inline-flex items-center rounded border border-gray-400/20 bg-gray-400/10 px-1.5 py-0.5 text-[10px] text-[var(--muted)]">
                             미지정
                           </span>
                         )}
                       </td>
 
-                      {/* 프로그램명 & 아이콘 */}
-                      <td className="px-4 py-3">
-                        <div className="flex items-center gap-2">
-                          <div className="flex size-7 shrink-0 items-center justify-center rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] text-[var(--brand)]">
-                            <AppWindow className="size-3.5" />
-                          </div>
-                          <div className="flex flex-col min-w-0">
-                            <span className="font-bold text-sm text-[var(--foreground)] truncate">
-                              {prog.name}
-                            </span>
-                            {prog.icon && (
-                              <span className="text-[10px] text-[var(--brand)] font-medium">
-                                Icon: {prog.icon}
-                              </span>
-                            )}
-                          </div>
+                      {/* 프로그램명 & 아이콘 (컴팩트 1줄) */}
+                      <td className="px-2.5 py-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <AppWindow className="size-3.5 text-[var(--brand)] shrink-0" />
+                          <span className="font-bold text-xs text-[var(--foreground)] whitespace-nowrap">
+                            {prog.name}
+                          </span>
                         </div>
                       </td>
 
                       {/* 프로그램 코드 */}
-                      <td className="px-4 py-3 font-mono">
-                        <span className="inline-flex items-center rounded-md border border-[var(--line)] bg-[var(--surface-soft)] px-2 py-0.5 text-xs font-semibold text-[var(--foreground)]">
+                      <td className="px-2.5 py-1 font-mono whitespace-nowrap">
+                        <span className="inline-flex items-center rounded border border-[var(--line)] bg-[var(--surface-soft)] px-1.5 py-0.5 text-[11px] font-semibold text-[var(--foreground)]">
                           {prog.code}
                         </span>
                       </td>
 
-                      {/* 개발 표준 폴더 (FE / BE) */}
-                      <td className="px-4 py-3">
-                        <div className="flex flex-col gap-1 text-[11px] font-mono">
-                          <div className="flex items-center gap-1.5 text-blue-600 dark:text-blue-400">
-                            <span className="font-bold text-[9px] px-1 rounded bg-blue-500/10 border border-blue-500/20">FE</span>
-                            <span className="truncate max-w-[170px]" title={`src/components/erp/screens/${modKey}/`}>
-                              screens/{modKey}/
-                            </span>
-                          </div>
-                          <div className="flex items-center gap-1.5 text-emerald-600 dark:text-emerald-400">
-                            <span className="font-bold text-[9px] px-1 rounded bg-emerald-500/10 border border-emerald-500/20">BE</span>
-                            <span className="truncate max-w-[170px]" title={`src/app/actions/${modKey}/`}>
-                              actions/{modKey}/
-                            </span>
-                          </div>
+                      {/* 개발 표준 폴더 (FE / BE 1줄 배지) */}
+                      <td className="px-2.5 py-1 whitespace-nowrap">
+                        <div className="inline-flex items-center gap-1.5 font-mono text-[10px]">
+                          <span className="text-blue-600 dark:text-blue-400" title={`src/components/erp/screens/${modKey}/`}>
+                            <b className="px-1 rounded bg-blue-500/10 border border-blue-500/20 mr-0.5">FE</b>
+                            screens/{modKey}
+                          </span>
+                          <span className="text-slate-300">|</span>
+                          <span className="text-emerald-600 dark:text-emerald-400" title={`src/app/actions/${modKey}/`}>
+                            <b className="px-1 rounded bg-emerald-500/10 border border-emerald-500/20 mr-0.5">BE</b>
+                            actions/{modKey}
+                          </span>
                         </div>
                       </td>
 
                       {/* 실행 URL 경로 */}
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-1 whitespace-nowrap">
                         {prog.path ? (
-                          <div className="flex items-center gap-1.5 text-[var(--muted)] hover:text-[var(--brand)] transition-colors">
-                            <span className="font-mono text-xs truncate max-w-[200px]">{prog.path}</span>
-                          </div>
+                          <span className="font-mono text-[11px] text-[var(--muted)]" title={prog.path}>
+                            {prog.path}
+                          </span>
                         ) : (
-                          <span className="text-xs text-[var(--muted)] italic">미지정</span>
+                          <span className="text-[11px] text-[var(--muted)] italic">미지정</span>
                         )}
                       </td>
 
                       {/* 메뉴 트리 소속 */}
-                      <td className="px-4 py-3">
+                      <td className="px-2.5 py-1 whitespace-nowrap">
                         {prog.parentId ? (
-                          <div className="inline-flex items-center gap-1.5 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2.5 py-0.5 text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                            <FolderTree className="size-3" />
+                          <div className="inline-flex items-center gap-1 rounded-full border border-emerald-500/20 bg-emerald-500/10 px-2 py-0.5 text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            <FolderTree className="size-2.5" />
                             <span>{prog.parentName || prog.parentId}</span>
                           </div>
                         ) : (
                           <div className="inline-flex items-center gap-1.5">
-                            <span className="inline-flex items-center gap-1 rounded-full border border-amber-500/30 bg-amber-500/10 px-2 py-0.5 text-[11px] font-semibold text-amber-600 dark:text-amber-400">
-                              미배치(독립)
+                            <span className="inline-flex items-center rounded-full border border-amber-500/30 bg-amber-500/10 px-1.5 py-0.5 text-[10px] font-semibold text-amber-600 dark:text-amber-400">
+                              미배치
                             </span>
                             <button
                               onClick={() => {
@@ -643,34 +613,32 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                                 if (trigger) trigger.click();
                                 else router.push("/admin/menus");
                               }}
-                              className="inline-flex items-center gap-1 text-[11px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
-                              title="메뉴 트리 구성 화면으로 이동하여 프로세스 폴더에 배치"
+                              className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
                             >
-                              <FolderTree className="size-3" />
-                              메뉴 트리에 배치
+                              배치
                             </button>
                           </div>
                         )}
                       </td>
 
                       {/* 정렬 순서 */}
-                      <td className="px-4 py-3 text-center font-mono font-bold text-[var(--muted)]">
+                      <td className="px-2 py-1 text-center font-mono font-bold text-[var(--muted)]">
                         {prog.sortOrder}
                       </td>
 
                       {/* 관리 버튼 */}
-                      <td className="px-4 py-3 text-right">
-                        <div className="inline-flex items-center gap-1">
+                      <td className="px-2.5 py-1 text-right whitespace-nowrap">
+                        <div className="inline-flex items-center gap-0.5">
                           <button
                             onClick={() => openEditModal(prog)}
-                            className="p-1.5 text-[var(--muted)] hover:text-[var(--brand)] rounded hover:bg-[var(--line)] transition-colors cursor-pointer"
+                            className="p-0.5 text-[var(--muted)] hover:text-[var(--brand)] rounded hover:bg-[var(--line)] transition-colors cursor-pointer"
                             title="프로그램 정보 수정"
                           >
                             <Edit2 className="size-3.5" />
                           </button>
                           <button
                             onClick={() => handleDelete(prog)}
-                            className="p-1.5 text-[var(--muted)] hover:text-red-500 rounded hover:bg-red-500/10 transition-colors cursor-pointer"
+                            className="p-0.5 text-[var(--muted)] hover:text-red-500 rounded hover:bg-red-500/10 transition-colors cursor-pointer"
                             title="프로그램 삭제"
                           >
                             <Trash2 className="size-3.5" />

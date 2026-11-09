@@ -197,39 +197,37 @@ export function Stdcost0006Screen() {
   };
 
   return (
-    <div className="flex flex-col gap-4 p-6 bg-slate-50/60 min-h-full text-xs">
+    <div className="flex flex-col gap-2 p-2.5 bg-slate-50/60 h-full overflow-hidden text-[11px]">
       {/* 토스트 알림 */}
       {toastMsg && (
-        <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 text-sm font-medium animate-in fade-in slide-in-from-bottom-3">
-          <CheckCircle2 className="w-4 h-4 text-emerald-400 shrink-0" />
+        <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-slate-900 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-700 text-xs font-medium animate-in fade-in slide-in-from-bottom-3">
+          <CheckCircle2 className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
           <span>{toastMsg}</span>
         </div>
       )}
 
-      {/* 1. 상단 타이틀 및 표준원가 단가 연동 바 */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 bg-white p-5 rounded-2xl border border-slate-200/80 shadow-xs">
-        <div className="flex flex-col gap-1">
-          <div className="flex items-center gap-2">
-            <span className="px-2.5 py-0.5 text-[11px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 rounded-md">
-              STDCOST_0006
-            </span>
-            <span className="px-2.5 py-0.5 text-[11px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded-md flex items-center gap-1">
-              <Database className="w-3 h-3" />
-              ERP SP: dbo._SPUDelvInBuyingAccQuery
-            </span>
-          </div>
-          <h1 className="text-xl font-bold text-slate-900 tracking-tight mt-0.5">
-            ERP 구매외주 입고정산 실적 및 구매단가 조회
+      {/* 1. 상단 타이틀 및 표준원가 단가 연동 바 (고밀도 1줄 구성) */}
+      <div className="flex flex-wrap items-center justify-between gap-2 bg-white px-3.5 py-2 rounded-xl border border-slate-200/80 shadow-2xs">
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="px-2 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+            STDCOST_0006
+          </span>
+          <h1 className="text-sm font-bold text-slate-900 tracking-tight">
+            ERP 구매외주 입고정산 단가 조회
           </h1>
-          <p className="text-xs text-slate-500">
-            ERP 기간계의 구매외주입고정산실적(_SPUDelvInBuyingAccQuery)을 실시간 조회하고, 실제 구매단가를 표준원가 버전에 즉시 반영합니다.
-          </p>
+          <span className="px-2 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded flex items-center gap-1">
+            <Database className="w-3 h-3" />
+            dbo._SPUDelvInBuyingAccQuery
+          </span>
+          <span className="hidden 2xl:inline text-[11px] text-slate-400">
+            | 구매외주입고정산실적 실시간 조회 및 표준원가 단가 연동
+          </span>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex flex-wrap items-center gap-1.5">
           {/* 연동할 표준원가 버전 선택 */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">반영 대상 버전:</span>
+          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+            <span className="text-[10px] font-semibold text-slate-500">반영 버전:</span>
             <select
               value={versionCode}
               onChange={(e) => {
@@ -239,7 +237,7 @@ export function Stdcost0006Screen() {
                   loadData({ versionCode: v });
                 }
               }}
-              className="bg-transparent text-xs font-bold text-slate-900 focus:outline-hidden cursor-pointer"
+              className="bg-transparent text-[11px] font-bold text-slate-900 focus:outline-hidden cursor-pointer"
             >
               {(data?.versions ?? []).map((v) => (
                 <option key={v.versionCode} value={v.versionCode}>
@@ -250,17 +248,17 @@ export function Stdcost0006Screen() {
           </div>
 
           {/* 단가 적용 기준 선택 */}
-          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">단가 기준:</span>
+          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+            <span className="text-[10px] font-semibold text-slate-500">단가 기준:</span>
             <select
               value={priceBasis}
               onChange={(e) =>
                 setPriceBasis(e.target.value as "WEIGHTED_AVG" | "LATEST")
               }
-              className="bg-transparent text-xs font-bold text-indigo-700 focus:outline-hidden cursor-pointer"
+              className="bg-transparent text-[11px] font-bold text-indigo-700 focus:outline-hidden cursor-pointer"
             >
-              <option value="LATEST">최근 입고단가 기준</option>
-              <option value="WEIGHTED_AVG">기간 가중평균단가 기준</option>
+              <option value="LATEST">최근 입고단가</option>
+              <option value="WEIGHTED_AVG">기간 가중평균단가</option>
             </select>
           </div>
 
@@ -268,36 +266,36 @@ export function Stdcost0006Screen() {
             type="button"
             onClick={handleApplyToStdCost}
             disabled={isPending || selectedItemNos.size === 0}
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold shadow-xs transition cursor-pointer disabled:opacity-40"
+            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-40"
           >
-            <Download className="w-3.5 h-3.5" />
-            선택 품목 ({selectedItemNos.size}건) 표준원가 단가 반영
+            <Download className="w-3 h-3" />
+            선택 ({selectedItemNos.size}건) 표준단가 반영
           </button>
         </div>
       </div>
 
-      {/* 2. ERP 스타일 조회조건 및 원화금액계 / 부가세계 / 총액 요약 패널 */}
+      {/* 2. ERP 스타일 조회조건 및 원화금액계 / 부가세계 / 총액 요약 패널 (컴팩트 2행) */}
       <form
         onSubmit={handleSearchSubmit}
-        className="bg-white rounded-2xl border border-slate-200/80 p-4 shadow-xs space-y-3"
+        className="bg-white rounded-xl border border-slate-200/80 px-3 py-2 shadow-2xs space-y-1.5"
       >
-        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-3">
+        <div className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-5 gap-1.5">
           {/* 입고일 기간 */}
-          <div className="xl:col-span-2 flex flex-wrap items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
-            <Calendar className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
-            <span className="font-bold text-slate-700 mr-1">입고일:</span>
+          <div className="xl:col-span-2 flex flex-wrap items-center gap-1 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+            <Calendar className="w-3 h-3 text-indigo-600 shrink-0" />
+            <span className="font-bold text-slate-700">입고일:</span>
             <input
               type="date"
               value={dateFr}
               onChange={(e) => setDateFr(e.target.value)}
-              className="bg-white border border-slate-300 rounded px-2 py-1 font-mono text-xs font-semibold"
+              className="bg-white border border-slate-300 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
             />
             <span className="text-slate-400">~</span>
             <input
               type="date"
               value={dateTo}
               onChange={(e) => setDateTo(e.target.value)}
-              className="bg-white border border-slate-300 rounded px-2 py-1 font-mono text-xs font-semibold"
+              className="bg-white border border-slate-300 rounded px-1.5 py-0.5 font-mono text-[11px] font-semibold"
             />
             <button
               type="button"
@@ -305,9 +303,9 @@ export function Stdcost0006Screen() {
                 setDateFr("2026-11-01");
                 setDateTo("2026-11-30");
               }}
-              className="px-2 py-1 rounded bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-600 cursor-pointer"
+              className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-slate-600 cursor-pointer"
             >
-              11월 전체
+              11월
             </button>
             <button
               type="button"
@@ -315,14 +313,14 @@ export function Stdcost0006Screen() {
                 setDateFr("2026-10-01");
                 setDateTo("2026-11-06");
               }}
-              className="px-2 py-1 rounded bg-white border border-slate-200 hover:bg-slate-100 text-[11px] font-semibold text-slate-600 cursor-pointer"
+              className="px-1.5 py-0.5 rounded bg-white border border-slate-200 hover:bg-slate-100 text-[10px] font-semibold text-slate-600 cursor-pointer"
             >
-              최근 2개월
+              2개월
             </button>
           </div>
 
           {/* 생산사업장 */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
             <span className="font-bold text-slate-600 shrink-0">생산사업장:</span>
             <select
               value={factUnitFilter}
@@ -345,7 +343,7 @@ export function Stdcost0006Screen() {
           </div>
 
           {/* 품목자산분류 */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
             <span className="font-bold text-slate-600 shrink-0">자산분류:</span>
             <select
               value={assetFilter}
@@ -368,7 +366,7 @@ export function Stdcost0006Screen() {
           </div>
 
           {/* 계정구분 */}
-          <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-xl px-3 py-1.5">
+          <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
             <span className="font-bold text-slate-600 shrink-0">회계계정:</span>
             <select
               value={accFilter}
@@ -392,12 +390,12 @@ export function Stdcost0006Screen() {
         </div>
 
         {/* 2행: 검색어 + ERP 합계 표시줄 (전체선택 / 원화금액계 / 원화부가세계 / 총액) */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-2 border-t border-slate-100">
-          <div className="flex items-center gap-2 flex-1 min-w-[280px]">
+        <div className="flex flex-wrap items-center justify-between gap-2 pt-1.5 border-t border-slate-100">
+          <div className="flex items-center gap-1.5 flex-1 min-w-[260px]">
             <button
               type="button"
               onClick={handleToggleSelectAll}
-              className="h-8 px-3 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer shrink-0"
+              className="h-7 px-2.5 rounded-lg border border-slate-300 bg-slate-50 hover:bg-slate-100 font-bold text-slate-700 cursor-pointer shrink-0"
             >
               {selectedItemNos.size > 0 &&
               selectedItemNos.size === (data?.itemSummaries.length ?? 0)
@@ -406,30 +404,30 @@ export function Stdcost0006Screen() {
             </button>
 
             <div className="relative flex-1">
-              <Search className="w-3.5 h-3.5 text-slate-400 absolute left-3 top-1/2 -translate-y-1/2" />
+              <Search className="w-3 h-3 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
               <input
                 type="text"
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
                 placeholder="품명, 품번(ItemNo), 규격, 거래처명, 거래처번호, 입고번호, 발주번호, 담당자 검색..."
-                className="w-full h-8 pl-8 pr-3 rounded-lg border border-slate-300 text-xs focus:outline-hidden focus:border-indigo-500"
+                className="w-full h-7 pl-7 pr-2.5 rounded-lg border border-slate-300 text-[11px] focus:outline-hidden focus:border-indigo-500"
               />
             </div>
 
             <button
               type="submit"
               disabled={isLoading}
-              className="inline-flex items-center gap-1.5 h-8 px-4 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-xs cursor-pointer shrink-0"
+              className="inline-flex items-center gap-1 h-7 px-3 rounded-lg bg-slate-900 hover:bg-slate-800 text-white font-bold text-[11px] cursor-pointer shrink-0"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${isLoading ? "animate-spin" : ""}`} />
+              <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />
               SP 조회
             </button>
           </div>
 
           {/* ERP 화면 상단과 동일한 원화금액계 / 원화부가세계 / 총액 박스 */}
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-              <span className="text-[11px] font-semibold text-slate-500">
+          <div className="flex flex-wrap items-center gap-1.5">
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+              <span className="text-[10px] font-semibold text-slate-500">
                 {selectedTotals.isFilteredBySelection ? "선택 원화금액계" : "원화금액계"}
               </span>
               <span className="font-mono font-extrabold text-slate-900">
@@ -437,17 +435,17 @@ export function Stdcost0006Screen() {
               </span>
             </div>
 
-            <div className="flex items-center gap-2 bg-slate-50 border border-slate-200 rounded-lg px-3 py-1.5">
-              <span className="text-[11px] font-semibold text-slate-500">
-                {selectedTotals.isFilteredBySelection ? "선택 원화부가세계" : "원화부가세계"}
+            <div className="flex items-center gap-1.5 bg-slate-50 border border-slate-200 rounded-lg px-2.5 py-1">
+              <span className="text-[10px] font-semibold text-slate-500">
+                {selectedTotals.isFilteredBySelection ? "선택 부가세계" : "원화부가세계"}
               </span>
               <span className="font-mono font-bold text-slate-700">
                 ₩{Math.round(selectedTotals.sumDomVat).toLocaleString()}
               </span>
             </div>
 
-            <div className="flex items-center gap-2 bg-indigo-50 border border-indigo-200 rounded-lg px-3 py-1.5">
-              <span className="text-[11px] font-bold text-indigo-700">
+            <div className="flex items-center gap-1.5 bg-indigo-50 border border-indigo-200 rounded-lg px-2.5 py-1">
+              <span className="text-[10px] font-bold text-indigo-700">
                 {selectedTotals.isFilteredBySelection ? "선택 총액" : "총액"}
               </span>
               <span className="font-mono font-extrabold text-indigo-900">
@@ -458,80 +456,72 @@ export function Stdcost0006Screen() {
         </div>
       </form>
 
-      {/* 3. 서브 탭 전환 및 데이터 그리드 */}
-      <div className="bg-white rounded-2xl border border-slate-200/80 shadow-xs overflow-hidden flex flex-col flex-1">
-        <div className="px-4 py-3 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
-          <div className="inline-flex rounded-xl border border-slate-200 bg-white p-1">
+      {/* 3. 서브 탭 전환 및 고밀도 데이터 그리드 */}
+      <div className="bg-white rounded-xl border border-slate-200/80 shadow-2xs overflow-hidden flex flex-col flex-1 min-h-0">
+        <div className="px-3 py-1.5 border-b border-slate-200 bg-slate-50/70 flex flex-wrap items-center justify-between gap-2">
+          <div className="inline-flex rounded-lg border border-slate-200 bg-white p-0.5">
             <button
               type="button"
               onClick={() => setActiveTab("DETAIL")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
                 activeTab === "DETAIL"
                   ? "bg-indigo-600 text-white shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <FileSpreadsheet className="w-3.5 h-3.5" />
+              <FileSpreadsheet className="w-3 h-3" />
               1. 구매외주 입고정산 건별 실적 ({data?.totals.rowCount ?? 0}건)
             </button>
             <button
               type="button"
               onClick={() => setActiveTab("SUMMARY")}
-              className={`px-3.5 py-1.5 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${
+              className={`px-2.5 py-1 rounded-md text-[11px] font-bold transition cursor-pointer flex items-center gap-1 ${
                 activeTab === "SUMMARY"
                   ? "bg-indigo-600 text-white shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
               }`}
             >
-              <Coins className="w-3.5 h-3.5" />
+              <Coins className="w-3 h-3" />
               2. 품목별 구매단가 집계 및 표준단가 비교 ({data?.totals.uniqueItemCount ?? 0}개 품목)
             </button>
           </div>
 
-          <div className="text-[11px] text-slate-500">
-            체크박스로 품목을 선택한 후 우측 상단{" "}
-            <strong className="text-indigo-700">[선택 품목 표준원가 단가 반영]</strong>을 클릭하면{" "}
-            <code>STDCOST_0001</code> 단가 마스터에 즉시 반영됩니다.
+          <div className="text-[10px] text-slate-500">
+            체크박스로 품목 선택 후{" "}
+            <strong className="text-indigo-700">[선택 표준단가 반영]</strong> 클릭 시{" "}
+            <code>STDCOST_0001</code> 단가 마스터에 즉시 반영
           </div>
         </div>
 
-        {/* 탭 1: 건별 입고정산 실적 그리드 (ERP 화면과 동일한 컬럼 구조) */}
+        {/* 탭 1: 건별 입고정산 실적 그리드 (단일화면 고정폭) */}
         {activeTab === "DETAIL" && (
-          <div className="overflow-x-auto max-h-[620px]">
-            <table className="w-full border-collapse text-left text-xs whitespace-nowrap">
+          <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
               <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="py-2.5 px-2.5 text-center">선택</th>
-                  <th className="py-2.5 px-2.5 text-center">사업부문</th>
-                  <th className="py-2.5 px-2.5">생산사업장</th>
-                  <th className="py-2.5 px-3">거래처</th>
-                  <th className="py-2.5 px-2.5">거래처번호</th>
-                  <th className="py-2.5 px-2.5 text-center">입고일</th>
-                  <th className="py-2.5 px-2.5">입고번호</th>
-                  <th className="py-2.5 px-2.5 text-center">품목자산분류</th>
-                  <th className="py-2.5 px-2.5">대분류</th>
-                  <th className="py-2.5 px-2.5">중분류</th>
-                  <th className="py-2.5 px-2.5">소분류</th>
-                  <th className="py-2.5 px-2.5">계정</th>
-                  <th className="py-2.5 px-3">품명</th>
-                  <th className="py-2.5 px-2.5">품번</th>
-                  <th className="py-2.5 px-3">규격</th>
-                  <th className="py-2.5 px-2 text-center">단위</th>
-                  <th className="py-2.5 px-2 text-center">통화</th>
-                  <th className="py-2.5 px-3 text-right bg-amber-50/60 text-amber-900">
-                    입고 원화단가
+                  <th className="w-[28px] py-1.5 px-1 text-center">선택</th>
+                  <th className="w-[5.5%] py-1.5 px-1.5">사업장</th>
+                  <th className="w-[9.5%] py-1.5 px-1.5">거래처 (번호)</th>
+                  <th className="w-[6%] py-1.5 px-1.5 text-center">입고일</th>
+                  <th className="w-[7%] py-1.5 px-1.5">입고번호</th>
+                  <th className="w-[8%] py-1.5 px-1.5">자산·소분류·계정</th>
+                  <th className="w-[13%] py-1.5 px-1.5">품명 / 규격</th>
+                  <th className="w-[6%] py-1.5 px-1.5">품번</th>
+                  <th className="w-[3.5%] py-1.5 px-1 text-center">단위</th>
+                  <th className="w-[3.5%] py-1.5 px-1 text-center">통화</th>
+                  <th className="w-[6.5%] py-1.5 px-1.5 text-right bg-amber-50/60 text-amber-900">
+                    입고단가
                   </th>
-                  <th className="py-2.5 px-3 text-right">입고수량</th>
-                  <th className="py-2.5 px-3 text-right">원화공급가액</th>
-                  <th className="py-2.5 px-3 text-right">원화부가세</th>
-                  <th className="py-2.5 px-3 text-right font-extrabold">합계총액</th>
-                  <th className="py-2.5 px-3 text-right bg-indigo-50/60 text-indigo-900">
-                    현행 표준단가
+                  <th className="w-[5.5%] py-1.5 px-1.5 text-right">입고수량</th>
+                  <th className="w-[7%] py-1.5 px-1.5 text-right">원화공급가액</th>
+                  <th className="w-[6%] py-1.5 px-1.5 text-right">부가세</th>
+                  <th className="w-[7%] py-1.5 px-1.5 text-right font-extrabold">합계총액</th>
+                  <th className="w-[6.5%] py-1.5 px-1.5 text-right bg-indigo-50/60 text-indigo-900">
+                    현행표준
                   </th>
-                  <th className="py-2.5 px-2.5">창고 / 담당자</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 leading-tight">
                 {(data?.rows ?? []).map((row) => {
                   const isChecked = selectedItemNos.has(row.itemNo);
                   return (
@@ -545,64 +535,83 @@ export function Stdcost0006Screen() {
                       }`}
                     >
                       <td
-                        className="py-2 px-2.5 text-center"
+                        className="py-1 px-1 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleItemNoSelection(row.itemNo)}
-                          className="size-3.5 accent-indigo-600 cursor-pointer"
+                          className="size-3 accent-indigo-600 cursor-pointer"
                         />
                       </td>
-                      <td className="py-2 px-2.5 text-center text-slate-600">
-                        {row.bizUnitName || "덕산"}
-                      </td>
-                      <td className="py-2 px-2.5 font-semibold text-slate-700">
+                      <td
+                        className="py-1 px-1.5 font-semibold text-slate-700 truncate"
+                        title={`${row.bizUnitName || "덕산"} / ${row.factUnitName} / ${row.whName} (${row.empName})`}
+                      >
                         {row.factUnitName}
                       </td>
-                      <td className="py-2 px-3 font-bold text-slate-800">{row.custName}</td>
-                      <td className="py-2 px-2.5 font-mono text-slate-500">{row.custNo}</td>
-                      <td className="py-2 px-2.5 text-center font-mono text-slate-700">
+                      <td
+                        className="py-1 px-1.5 font-bold text-slate-800 truncate"
+                        title={`${row.custName} (${row.custNo})`}
+                      >
+                        {row.custName}
+                      </td>
+                      <td className="py-1 px-1.5 text-center font-mono text-slate-700">
                         {row.delvInDate}
                       </td>
-                      <td className="py-2 px-2.5 font-mono text-slate-600">{row.delvInNo}</td>
-                      <td className="py-2 px-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
-                          {row.assetName}
-                        </span>
+                      <td
+                        className="py-1 px-1.5 font-mono text-slate-600 truncate"
+                        title={row.delvInNo}
+                      >
+                        {row.delvInNo}
                       </td>
-                      <td className="py-2 px-2.5 text-slate-600">{row.itemLClassName}</td>
-                      <td className="py-2 px-2.5 text-slate-600">{row.itemMClassName}</td>
-                      <td className="py-2 px-2.5 text-slate-500">{row.itemSClassName}</td>
-                      <td className="py-2 px-2.5 font-semibold text-slate-700">{row.accName}</td>
-                      <td className="py-2 px-3 font-bold text-slate-900">{row.itemName}</td>
-                      <td className="py-2 px-2.5 font-mono font-bold text-indigo-700">
+                      <td
+                        className="py-1 px-1.5 text-slate-600 truncate"
+                        title={`${row.assetName} | ${row.itemLClassName}>${row.itemMClassName}>${row.itemSClassName} | ${row.accName}`}
+                      >
+                        <span className="px-1 py-0.2 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                          {row.assetName}
+                        </span>{" "}
+                        <span className="text-[10px]">{row.itemSClassName || row.accName}</span>
+                      </td>
+                      <td
+                        className="py-1 px-1.5 truncate"
+                        title={`${row.itemName} (${row.spec})`}
+                      >
+                        <span className="font-bold text-slate-900">{row.itemName}</span>
+                        {row.spec && (
+                          <span className="ml-1 text-[10px] text-slate-500">({row.spec})</span>
+                        )}
+                      </td>
+                      <td
+                        className="py-1 px-1.5 font-mono font-bold text-indigo-700 truncate"
+                        title={row.itemNo}
+                      >
                         {row.itemNo}
                       </td>
-                      <td className="py-2 px-3 text-slate-600">{row.spec}</td>
-                      <td className="py-2 px-2 text-center font-mono text-slate-700">
+                      <td className="py-1 px-1 text-center font-mono text-slate-700">
                         {row.unitName}
                       </td>
-                      <td className="py-2 px-2 text-center font-mono text-slate-600">
+                      <td className="py-1 px-1 text-center font-mono text-slate-600">
                         {row.currName}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-extrabold text-amber-800 bg-amber-50/30">
-                        ₩{row.domPrice.toLocaleString(undefined, { maximumFractionDigits: 2 })}
+                      <td className="py-1 px-1.5 text-right font-mono font-extrabold text-amber-800 bg-amber-50/30 truncate">
+                        ₩{row.domPrice.toLocaleString(undefined, { maximumFractionDigits: 1 })}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-semibold text-slate-800">
+                      <td className="py-1 px-1.5 text-right font-mono font-semibold text-slate-800 truncate">
                         {row.qty.toLocaleString()}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-800">
+                      <td className="py-1 px-1.5 text-right font-mono text-slate-800 truncate">
                         ₩{Math.round(row.domAmt).toLocaleString()}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono text-slate-500">
+                      <td className="py-1 px-1.5 text-right font-mono text-slate-500 truncate">
                         ₩{Math.round(row.domVat).toLocaleString()}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono font-bold text-slate-900">
+                      <td className="py-1 px-1.5 text-right font-mono font-bold text-slate-900 truncate">
                         ₩{Math.round(row.totDomAmt).toLocaleString()}
                       </td>
-                      <td className="py-2 px-3 text-right font-mono bg-indigo-50/30">
+                      <td className="py-1 px-1.5 text-right font-mono bg-indigo-50/30 truncate">
                         {row.stdUnitPriceKrw !== null ? (
                           <span className="font-bold text-indigo-700">
                             ₩{row.stdUnitPriceKrw.toLocaleString()}
@@ -611,15 +620,12 @@ export function Stdcost0006Screen() {
                           <span className="text-[10px] text-slate-400">미등록</span>
                         )}
                       </td>
-                      <td className="py-2 px-2.5 text-[11px] text-slate-500">
-                        {row.whName} ({row.empName})
-                      </td>
                     </tr>
                   );
                 })}
                 {!isLoading && (data?.rows ?? []).length === 0 && (
                   <tr>
-                    <td colSpan={24} className="py-12 text-center text-slate-400">
+                    <td colSpan={16} className="py-10 text-center text-slate-400">
                       {hasSearched
                         ? "해당 입고일 기간에 조회된 구매외주 입고정산 실적이 없습니다."
                         : "상단 입고일 기간 및 조회 조건을 설정한 후 [SP 조회] 버튼을 클릭하면 ERP 구매외주 입고정산 실적을 조회합니다."}
@@ -633,33 +639,33 @@ export function Stdcost0006Screen() {
 
         {/* 탭 2: 품목별 구매단가 집계 및 표준원가 비교 그리드 */}
         {activeTab === "SUMMARY" && (
-          <div className="overflow-x-auto max-h-[620px]">
-            <table className="w-full border-collapse text-left text-xs whitespace-nowrap">
+          <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0">
+            <table className="w-full table-fixed border-collapse text-left text-[11px]">
               <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="py-2.5 px-3 text-center">선택</th>
-                  <th className="py-2.5 px-3">품번 (ItemNo)</th>
-                  <th className="py-2.5 px-3">품명 / 규격</th>
-                  <th className="py-2.5 px-2.5 text-center">자산 / 계정</th>
-                  <th className="py-2.5 px-2 text-center">단위</th>
-                  <th className="py-2.5 px-2.5 text-right">입고건수</th>
-                  <th className="py-2.5 px-3 text-right">총 입고수량</th>
-                  <th className="py-2.5 px-3 text-right">총 원화공급가액</th>
-                  <th className="py-2.5 px-3 text-right bg-amber-50/60 text-amber-900">
-                    가중평균 단가
+                  <th className="w-[28px] py-1.5 px-1 text-center">선택</th>
+                  <th className="w-[6.5%] py-1.5 px-1.5">품번</th>
+                  <th className="w-[15%] py-1.5 px-1.5">품명 / 규격</th>
+                  <th className="w-[7%] py-1.5 px-1.5 text-center">자산/계정</th>
+                  <th className="w-[3.5%] py-1.5 px-1 text-center">단위</th>
+                  <th className="w-[4.5%] py-1.5 px-1.5 text-right">입고건</th>
+                  <th className="w-[6%] py-1.5 px-1.5 text-right">총수량</th>
+                  <th className="w-[7.5%] py-1.5 px-1.5 text-right">총공급가액</th>
+                  <th className="w-[7%] py-1.5 px-1.5 text-right bg-amber-50/60 text-amber-900">
+                    가중평균단가
                   </th>
-                  <th className="py-2.5 px-3 text-right bg-emerald-50/60 text-emerald-900">
-                    최근 입고단가
+                  <th className="w-[7%] py-1.5 px-1.5 text-right bg-emerald-50/60 text-emerald-900">
+                    최근입고단가
                   </th>
-                  <th className="py-2.5 px-3 text-right">최저 ~ 최고단가</th>
-                  <th className="py-2.5 px-3">최근 입고처 (입고일)</th>
-                  <th className="py-2.5 px-3 text-right bg-indigo-50/60 text-indigo-900">
-                    현행 표준단가
+                  <th className="w-[9.5%] py-1.5 px-1.5 text-right">최저~최고단가</th>
+                  <th className="w-[10.5%] py-1.5 px-1.5">최근 입고처</th>
+                  <th className="w-[6.5%] py-1.5 px-1.5 text-right bg-indigo-50/60 text-indigo-900">
+                    현행표준
                   </th>
-                  <th className="py-2.5 px-3 text-right">단가 차이 (실제 - 표준)</th>
+                  <th className="w-[6.5%] py-1.5 px-1.5 text-right">단가차이</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-100">
+              <tbody className="divide-y divide-slate-100 leading-tight">
                 {(data?.itemSummaries ?? []).map((s) => {
                   const isChecked = selectedItemNos.has(s.itemNo);
                   const comparePrice =
@@ -678,56 +684,56 @@ export function Stdcost0006Screen() {
                       }`}
                     >
                       <td
-                        className="py-2.5 px-3 text-center"
+                        className="py-1 px-2 text-center"
                         onClick={(e) => e.stopPropagation()}
                       >
                         <input
                           type="checkbox"
                           checked={isChecked}
                           onChange={() => toggleItemNoSelection(s.itemNo)}
-                          className="size-3.5 accent-indigo-600 cursor-pointer"
+                          className="size-3 accent-indigo-600 cursor-pointer"
                         />
                       </td>
-                      <td className="py-2.5 px-3 font-mono font-bold text-indigo-700">
+                      <td className="py-1 px-2 font-mono font-bold text-indigo-700">
                         {s.itemNo}
                       </td>
-                      <td className="py-2.5 px-3">
-                        <div className="font-bold text-slate-900">{s.itemName}</div>
-                        <div className="text-[11px] text-slate-500">{s.spec || "-"}</div>
+                      <td className="py-1 px-2">
+                        <span className="font-bold text-slate-900">{s.itemName}</span>
+                        {s.spec && (
+                          <span className="ml-1.5 text-[10px] text-slate-500">({s.spec})</span>
+                        )}
                       </td>
-                      <td className="py-2.5 px-2.5 text-center">
-                        <span className="px-2 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
+                      <td className="py-1 px-2 text-center">
+                        <span className="px-1.5 py-0.5 rounded bg-slate-100 text-slate-700 font-bold text-[10px]">
                           {s.assetName} / {s.accName}
                         </span>
                       </td>
-                      <td className="py-2.5 px-2 text-center font-mono text-slate-700">
+                      <td className="py-1 px-1.5 text-center font-mono text-slate-700">
                         {s.unitName}
                       </td>
-                      <td className="py-2.5 px-2.5 text-right font-mono text-slate-600">
+                      <td className="py-1 px-2 text-right font-mono text-slate-600">
                         {s.receiptCount}건
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-800">
+                      <td className="py-1 px-2 text-right font-mono font-semibold text-slate-800">
                         {s.totalQty.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-semibold text-slate-900">
+                      <td className="py-1 px-2 text-right font-mono font-semibold text-slate-900">
                         ₩{Math.round(s.totalDomAmt).toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-extrabold text-amber-800 bg-amber-50/30">
+                      <td className="py-1 px-2 text-right font-mono font-extrabold text-amber-800 bg-amber-50/30">
                         ₩{s.weightedAvgPriceKrw.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono font-extrabold text-emerald-800 bg-emerald-50/30">
+                      <td className="py-1 px-2 text-right font-mono font-extrabold text-emerald-800 bg-emerald-50/30">
                         ₩{s.latestPriceKrw.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono text-[11px] text-slate-500">
+                      <td className="py-1 px-2 text-right font-mono text-[10px] text-slate-500">
                         ₩{s.minPriceKrw.toLocaleString()} ~ ₩{s.maxPriceKrw.toLocaleString()}
                       </td>
-                      <td className="py-2.5 px-3 text-[11px] text-slate-600">
-                        <div className="font-semibold text-slate-800">{s.latestCustName}</div>
-                        <div className="text-[10px] text-slate-400 font-mono">
-                          {s.latestDelvInDate}
-                        </div>
+                      <td className="py-1 px-2 text-[10px] text-slate-600">
+                        <span className="font-semibold text-slate-800">{s.latestCustName}</span>
+                        <span className="ml-1 text-slate-400 font-mono">({s.latestDelvInDate})</span>
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono bg-indigo-50/30">
+                      <td className="py-1 px-2 text-right font-mono bg-indigo-50/30">
                         {s.stdUnitPriceKrw !== null ? (
                           <span className="font-bold text-indigo-700">
                             ₩{s.stdUnitPriceKrw.toLocaleString()}
@@ -738,7 +744,7 @@ export function Stdcost0006Screen() {
                           </span>
                         )}
                       </td>
-                      <td className="py-2.5 px-3 text-right font-mono">
+                      <td className="py-1 px-2 text-right font-mono">
                         {diff !== null ? (
                           <span
                             className={`font-bold ${
@@ -762,7 +768,7 @@ export function Stdcost0006Screen() {
                 })}
                 {!isLoading && (data?.itemSummaries ?? []).length === 0 && (
                   <tr>
-                    <td colSpan={14} className="py-12 text-center text-slate-400">
+                    <td colSpan={14} className="py-10 text-center text-slate-400">
                       {hasSearched
                         ? "해당 입고일 기간에 집계된 품목별 구매단가 내역이 없습니다."
                         : "상단 입고일 기간 및 조회 조건을 설정한 후 [SP 조회] 버튼을 클릭하면 품목별 구매단가를 집계합니다."}

@@ -47,6 +47,9 @@ export interface StdCostRollupResultDTO {
   mlFixOverheadCost: number;
   mlOutsourceCost: number;
   totalStdUnitCost: number;
+  erpActualUnitCost: number | null;
+  erpActualSource: string | null;
+  erpUnitCostDiff: number | null;
   calculatedAt: string;
 }
 
@@ -134,13 +137,47 @@ export async function getStdCost0003Data(
   const [rollupRaw, bomDetailRaw, jobLogsRaw] = await Promise.all([
     db.$queryRaw<any[]>`
       SELECT
-        id, versionCode, itemCode, itemName, itemType, spec, unit, lowLevelCode, yieldRate,
-        slMaterialCost, slLaborCost, slVarOverheadCost, slFixOverheadCost, slOutsourceCost,
-        mlMaterialCost, mlLaborCost, mlVarOverheadCost, mlFixOverheadCost, mlOutsourceCost,
-        totalStdUnitCost, calculatedAt
-      FROM dbo.DuksanBI_StdCostRollupResult
-      WHERE versionCode = ${versionCode}
-      ORDER BY lowLevelCode ASC, itemCode ASC
+        r.id, r.versionCode, r.itemCode, r.itemName, r.itemType, r.spec, r.unit, r.lowLevelCode, r.yieldRate,
+        r.slMaterialCost, r.slLaborCost, r.slVarOverheadCost, r.slFixOverheadCost, r.slOutsourceCost,
+        r.mlMaterialCost, r.mlLaborCost, r.mlVarOverheadCost, r.mlFixOverheadCost, r.mlOutsourceCost,
+        r.totalStdUnitCost, r.calculatedAt,
+        erpCost.CostYM AS erpCostYM,
+        erpCost.unitProdCost AS erpProdUnitCost,
+        erpBuy.BuyingAccDate AS erpBuyDate,
+        erpBuy.DomPrice AS erpBuyPrice
+      FROM dbo.DuksanBI_StdCostRollupResult r
+      LEFT JOIN dbo._TDAItem ti WITH(NOLOCK)
+        ON ti.CompanySeq = 1 AND ti.ItemNo = r.itemCode
+      OUTER APPLY (
+        SELECT TOP 1
+          RTRIM(K.CostYM) AS CostYM,
+          CASE WHEN MAX(ISNULL(A.ProdQty, 0)) > 0
+               THEN CAST(SUM(A.ProdCost - A.RevProcCost) / MAX(A.ProdQty) AS FLOAT)
+               ELSE 0 END AS unitProdCost
+        FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+        JOIN dbo._TESMDCostKey K WITH(NOLOCK)
+          ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+        WHERE A.CompanySeq = 1
+          AND A.CostUnit = 1
+          AND K.SMCostMng = 5512001
+          AND A.ItemSeq = ti.ItemSeq
+          AND A.ProdQty > 0
+        GROUP BY K.CostYM
+        ORDER BY K.CostYM DESC
+      ) erpCost
+      OUTER APPLY (
+        SELECT TOP 1
+          RTRIM(B.BuyingAccDate) AS BuyingAccDate,
+          CAST(ISNULL(B.DomPrice, B.Price) AS FLOAT) AS DomPrice
+        FROM dbo._TPUBuyingAcc B WITH(NOLOCK)
+        WHERE B.CompanySeq = 1
+          AND B.ItemSeq = ti.ItemSeq
+          AND ISNULL(B.DomPrice, B.Price) > 0
+          AND ISNULL(B.IsReturn, '0') <> '1'
+        ORDER BY B.BuyingAccDate DESC, B.BuyingAccSeq DESC
+      ) erpBuy
+      WHERE r.versionCode = ${versionCode}
+      ORDER BY r.lowLevelCode ASC, r.itemCode ASC
     `,
     db.$queryRaw<any[]>`
       SELECT
@@ -241,29 +278,67 @@ export async function getStdCost0003Data(
   return {
     versions,
     activeVersion,
-    rollupResults: rollupRaw.map((r) => ({
-      id: String(r.id),
-      versionCode: String(r.versionCode),
-      itemCode: String(r.itemCode),
-      itemName: String(r.itemName),
-      itemType: String(r.itemType),
-      spec: r.spec ? String(r.spec) : null,
-      unit: String(r.unit),
-      lowLevelCode: Number(r.lowLevelCode),
-      yieldRate: Number(r.yieldRate),
-      slMaterialCost: Number(r.slMaterialCost),
-      slLaborCost: Number(r.slLaborCost),
-      slVarOverheadCost: Number(r.slVarOverheadCost),
-      slFixOverheadCost: Number(r.slFixOverheadCost),
-      slOutsourceCost: Number(r.slOutsourceCost),
-      mlMaterialCost: Number(r.mlMaterialCost),
-      mlLaborCost: Number(r.mlLaborCost),
-      mlVarOverheadCost: Number(r.mlVarOverheadCost),
-      mlFixOverheadCost: Number(r.mlFixOverheadCost),
-      mlOutsourceCost: Number(r.mlOutsourceCost),
-      totalStdUnitCost: Number(r.totalStdUnitCost),
-      calculatedAt: formatDateTime(r.calculatedAt) ?? "",
-    })),
+    rollupResults: rollupRaw.map((r) => {
+      const totalStdUnitCost = Number(r.totalStdUnitCost || 0);
+      const itemType = String(r.itemType);
+      const prodUnitCost = Number(r.erpProdUnitCost || 0);
+      const buyPrice = Number(r.erpBuyPrice || 0);
+      const costYM = String(r.erpCostYM || "").trim();
+      const buyDate = String(r.erpBuyDate || "").trim();
+
+      let erpActualUnitCost: number | null = null;
+      let erpActualSource: string | null = null;
+
+      if (itemType === "FIN" || itemType === "HALF") {
+        if (prodUnitCost > 0) {
+          erpActualUnitCost = Math.round(prodUnitCost * 100) / 100;
+          erpActualSource = costYM ? `실제원가(${costYM.slice(0, 4)}-${costYM.slice(4, 6)})` : "실제원가";
+        } else if (buyPrice > 0) {
+          erpActualUnitCost = Math.round(buyPrice * 100) / 100;
+          erpActualSource = buyDate ? `입고단가(${buyDate.slice(0, 4)}-${buyDate.slice(4, 6)})` : "입고단가";
+        }
+      } else {
+        if (buyPrice > 0) {
+          erpActualUnitCost = Math.round(buyPrice * 100) / 100;
+          erpActualSource = buyDate ? `입고단가(${buyDate.slice(0, 4)}-${buyDate.slice(4, 6)})` : "입고단가";
+        } else if (prodUnitCost > 0) {
+          erpActualUnitCost = Math.round(prodUnitCost * 100) / 100;
+          erpActualSource = costYM ? `실제원가(${costYM.slice(0, 4)}-${costYM.slice(4, 6)})` : "실제원가";
+        }
+      }
+
+      const erpUnitCostDiff =
+        erpActualUnitCost !== null
+          ? Math.round((erpActualUnitCost - totalStdUnitCost) * 100) / 100
+          : null;
+
+      return {
+        id: String(r.id),
+        versionCode: String(r.versionCode),
+        itemCode: String(r.itemCode),
+        itemName: String(r.itemName),
+        itemType,
+        spec: r.spec ? String(r.spec) : null,
+        unit: String(r.unit),
+        lowLevelCode: Number(r.lowLevelCode),
+        yieldRate: Number(r.yieldRate),
+        slMaterialCost: Number(r.slMaterialCost),
+        slLaborCost: Number(r.slLaborCost),
+        slVarOverheadCost: Number(r.slVarOverheadCost),
+        slFixOverheadCost: Number(r.slFixOverheadCost),
+        slOutsourceCost: Number(r.slOutsourceCost),
+        mlMaterialCost: Number(r.mlMaterialCost),
+        mlLaborCost: Number(r.mlLaborCost),
+        mlVarOverheadCost: Number(r.mlVarOverheadCost),
+        mlFixOverheadCost: Number(r.mlFixOverheadCost),
+        mlOutsourceCost: Number(r.mlOutsourceCost),
+        totalStdUnitCost,
+        erpActualUnitCost,
+        erpActualSource,
+        erpUnitCostDiff,
+        calculatedAt: formatDateTime(r.calculatedAt) ?? "",
+      };
+    }),
     bomCostDetails,
     jobLogs: jobLogsRaw.map((l) => ({
       id: String(l.id),

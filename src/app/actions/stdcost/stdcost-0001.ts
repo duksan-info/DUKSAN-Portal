@@ -647,6 +647,8 @@ export type ErpTdaItemDto = {
   itemMaker: string | null;
   casNo: string | null;
   alreadyRegistered: boolean;
+  erpSuggestedPriceKrw?: number;
+  erpPriceSource?: string | null;
 };
 
 function mapErpAssetToStdItemType(
@@ -666,7 +668,7 @@ function mapErpAssetToStdItemType(
 }
 
 /**
- * ERP 품목 뷰(dbo.duksan_TDAItem)에서 사용 중인 품목 검색
+ * ERP 품목 뷰(dbo.duksan_TDAItem)에서 사용 중인 품목 검색 + ERP 최근 입고정산단가(_TPUBuyingAcc) 및 실제 제조원가(_TESMCProdFGoodCostResult) 자동 매칭
  */
 export async function searchErpTdaItems(params: {
   versionCode: string;
@@ -698,43 +700,77 @@ export async function searchErpTdaItems(params: {
 
     const rows = await db.$queryRaw<any[]>`
       SELECT TOP (${topN})
-        ItemSeq,
-        ItemNo,
-        ItemName,
-        Spec,
-        ItemUnit,
-        AssetSeq,
-        AssetName,
-        ItemClassLName,
-        ItemClassMName,
-        ItemMaker,
-        CasNo
-      FROM dbo.duksan_TDAItem
-      WHERE SMStatus = 2001001
-        AND ItemNo IS NOT NULL
-        AND LTRIM(RTRIM(ItemNo)) <> ''
+        I.ItemSeq,
+        I.ItemNo,
+        I.ItemName,
+        I.Spec,
+        I.ItemUnit,
+        I.AssetSeq,
+        I.AssetName,
+        I.ItemClassLName,
+        I.ItemClassMName,
+        I.ItemMaker,
+        I.CasNo,
+        P.DomPrice AS latestBuyingPrice,
+        P.BuyingAccDate AS latestBuyingDate,
+        C.unitProdCost AS latestUnitProdCost,
+        C.CostYM AS latestCostYM
+      FROM dbo.duksan_TDAItem I
+      OUTER APPLY (
+        SELECT TOP 1
+          CAST(ISNULL(B.DomPrice, B.Price) AS FLOAT) AS DomPrice,
+          B.BuyingAccDate
+        FROM dbo._TPUBuyingAcc B WITH(NOLOCK)
+        WHERE B.CompanySeq = 1
+          AND B.ItemSeq = I.ItemSeq
+          AND ISNULL(B.DomPrice, B.Price) > 0
+          AND ISNULL(B.IsReturn, '0') <> '1'
+        ORDER BY B.BuyingAccDate DESC, B.BuyingAccSeq DESC
+      ) P
+      OUTER APPLY (
+        SELECT TOP 1
+          RTRIM(K.CostYM) AS CostYM,
+          CASE WHEN MAX(ISNULL(R.ProdQty, 0)) > 0
+               THEN CAST(SUM(R.ProdCost - R.RevProcCost) / MAX(R.ProdQty) AS FLOAT)
+               ELSE 0
+          END AS unitProdCost
+        FROM dbo._TESMCProdFGoodCostResult R WITH(NOLOCK)
+        JOIN dbo._TESMDCostKey K WITH(NOLOCK)
+          ON R.CompanySeq = K.CompanySeq AND R.CostKeySeq = K.CostKeySeq
+        WHERE R.CompanySeq = 1
+          AND R.CostUnit = 1
+          AND K.SMCostMng = 5512001
+          AND R.ItemSeq = I.ItemSeq
+          AND R.ProdQty > 0
+        GROUP BY K.CostYM
+        ORDER BY K.CostYM DESC
+      ) C
+      WHERE I.SMStatus = 2001001
+        AND I.ItemNo IS NOT NULL
+        AND LTRIM(RTRIM(I.ItemNo)) <> ''
         AND (
           ${assetFilter} = 'ALL'
-          OR (${assetFilter} = 'RAW' AND AssetSeq = 6)
-          OR (${assetFilter} = 'SUB' AND AssetSeq IN (7, 10, 15, 17))
-          OR (${assetFilter} = 'HALF' AND AssetSeq = 4)
-          OR (${assetFilter} = 'FIN' AND AssetSeq = 2)
-          OR (${assetFilter} = 'GOODS' AND AssetSeq = 1)
-          OR (${assetFilter} = 'FIN_ALL' AND AssetSeq IN (1, 2))
+          OR (${assetFilter} = 'RAW' AND I.AssetSeq = 6)
+          OR (${assetFilter} = 'SUB' AND I.AssetSeq IN (7, 10, 15, 17))
+          OR (${assetFilter} = 'HALF' AND I.AssetSeq = 4)
+          OR (${assetFilter} = 'FIN' AND I.AssetSeq = 2)
+          OR (${assetFilter} = 'GOODS' AND I.AssetSeq = 1)
+          OR (${assetFilter} = 'FIN_ALL' AND I.AssetSeq IN (1, 2))
         )
         AND (
           ${kw} = ''
-          OR ItemNo LIKE ${likeKw}
-          OR ItemName LIKE ${likeKw}
-          OR ISNULL(Spec, '') LIKE ${likeKw}
-          OR ISNULL(CasNo, '') LIKE ${likeKw}
-          OR ISNULL(ItemMaker, '') LIKE ${likeKw}
-          OR ISNULL(ItemClassLName, '') LIKE ${likeKw}
+          OR I.ItemNo LIKE ${likeKw}
+          OR I.ItemName LIKE ${likeKw}
+          OR ISNULL(I.Spec, '') LIKE ${likeKw}
+          OR ISNULL(I.CasNo, '') LIKE ${likeKw}
+          OR ISNULL(I.ItemMaker, '') LIKE ${likeKw}
+          OR ISNULL(I.ItemClassLName, '') LIKE ${likeKw}
         )
       ORDER BY
-        CASE WHEN ItemNo = ${kw} THEN 0 WHEN ItemNo LIKE ${kw + "%"} THEN 1 ELSE 2 END,
-        AssetSeq ASC,
-        ItemNo ASC
+        CASE WHEN I.ItemNo = ${kw} THEN 0 WHEN I.ItemNo LIKE ${kw + "%"} THEN 1 ELSE 2 END,
+        CASE WHEN ISNULL(P.DomPrice, 0) > 0 OR ISNULL(C.unitProdCost, 0) > 0 THEN 0 ELSE 1 END,
+        I.AssetSeq ASC,
+        I.ItemNo ASC
     `;
 
     const items: ErpTdaItemDto[] = rows.map((r) => {
@@ -742,6 +778,33 @@ export async function searchErpTdaItems(params: {
       const assetSeq = Number(r.AssetSeq || 0);
       const assetName = String(r.AssetName || "").trim();
       const rawUnit = String(r.ItemUnit || "KG").trim().toUpperCase();
+      const mappedType = mapErpAssetToStdItemType(assetSeq, assetName);
+
+      const buyingPrice = Number(r.latestBuyingPrice || 0);
+      const buyingDate = String(r.latestBuyingDate || "").trim();
+      const prodCost = Number(r.latestUnitProdCost || 0);
+      const costYM = String(r.latestCostYM || "").trim();
+
+      let erpSuggestedPriceKrw = 0;
+      let erpPriceSource: string | null = null;
+
+      if (mappedType === "HALF" || mappedType === "FIN") {
+        if (prodCost > 0) {
+          erpSuggestedPriceKrw = Math.round(prodCost);
+          erpPriceSource = `제조원가(${costYM.slice(0, 4)}-${costYM.slice(4, 6)})`;
+        } else if (buyingPrice > 0) {
+          erpSuggestedPriceKrw = Math.round(buyingPrice);
+          erpPriceSource = `입고정산(${buyingDate.slice(0, 4)}-${buyingDate.slice(4, 6)})`;
+        }
+      } else {
+        if (buyingPrice > 0) {
+          erpSuggestedPriceKrw = Math.round(buyingPrice);
+          erpPriceSource = `입고정산(${buyingDate.slice(0, 4)}-${buyingDate.slice(4, 6)})`;
+        } else if (prodCost > 0) {
+          erpSuggestedPriceKrw = Math.round(prodCost);
+          erpPriceSource = `제조원가(${costYM.slice(0, 4)}-${costYM.slice(4, 6)})`;
+        }
+      }
 
       return {
         itemSeq: Number(r.ItemSeq || 0),
@@ -751,12 +814,14 @@ export async function searchErpTdaItems(params: {
         itemUnit: rawUnit || "KG",
         assetSeq,
         assetName,
-        mappedItemType: mapErpAssetToStdItemType(assetSeq, assetName),
+        mappedItemType: mappedType,
         itemClassLName: r.ItemClassLName ? String(r.ItemClassLName).trim() : null,
         itemClassMName: r.ItemClassMName ? String(r.ItemClassMName).trim() : null,
         itemMaker: r.ItemMaker ? String(r.ItemMaker).trim() : null,
         casNo: r.CasNo ? String(r.CasNo).trim() : null,
         alreadyRegistered: existingSet.has(itemNo.toUpperCase()),
+        erpSuggestedPriceKrw,
+        erpPriceSource,
       };
     });
 
@@ -888,6 +953,282 @@ export async function importErpTdaItemsToVersion(params: {
         err instanceof Error
           ? err.message
           : "ERP 품목 일괄 등록 중 오류가 발생했습니다.",
+    };
+  }
+}
+
+/**
+ * ERP 조회 데이터(구매입고정산 _TPUBuyingAcc + 생산실적 _TPDSFCWorkReport + 계정별원가 _TESMCProdFGoodCostResult)를
+ * 기반으로 현재 표준원가 버전의 품목 단가 및 공정별 표준 임율을 일괄 동기화/산출합니다.
+ */
+export async function syncVersionMasterFromErpActuals(
+  versionCode: string
+): Promise<{
+  success: boolean;
+  updatedPriceCount: number;
+  syncedWorkCenterCount: number;
+  baseCostYM: string;
+  error?: string;
+}> {
+  const { db } = await resolveStdCostContext();
+
+  try {
+    const verRows = await db.$queryRaw<Array<{ versionCode: string; status: string }>>`
+      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${versionCode}
+    `;
+    if (!verRows[0]) {
+      return {
+        success: false,
+        updatedPriceCount: 0,
+        syncedWorkCenterCount: 0,
+        baseCostYM: "-",
+        error: "버전 정보를 찾을 수 없습니다.",
+      };
+    }
+    if (verRows[0].status === "CONFIRMED") {
+      return {
+        success: false,
+        updatedPriceCount: 0,
+        syncedWorkCenterCount: 0,
+        baseCostYM: "-",
+        error: "확정 마감된 버전은 수정할 수 없습니다.",
+      };
+    }
+
+    // 1. 최신 ERP 원가 마감년월 조회 (_TESMDCostKey)
+    const ymRows = await db.$queryRawUnsafe<Array<{ CostYM: string }>>(`
+      SELECT TOP 1 RTRIM(K.CostYM) AS CostYM
+      FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+      JOIN dbo._TESMDCostKey K WITH(NOLOCK) ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+      WHERE A.CompanySeq = 1
+      ORDER BY K.CostYM DESC;
+    `);
+    const latestYM = ymRows[0]?.CostYM || "202609";
+
+    // 2. 현재 버전에 등록된 품목들의 단가를 ERP 원재료소모원가(_TESMGMatInput) / 수입원가(_TUIImpDelvItem) / 구매정산단가(_TPUBuyingAcc) / 실제제조단가(_TESMCProdFGoodCostResult)로 갱신
+    const updatedPriceCount = await db.$executeRaw`
+      ;WITH ErpPrices AS (
+        SELECT
+          mp.id,
+          mp.itemType,
+          P.DomPrice AS buyingPrice,
+          P.BuyingAccDate,
+          M.matConsumeUnitCost,
+          IMP.impLandedUnitCost,
+          IMP.DelvDate AS impDelvDate,
+          C.unitProdCost
+        FROM dbo.DuksanBI_StdMaterialPrice mp
+        JOIN dbo._TDAItem I WITH(NOLOCK)
+          ON I.CompanySeq = 1 AND I.ItemNo = mp.itemCode
+        OUTER APPLY (
+          SELECT TOP 1
+            CAST(ISNULL(B.DomPrice, B.Price) AS FLOAT) AS DomPrice,
+            B.BuyingAccDate
+          FROM dbo._TPUBuyingAcc B WITH(NOLOCK)
+          WHERE B.CompanySeq = 1
+            AND B.ItemSeq = I.ItemSeq
+            AND ISNULL(B.DomPrice, B.Price) > 0
+            AND ISNULL(B.IsReturn, '0') <> '1'
+          ORDER BY B.BuyingAccDate DESC, B.BuyingAccSeq DESC
+        ) P
+        OUTER APPLY (
+          SELECT
+            CASE WHEN SUM(ISNULL(MI.Qty, 0)) > 0
+                 THEN CAST(SUM(ISNULL(MI.Amt, 0)) / SUM(ISNULL(MI.Qty, 0)) AS FLOAT)
+                 ELSE 0
+            END AS matConsumeUnitCost
+          FROM dbo._TESMGMatInput MI WITH(NOLOCK)
+          JOIN dbo._TESMDCostKey MK WITH(NOLOCK)
+            ON MI.CompanySeq = MK.CompanySeq AND MI.CostKeySeq = MK.CostKeySeq
+          WHERE MI.CompanySeq = 1
+            AND MK.SMCostMng = 5512001
+            AND MK.CostYM = ${latestYM}
+            AND MI.ItemSeq = I.ItemSeq
+            AND ISNULL(MI.Amt, 0) > 0
+        ) M
+        OUTER APPLY (
+          SELECT TOP 1
+            CASE WHEN ISNULL(DI.Qty, 0) > 0
+                 THEN CAST(ISNULL(NULLIF(DI.OKDomAmt, 0), DI.DomAmt) / DI.Qty AS FLOAT)
+                 ELSE 0
+            END AS impLandedUnitCost,
+            D.DelvDate
+          FROM dbo._TUIImpDelvItem DI WITH(NOLOCK)
+          JOIN dbo._TUIImpDelv D WITH(NOLOCK)
+            ON DI.CompanySeq = D.CompanySeq AND DI.DelvSeq = D.DelvSeq
+          WHERE DI.CompanySeq = 1
+            AND DI.ItemSeq = I.ItemSeq
+            AND ISNULL(DI.Qty, 0) > 0
+            AND ISNULL(NULLIF(DI.OKDomAmt, 0), DI.DomAmt) > 0
+          ORDER BY D.DelvDate DESC, DI.DelvSeq DESC
+        ) IMP
+        OUTER APPLY (
+          SELECT
+            CASE WHEN MAX(ISNULL(R.ProdQty, 0)) > 0
+                 THEN CAST(SUM(R.ProdCost - R.RevProcCost) / MAX(R.ProdQty) AS FLOAT)
+                 ELSE 0
+            END AS unitProdCost
+          FROM dbo._TESMCProdFGoodCostResult R WITH(NOLOCK)
+          JOIN dbo._TESMDCostKey K WITH(NOLOCK)
+            ON R.CompanySeq = K.CompanySeq AND R.CostKeySeq = K.CostKeySeq
+          WHERE R.CompanySeq = 1
+            AND R.CostUnit = 1
+            AND K.SMCostMng = 5512001
+            AND K.CostYM = ${latestYM}
+            AND R.ItemSeq = I.ItemSeq
+        ) C
+        WHERE mp.versionCode = ${versionCode}
+          AND (
+            ISNULL(M.matConsumeUnitCost, 0) > 0
+            OR ISNULL(IMP.impLandedUnitCost, 0) > 0
+            OR ISNULL(P.DomPrice, 0) > 0
+            OR ISNULL(C.unitProdCost, 0) > 0
+          )
+      )
+      UPDATE target
+      SET
+        target.currency = 'KRW',
+        target.exchangeRate = 1,
+        target.foreignUnitPrice = ROUND(
+          CASE
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.matConsumeUnitCost, 0) > 0 THEN ep.matConsumeUnitCost
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.impLandedUnitCost, 0) > 0 THEN ep.impLandedUnitCost
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.buyingPrice, 0) > 0 THEN ep.buyingPrice
+            WHEN ISNULL(ep.unitProdCost, 0) > 0 THEN ep.unitProdCost
+            ELSE COALESCE(NULLIF(ep.matConsumeUnitCost, 0), NULLIF(ep.impLandedUnitCost, 0), ep.buyingPrice)
+          END, 0
+        ),
+        target.stdUnitPriceKrw = ROUND(
+          CASE
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.matConsumeUnitCost, 0) > 0 THEN ep.matConsumeUnitCost
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.impLandedUnitCost, 0) > 0 THEN ep.impLandedUnitCost
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.buyingPrice, 0) > 0 THEN ep.buyingPrice
+            WHEN ISNULL(ep.unitProdCost, 0) > 0 THEN ep.unitProdCost
+            ELSE COALESCE(NULLIF(ep.matConsumeUnitCost, 0), NULLIF(ep.impLandedUnitCost, 0), ep.buyingPrice)
+          END, 0
+        ),
+        target.remark = CONCAT(
+          N'ERP 실데이터 자동연동 (',
+          CASE
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.matConsumeUnitCost, 0) > 0 THEN CONCAT(N'소모원가:', ${latestYM})
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.impLandedUnitCost, 0) > 0 THEN CONCAT(N'수입원가:', ep.impDelvDate)
+            WHEN ep.itemType IN ('RAW', 'SUB') AND ISNULL(ep.buyingPrice, 0) > 0 THEN CONCAT(N'입고정산:', ep.BuyingAccDate)
+            ELSE CONCAT(N'계정별원가:', ${latestYM})
+          END,
+          N')'
+        ),
+        target.updatedAt = GETDATE()
+      FROM dbo.DuksanBI_StdMaterialPrice target
+      INNER JOIN ErpPrices ep ON target.id = ep.id;
+    `;
+
+    // 3. ERP 계정별 실제원가(_TESMCProdFGoodCostResult) 및 생산실적(_TPDSFCWorkReport) 기반 시간당 공정임율 산출
+    const costPoolRows = await db.$queryRawUnsafe<
+      Array<{
+        directLaborAmt: number;
+        directOhAmt: number;
+        indirectAmt: number;
+        totalWorkHours: number;
+      }>
+    >(`
+      SELECT
+        ISNULL(SUM(CASE WHEN C.CostAccName LIKE N'%급여%' OR C.CostAccName LIKE N'%상여%' OR C.CostAccName LIKE N'%퇴직%' OR C.CostAccName LIKE N'%잡급%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END), 0) AS directLaborAmt,
+        ISNULL(SUM(CASE WHEN (C.CostAccName NOT LIKE N'%재료%' AND C.CostAccName NOT LIKE N'%저장품%' AND C.CostAccName NOT LIKE N'%급여%' AND C.CostAccName NOT LIKE N'%상여%' AND C.CostAccName NOT LIKE N'%퇴직%' AND C.CostAccName NOT LIKE N'%잡급%')
+                         AND C.CostAccName LIKE N'%직접%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END), 0) AS directOhAmt,
+        ISNULL(SUM(CASE WHEN (C.CostAccName NOT LIKE N'%재료%' AND C.CostAccName NOT LIKE N'%저장품%' AND C.CostAccName NOT LIKE N'%급여%' AND C.CostAccName NOT LIKE N'%상여%' AND C.CostAccName NOT LIKE N'%퇴직%' AND C.CostAccName NOT LIKE N'%잡급%')
+                         AND C.CostAccName NOT LIKE N'%직접%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END), 0) AS indirectAmt,
+        ISNULL((
+          SELECT SUM(CASE WHEN ISNULL(W.ProcHour, 0) > 0 THEN W.ProcHour ELSE ISNULL(W.WorkHour, 0) END)
+          FROM dbo._TPDSFCWorkReport W WITH(NOLOCK)
+          WHERE W.CompanySeq = 1 AND LEFT(W.WorkDate, 6) = '${latestYM}'
+        ), 0) AS totalWorkHours
+      FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+      JOIN dbo._TESMDCostKey K WITH(NOLOCK) ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+      JOIN dbo._TESMBAccount C WITH(NOLOCK) ON A.CompanySeq = C.CompanySeq AND A.CostAccSeq = C.CostAccSeq
+      WHERE A.CompanySeq = 1
+        AND A.CostUnit = 1
+        AND K.SMCostMng = 5512001
+        AND K.CostYM = '${latestYM}';
+    `);
+
+    const pool = costPoolRows[0];
+    const totalHours = Math.max(Number(pool?.totalWorkHours || 0), 100);
+    const calcLaborRate = Math.max(
+      25000,
+      Math.min(150000, Math.round(Number(pool?.directLaborAmt || 0) / totalHours / 100) * 100 || 42000)
+    );
+    const calcVarOhRate = Math.max(
+      15000,
+      Math.min(150000, Math.round(Number(pool?.directOhAmt || 0) / totalHours / 100) * 100 || 35000)
+    );
+    const calcFixOhRate = Math.max(
+      20000,
+      Math.min(200000, Math.round(Number(pool?.indirectAmt || 0) / totalHours / 100) * 100 || 65000)
+    );
+
+    // ERP 생산실적이 존재하는 주요 작업장(_TPDBaseWorkCenter) 상위 10개를 공정임율 마스터에 자동 등록/갱신
+    const wcRows = await db.$queryRawUnsafe<
+      Array<{ workCenterSeq: number; workCenterName: string; monthlyHours: number }>
+    >(`
+      SELECT TOP 10
+        W.WorkCenterSeq AS workCenterSeq,
+        MAX(WC.WorkCenterName) AS workCenterName,
+        SUM(CASE WHEN ISNULL(W.ProcHour, 0) > 0 THEN W.ProcHour ELSE ISNULL(W.WorkHour, 0) END) AS monthlyHours
+      FROM dbo._TPDSFCWorkReport W WITH(NOLOCK)
+      JOIN dbo._TPDBaseWorkCenter WC WITH(NOLOCK)
+        ON W.CompanySeq = WC.CompanySeq AND W.WorkCenterSeq = WC.WorkCenterSeq
+      WHERE W.CompanySeq = 1
+        AND LEFT(W.WorkDate, 6) = '${latestYM}'
+      GROUP BY W.WorkCenterSeq
+      ORDER BY monthlyHours DESC;
+    `);
+
+    let syncedWorkCenterCount = 0;
+    for (const wc of wcRows) {
+      const wcCode = `WC_${wc.workCenterSeq}`;
+      const wcName = String(wc.workCenterName || wcCode).trim();
+      const wcId = `WC_${versionCode}_${wcCode}`;
+      const stdHours = Math.max(160, Math.round(Number(wc.monthlyHours || 160)));
+      const remark = `ERP 실적(${latestYM}) 연동 산출임율`;
+
+      await db.$executeRaw`
+        MERGE dbo.DuksanBI_StdCostCenterRate AS target
+        USING (SELECT ${versionCode} AS versionCode, ${wcCode} AS workCenterCode) AS src
+        ON (target.versionCode = src.versionCode AND target.workCenterCode = src.workCenterCode)
+        WHEN MATCHED THEN
+          UPDATE SET
+            workCenterName = ${wcName},
+            directLaborRate = ${calcLaborRate},
+            varOverheadRate = ${calcVarOhRate},
+            fixOverheadRate = ${calcFixOhRate},
+            stdMonthlyHours = ${stdHours},
+            remark = ${remark},
+            updatedAt = GETDATE()
+        WHEN NOT MATCHED THEN
+          INSERT (id, versionCode, workCenterCode, workCenterName, timeUnit, directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt)
+          VALUES (${wcId}, ${versionCode}, ${wcCode}, ${wcName}, 'MH', ${calcLaborRate}, ${calcVarOhRate}, ${calcFixOhRate}, ${stdHours}, ${remark}, GETDATE());
+      `;
+      syncedWorkCenterCount++;
+    }
+
+    revalidatePath("/user-dashboard");
+    return {
+      success: true,
+      updatedPriceCount: Number(updatedPriceCount || 0),
+      syncedWorkCenterCount,
+      baseCostYM: `${latestYM.slice(0, 4)}-${latestYM.slice(4, 6)}`,
+    };
+  } catch (err) {
+    console.error("syncVersionMasterFromErpActuals failed:", err);
+    return {
+      success: false,
+      updatedPriceCount: 0,
+      syncedWorkCenterCount: 0,
+      baseCostYM: "-",
+      error:
+        err instanceof Error
+          ? err.message
+          : "ERP 실데이터 기반 기준정보 동기화 중 오류가 발생했습니다.",
     };
   }
 }

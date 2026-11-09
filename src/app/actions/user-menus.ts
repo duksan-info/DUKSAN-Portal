@@ -45,7 +45,7 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
     // 1. OLAP 및 실험실 표준 3-Tier 데이터 동기화 보장
     try {
       const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-      await ensureOlapMenuAndProgram(db);
+      await ensureOlapMenuAndProgram(db, currentUser.database ?? "default");
     } catch (e) {
       console.error("[UserMenus] Failed to ensure OLAP menu/program:", e);
     }

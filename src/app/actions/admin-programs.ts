@@ -21,7 +21,10 @@ export type ProgramItem = {
 /**
  * OLAP 대메뉴 및 OLAP_TEST 프로그램 기본 데이터 보장
  */
-export async function ensureOlapMenuAndProgram(db: ReturnType<typeof getPrisma>) {
+export async function ensureOlapMenuAndProgram(
+  db: ReturnType<typeof getPrisma>,
+  dbKey: string = "default"
+) {
   try {
     // 1. 대메뉴 SIDE_OLAP 보장
     let olapMenu = await db.menu.findFirst({
@@ -133,8 +136,8 @@ export async function ensureOlapMenuAndProgram(db: ReturnType<typeof getPrisma>)
         }
       } catch {}
     }
-    // 5. 표준원가(stdcost) 테이블, MSSQL SP 3종 및 4개 프로그램(STDCOST_0001~0004) 보장
-    await ensureStdCostInfrastructure();
+    // 5. 표준원가(stdcost) 테이블, MSSQL SP 3종 및 7개 프로그램(STDCOST_0001~0007) 보장
+    await ensureStdCostInfrastructure(dbKey);
   } catch (e) {
     console.error("ensureOlapMenuAndProgram failed:", e);
   }
@@ -147,9 +150,10 @@ export async function getPrograms() {
   const currentUser = await getCurrentUser("ADMIN");
   if (!currentUser) return [];
 
-  const db = getPrisma(currentUser.database ?? "default");
+  const dbKey = currentUser.database ?? "default";
+  const db = getPrisma(dbKey);
   try {
-    await ensureOlapMenuAndProgram(db);
+    await ensureOlapMenuAndProgram(db, dbKey);
 
     const [allMenus, allFuncs, allProcs] = await Promise.all([
       db.menu.findMany({

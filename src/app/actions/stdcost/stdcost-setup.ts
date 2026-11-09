@@ -3,19 +3,21 @@
 import { getPrisma } from "@/lib/db";
 
 const initializedDatabases = new Set<string>();
+const STDCOST_SETUP_VERSION = "v20261106_stdcost0014";
 
 /**
  * 표준원가 모듈(stdcost) Step 1 기반 구축:
  * 1) 7개 표준원가 테이블 자동 생성 보장 (DDL)
  * 2) 3개 MSSQL 저장 프로시저(SP) 생성/보장 (USP_STDCOST_SYNC_MASTER, USP_STDCOST_ROLLUP_BATCH, USP_STDCOST_VARIANCE_BATCH)
- * 3) 3-Tier 메뉴(표준원가 -> 기준정보 관리 / 원가계산 및 분석) 및 4개 프로그램(STDCOST_0001 ~ 0004) 등록 보장
+ * 3) 3-Tier 메뉴(표준원가 -> 기준정보 관리 / 원가계산 및 분석 / ERP자료 조회) 및 7개 프로그램(STDCOST_0001 ~ 0007) 등록 보장
  * 4) 초기 샘플 데이터 시드 및 SP 최초 1회 배치 실행
  */
 export async function ensureStdCostInfrastructure(
   dbKey: string = "default",
   force: boolean = false
 ) {
-  if (!force && initializedDatabases.has(dbKey)) {
+  const cacheKey = `${dbKey}:${STDCOST_SETUP_VERSION}`;
+  if (!force && initializedDatabases.has(cacheKey)) {
     return;
   }
 
@@ -209,7 +211,7 @@ export async function ensureStdCostInfrastructure(
     // 4. 초기 샘플 데이터가 없을 경우 시드 데이터 생성 후 SP 실행
     await ensureStdCostSeedData(db);
 
-    initializedDatabases.add(dbKey);
+    initializedDatabases.add(cacheKey);
   } catch (err) {
     console.error("Failed to initialize stdcost infrastructure:", err);
   }
@@ -609,10 +611,48 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         DELETE FROM dbo.DuksanBI_StdVsActualVariance
         WHERE versionCode = @VersionCode AND yearMonth = @YearMonth;
 
-        -- 연월 문자열 시드 기반 변동계수 (월별 실제원가 결산 데이터를 시뮬레이션/집계)
+        -- ERP 실제원가(_SESMZItemListQuery / _TESMCProdFGoodCostResult) 연동용 원가년월(YYYYMM) 결정
+        DECLARE @TargetCostYM NCHAR(6) = LEFT(REPLACE(@YearMonth, '-', ''), 6);
+        IF NOT EXISTS (
+          SELECT 1
+          FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+          JOIN dbo._TESMDCostKey K WITH(NOLOCK) ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+          WHERE A.CompanySeq = 1 AND K.CostYM = @TargetCostYM
+        )
+        BEGIN
+          SELECT TOP 1 @TargetCostYM = RTRIM(K.CostYM)
+          FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+          JOIN dbo._TESMDCostKey K WITH(NOLOCK) ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+          WHERE A.CompanySeq = 1
+          ORDER BY K.CostYM DESC;
+        END
+
+        -- 연월 문자열 시드 기반 변동계수 (ERP 실데이터 미존재 샘플 품목용 폴백)
         DECLARE @MonthSeed INT = ISNULL(TRY_CAST(RIGHT(@YearMonth, 2) AS INT), 4);
 
-        ;WITH BaseItems AS (
+        ;WITH ErpActualItemCost AS (
+          SELECT
+            B.ItemNo AS itemCode,
+            MAX(ISNULL(A.ProdQty, 0)) AS erpProdQty,
+            SUM(A.ProdCost - A.RevProcCost) AS totalActualCost,
+            SUM(CASE WHEN C.CostAccName LIKE N'%재료%' OR C.CostAccName LIKE N'%저장품%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END) AS actualMatCost,
+            SUM(CASE WHEN C.CostAccName LIKE N'%급여%' OR C.CostAccName LIKE N'%상여%' OR C.CostAccName LIKE N'%퇴직%' OR C.CostAccName LIKE N'%잡급%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END) AS actualLaborCost,
+            SUM(CASE WHEN C.CostAccName LIKE N'%외주%' OR C.CostAccName LIKE N'%임가공%' THEN (A.ProdCost - A.RevProcCost) ELSE 0 END) AS actualOutCost,
+            SUM(CASE WHEN C.CostAccName NOT LIKE N'%재료%' AND C.CostAccName NOT LIKE N'%저장품%'
+                      AND C.CostAccName NOT LIKE N'%급여%' AND C.CostAccName NOT LIKE N'%상여%' AND C.CostAccName NOT LIKE N'%퇴직%' AND C.CostAccName NOT LIKE N'%잡급%'
+                      AND C.CostAccName NOT LIKE N'%외주%' AND C.CostAccName NOT LIKE N'%임가공%'
+                THEN (A.ProdCost - A.RevProcCost) ELSE 0 END) AS actualOhCost
+          FROM dbo._TESMCProdFGoodCostResult A WITH(NOLOCK)
+          JOIN dbo._TESMDCostKey K WITH(NOLOCK) ON A.CompanySeq = K.CompanySeq AND A.CostKeySeq = K.CostKeySeq
+          JOIN dbo._TDAItem B WITH(NOLOCK) ON A.CompanySeq = B.CompanySeq AND A.ItemSeq = B.ItemSeq
+          JOIN dbo._TESMBAccount C WITH(NOLOCK) ON A.CompanySeq = C.CompanySeq AND A.CostAccSeq = C.CostAccSeq
+          WHERE A.CompanySeq = 1
+            AND A.CostUnit = 1
+            AND K.SMCostMng = 5512001
+            AND K.CostYM = @TargetCostYM
+          GROUP BY B.ItemNo
+        ),
+        BaseItems AS (
           SELECT
             r.versionCode,
             r.itemCode,
@@ -625,8 +665,15 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             r.mlFixOverheadCost,
             r.mlOutsourceCost,
             r.totalStdUnitCost,
-            -- 품목별 월 실제 생산량
+            erp.erpProdQty,
+            erp.totalActualCost AS erpTotalActualCost,
+            erp.actualMatCost AS erpActualMatCost,
+            erp.actualLaborCost AS erpActualLaborCost,
+            erp.actualOutCost AS erpActualOutCost,
+            erp.actualOhCost AS erpActualOhCost,
+            -- 품목별 월 실제 생산량 (ERP 실데이터가 있으면 우선 적용)
             CASE
+              WHEN erp.erpProdQty IS NOT NULL AND erp.erpProdQty > 0 THEN CAST(erp.erpProdQty AS FLOAT)
               WHEN r.itemCode = 'FP-OLED-201' THEN 120.0 + (@MonthSeed * 5.0)
               WHEN r.itemCode = 'FP-OLED-202' THEN 85.0 + (@MonthSeed * 4.0)
               WHEN r.itemCode = 'HF-INT-101' THEN 160.0 + (@MonthSeed * 6.0)
@@ -658,6 +705,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
               ELSE 1.010
             END AS outFactor
           FROM dbo.DuksanBI_StdCostRollupResult r
+          LEFT JOIN ErpActualItemCost erp ON erp.itemCode = r.itemCode
           WHERE r.versionCode = @VersionCode AND r.itemType IN ('FIN', 'HALF')
         ),
         VarianceCalc AS (
@@ -669,23 +717,41 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             unit,
             actualProdQty,
             totalStdUnitCost AS stdUnitCost,
-            ROUND(
-              mlMaterialCost * matFactor +
-              mlLaborCost * laborFactor +
-              (mlVarOverheadCost + mlFixOverheadCost) * ohFactor +
-              mlOutsourceCost * outFactor, 2
-            ) AS actualUnitCost,
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpTotalActualCost / actualProdQty, 2)
+              ELSE ROUND(
+                mlMaterialCost * matFactor +
+                mlLaborCost * laborFactor +
+                (mlVarOverheadCost + mlFixOverheadCost) * ohFactor +
+                mlOutsourceCost * outFactor, 2
+              )
+            END AS actualUnitCost,
             ROUND(totalStdUnitCost * actualProdQty, 0) AS stdTotalCost,
-            ROUND(
-              (mlMaterialCost * matFactor +
-               mlLaborCost * laborFactor +
-               (mlVarOverheadCost + mlFixOverheadCost) * ohFactor +
-               mlOutsourceCost * outFactor) * actualProdQty, 0
-            ) AS actualTotalCost,
-            ROUND((mlMaterialCost * (matFactor - 1.0)) * actualProdQty, 0) AS matVariance,
-            ROUND((mlLaborCost * (laborFactor - 1.0)) * actualProdQty, 0) AS laborVariance,
-            ROUND(((mlVarOverheadCost + mlFixOverheadCost) * (ohFactor - 1.0)) * actualProdQty, 0) AS overheadVariance,
-            ROUND((mlOutsourceCost * (outFactor - 1.0)) * actualProdQty, 0) AS outsourceVariance
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpTotalActualCost, 0)
+              ELSE ROUND(
+                (mlMaterialCost * matFactor +
+                 mlLaborCost * laborFactor +
+                 (mlVarOverheadCost + mlFixOverheadCost) * ohFactor +
+                 mlOutsourceCost * outFactor) * actualProdQty, 0
+              )
+            END AS actualTotalCost,
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpActualMatCost - (mlMaterialCost * actualProdQty), 0)
+              ELSE ROUND((mlMaterialCost * (matFactor - 1.0)) * actualProdQty, 0)
+            END AS matVariance,
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpActualLaborCost - (mlLaborCost * actualProdQty), 0)
+              ELSE ROUND((mlLaborCost * (laborFactor - 1.0)) * actualProdQty, 0)
+            END AS laborVariance,
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpActualOhCost - ((mlVarOverheadCost + mlFixOverheadCost) * actualProdQty), 0)
+              ELSE ROUND(((mlVarOverheadCost + mlFixOverheadCost) * (ohFactor - 1.0)) * actualProdQty, 0)
+            END AS overheadVariance,
+            CASE
+              WHEN erpTotalActualCost IS NOT NULL AND actualProdQty > 0 THEN ROUND(erpActualOutCost - (mlOutsourceCost * actualProdQty), 0)
+              ELSE ROUND((mlOutsourceCost * (outFactor - 1.0)) * actualProdQty, 0)
+            END AS outsourceVariance
           FROM BaseItems
         )
         INSERT INTO dbo.DuksanBI_StdVsActualVariance (
@@ -906,6 +972,106 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
         sortOrder: 2,
       },
       {
+        code: "STDCOST_0007",
+        programId: "PGM_STDCOST_0007",
+        name: "ERP 생산 자재 투입 조회",
+        path: "/user-dashboard/stdcost/stdcost-0007",
+        icon: "Factory",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 3,
+      },
+      {
+        code: "STDCOST_0008",
+        programId: "PGM_STDCOST_0008",
+        name: "ERP 생산 실적 조회",
+        path: "/user-dashboard/stdcost/stdcost-0008",
+        icon: "ClipboardCheck",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 4,
+      },
+      {
+        code: "STDCOST_0009",
+        programId: "PGM_STDCOST_0009",
+        name: "ERP 제품별 계정별 원가 조회",
+        path: "/user-dashboard/stdcost/stdcost-0009",
+        icon: "Layers",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 5,
+      },
+      {
+        code: "STDCOST_0010",
+        programId: "PGM_STDCOST_0010",
+        name: "ERP 실제원가(제품별) 조회",
+        path: "/user-dashboard/stdcost/stdcost-0010",
+        icon: "FileSpreadsheet",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 6,
+      },
+      {
+        code: "STDCOST_0011",
+        programId: "PGM_STDCOST_0011",
+        name: "ERP BOM 조회",
+        path: "/user-dashboard/stdcost/stdcost-0011",
+        icon: "FolderTree",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 7,
+      },
+      {
+        code: "STDCOST_0012",
+        programId: "PGM_STDCOST_0012",
+        name: "ERP BOM역전개 조회",
+        path: "/user-dashboard/stdcost/stdcost-0012",
+        icon: "FolderTree",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 8,
+      },
+      {
+        code: "STDCOST_0013",
+        programId: "PGM_STDCOST_0013",
+        name: "ERP 수입원가 조회",
+        path: "/user-dashboard/stdcost/stdcost-0013",
+        icon: "Coins",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 9,
+      },
+      {
+        code: "STDCOST_0014",
+        programId: "PGM_STDCOST_0014",
+        name: "ERP 원재료 소모원가 조회",
+        path: "/user-dashboard/stdcost/stdcost-0014",
+        icon: "Factory",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 10,
+      },
+      {
+        code: "STDCOST_0015",
+        programId: "PGM_STDCOST_0015",
+        name: "ERP 실제원가(제품별 공정별) 조회",
+        path: "/user-dashboard/stdcost/stdcost-0015",
+        icon: "Factory",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 11,
+      },
+      {
+        code: "STDCOST_0016",
+        programId: "PGM_STDCOST_0016",
+        name: "ERP 생산 가동율 조회",
+        path: "/user-dashboard/stdcost/stdcost-0016",
+        icon: "Activity",
+        functionId: customMasterFunctionId,
+        processId: customErpDataProcessId,
+        sortOrder: 12,
+      },
+      {
         code: "STDCOST_0003",
         programId: "PGM_STDCOST_0003",
         name: "표준원가 적상(배치) 및 원가명세서",
@@ -993,6 +1159,18 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
             UPDATE dbo.DuksanBI_Menu
             SET sortOrder = 1
             WHERE id = ${menuId} AND sortOrder = 3
+          `;
+        }
+        if (def.code === "STDCOST_0007" && existingMenu.name === "ERP 생산 실적 조회") {
+          await db.$executeRaw`
+            UPDATE dbo.DuksanBI_Menu
+            SET
+              name = ${def.name},
+              path = ${def.path},
+              icon = ${def.icon},
+              programId = ${def.programId},
+              isVisible = 1
+            WHERE id = ${menuId}
           `;
         }
       }

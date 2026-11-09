@@ -18,6 +18,16 @@ import {
   Stdcost0004Screen,
   Stdcost0005Screen,
   Stdcost0006Screen,
+  Stdcost0007Screen,
+  Stdcost0008Screen,
+  Stdcost0009Screen,
+  Stdcost0010Screen,
+  Stdcost0011Screen,
+  Stdcost0012Screen,
+  Stdcost0013Screen,
+  Stdcost0014Screen,
+  Stdcost0015Screen,
+  Stdcost0016Screen,
 } from "./screens/stdcost";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
 import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
@@ -339,6 +349,7 @@ export function ErpWorkspace({
     }
 
     setIsScreenPickerOpen(false);
+    setSidebarCollapseTrigger(prev => prev + 1);
   };
 
   // 최근 화면 개별 삭제
@@ -694,13 +705,77 @@ export function ErpWorkspace({
               tab.code === "PGM_STDCOST_0006" ||
               Boolean(tab.path?.includes("stdcost-0006")) ||
               Boolean(tab.title?.includes("구매외주"));
+            const isStdCost0007 =
+              tab.code === "STDCOST_0007" ||
+              tab.code === "PGM_STDCOST_0007" ||
+              Boolean(tab.path?.includes("stdcost-0007")) ||
+              Boolean(tab.title?.includes("생산 자재"));
+            const isStdCost0008 =
+              tab.code === "STDCOST_0008" ||
+              tab.code === "PGM_STDCOST_0008" ||
+              Boolean(tab.path?.includes("stdcost-0008")) ||
+              Boolean(tab.title?.includes("생산 실적")) ||
+              Boolean(tab.title?.includes("생산실적"));
+            const isStdCost0009 =
+              tab.code === "STDCOST_0009" ||
+              tab.code === "PGM_STDCOST_0009" ||
+              Boolean(tab.path?.includes("stdcost-0009")) ||
+              Boolean(tab.title?.includes("계정별 원가")) ||
+              Boolean(tab.title?.includes("제품별 계정별"));
+            const isStdCost0010 =
+              tab.code === "STDCOST_0010" ||
+              tab.code === "PGM_STDCOST_0010" ||
+              Boolean(tab.path?.includes("stdcost-0010")) ||
+              Boolean(tab.title?.includes("실제원가(제품별)")) ||
+              Boolean(tab.title?.includes("제품별제조원가"));
+            const isStdCost0011 =
+              tab.code === "STDCOST_0011" ||
+              tab.code === "PGM_STDCOST_0011" ||
+              Boolean(tab.path?.includes("stdcost-0011")) ||
+              Boolean(tab.title?.includes("ERP BOM 조회"));
+            const isStdCost0012 =
+              tab.code === "STDCOST_0012" ||
+              tab.code === "PGM_STDCOST_0012" ||
+              Boolean(tab.path?.includes("stdcost-0012")) ||
+              Boolean(tab.title?.includes("BOM역전개"));
+            const isStdCost0013 =
+              tab.code === "STDCOST_0013" ||
+              tab.code === "PGM_STDCOST_0013" ||
+              Boolean(tab.path?.includes("stdcost-0013")) ||
+              Boolean(tab.title?.includes("수입원가"));
+            const isStdCost0014 =
+              tab.code === "STDCOST_0014" ||
+              tab.code === "PGM_STDCOST_0014" ||
+              Boolean(tab.path?.includes("stdcost-0014")) ||
+              Boolean(tab.title?.includes("소모원가"));
+            const isStdCost0015 =
+              tab.code === "STDCOST_0015" ||
+              tab.code === "PGM_STDCOST_0015" ||
+              Boolean(tab.path?.includes("stdcost-0015")) ||
+              Boolean(tab.title?.includes("제품별 공정별")) ||
+              Boolean(tab.title?.includes("제품별공정별"));
+            const isStdCost0016 =
+              tab.code === "STDCOST_0016" ||
+              tab.code === "PGM_STDCOST_0016" ||
+              Boolean(tab.path?.includes("stdcost-0016")) ||
+              Boolean(tab.title?.includes("가동율"));
             const isAnyStdCost =
               isStdCost0001 ||
               isStdCost0002 ||
               isStdCost0003 ||
               isStdCost0004 ||
               isStdCost0005 ||
-              isStdCost0006;
+              isStdCost0006 ||
+              isStdCost0007 ||
+              isStdCost0008 ||
+              isStdCost0009 ||
+              isStdCost0010 ||
+              isStdCost0011 ||
+              isStdCost0012 ||
+              isStdCost0013 ||
+              isStdCost0014 ||
+              isStdCost0015 ||
+              isStdCost0016;
 
             return (
               <div
@@ -809,43 +884,113 @@ export function ErpWorkspace({
 
                     {/* [표준원가 STDCOST_0001] 표준원가 버전 및 단가/임율 관리 화면 */}
                     {isStdCost0001 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0001Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0002] 표준 BOM 및 공정/외주 기준 관리 화면 */}
                     {isStdCost0002 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0002Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0003] 표준원가 적상(배치) 및 원가명세서 조회 화면 */}
                     {isStdCost0003 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0003Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0004] 표준원가 대 실제원가 차이분석 화면 */}
                     {isStdCost0004 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0004Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0005] ERP 품목 마스터 조회 (duksan_TDAItem) 화면 */}
                     {isStdCost0005 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0005Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0006] ERP 구매외주 입고정산 단가 조회 (_SPUDelvInBuyingAccQuery) 화면 */}
                     {isStdCost0006 && (
-                      <div className="h-full overflow-y-auto bg-gray-50">
+                      <div className="h-full overflow-hidden bg-gray-50">
                         <Stdcost0006Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0007] ERP 생산 자재 투입 조회 (duksan_SPDSFCMatInputListQuery) 화면 */}
+                    {isStdCost0007 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0007Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0008] ERP 생산 실적 조회 (_SPDSFCWorkReportQuery) 화면 */}
+                    {isStdCost0008 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0008Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0009] ERP 제품별 계정별 원가 조회 (_SESMZItemListQuery) 화면 */}
+                    {isStdCost0009 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0009Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0010] ERP 실제원가(제품별) 조회 (_SESMCProdFGoodCostQuery) 화면 */}
+                    {isStdCost0010 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0010Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0011] ERP BOM 조회 (_SPDBOMListQuery / _SPDBOMTreeQuery) 화면 */}
+                    {isStdCost0011 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0011Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0012] ERP BOM역전개 조회 (_SPDReversBOMQuery) 화면 */}
+                    {isStdCost0012 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0012Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0013] ERP 수입원가 조회 (_SSLImpDelvMasterQuery / SheetQuery / CostDivQuery) 화면 */}
+                    {isStdCost0013 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0013Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0014] ERP 원재료 소모원가 조회 (_SESMCProdMatInputQuery) 화면 */}
+                    {isStdCost0014 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0014Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0015] ERP 실제원가(제품별 공정별) 조회 (_SESMCProdFGoodCostForProcMngQuery) 화면 */}
+                    {isStdCost0015 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0015Screen />
+                      </div>
+                    )}
+
+                    {/* [표준원가 STDCOST_0016] ERP 생산 가동율 조회 (duksan_SPDSFCWorkReportQuery + _SPDSFCWorkReportPharmQueryStatus2) 화면 */}
+                    {isStdCost0016 && (
+                      <div className="h-full overflow-hidden bg-gray-50">
+                        <Stdcost0016Screen />
                       </div>
                     )}
 
