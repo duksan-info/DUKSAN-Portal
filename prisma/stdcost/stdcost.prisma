@@ -140,7 +140,7 @@ model StdVsActualVariance {
 
 model StdBatchJobLog {
   id             String   @id @default(cuid())
-  procName       String   // USP_STDCOST_SYNC_MASTER | USP_STDCOST_ROLLUP_BATCH | USP_STDCOST_VARIANCE_BATCH
+  procName       String   // DuksanBI_SP_STDCOST_SYNC_MASTER | DuksanBI_SP_STDCOST_ROLLUP_BATCH | DuksanBI_SP_STDCOST_VARIANCE_BATCH
   versionCode    String
   yearMonth      String?
   status         String   // SUCCESS | FAILED

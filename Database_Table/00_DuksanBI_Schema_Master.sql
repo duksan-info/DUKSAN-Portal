@@ -3,9 +3,9 @@
     Target DBMS : Microsoft SQL Server 2016+ (MSSQL)
     Target DB   : DUKSAN / DuksanBI
     Author      : DuksanBI Architecture Team
-    Date        : 2026-10-20
-    Version     : 1.0.0
-    Description : DuksanBI 시스템에서 사용되는 모든 테이블, 인덱스, 뷰, 제약조건, 프로시저 연동 스키마 통합 정의서
+    Date        : 2026-11-19
+    Version     : 2.0.0
+    Description : DuksanBI 시스템에서 사용되는 모든 테이블(20종), 뷰(3종), 제약조건, 프로시저(7종) 연동 스키마 통합 정의서
 ******/
 
 SET ANSI_NULLS ON;
@@ -31,14 +31,24 @@ GO
    11.  TABLE      dbo.DuksanBI_RevenueChannel        채널별 매출 실적 및 전환율 분석 데이터
    12.  TABLE      dbo.DuksanBI_MonthlyIncomeStatement 월별 손익계산서 (매출/원가/영업이익/순이익)
    13.  TABLE      dbo.DuksanBI_MonthlyFinancialPosition 월별 재무상태표 (자산/부채/자본 대차대조표)
-   14.  REF_TABLE  dbo._TCAUser                       ERP 사용자 계정 마스터 (외래키 및 인증 연동)
-   15.  VIEW       dbo.DuksanBI_V_ActiveMenuTree      대메뉴-하위프로그램 계층 메뉴 트리 결합 뷰
-   16.  VIEW       dbo.DuksanBI_V_UserMenuAccessible  사용자별 인가 메뉴 및 권한 취득 경로 실시간 뷰
-   17.  VIEW       dbo.DuksanBI_V_MonthlyFinancialSummary 손익+재무상태표 통합 경영분석 지표 뷰
-   18.  PROCEDURE  dbo.DuksanBI_USER                  사용자 로그인 인증 및 SHA2_512 검증 프로시저
-   19.  PROCEDURE  dbo.DuksanBI_SP_GetAccessibleMenus 사용자 인가 메뉴 목록 반환 프로시저
-   20.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyFinancialPosition 월별 재무상태표 조회 프로시저
-   21.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyIncomeStatement   월별 손익계산서 조회 프로시저
+   14.  TABLE      dbo.DuksanBI_StdCostVersion         표준원가 버전 및 기준환율 마스터
+   15.  TABLE      dbo.DuksanBI_StdMaterialPrice       원부재료/반제품/완제품 표준단가 마스터
+   16.  TABLE      dbo.DuksanBI_StdCostCenterRate      공정(워크센터)별 표준임율 및 경비배부율
+   17.  TABLE      dbo.DuksanBI_StdBomRouting          모·자품목 표준 BOM 및 공정/외주 라우팅
+   18.  TABLE      dbo.DuksanBI_StdCostRollupResult    다단계 BOM 표준원가 적상 명세 결과
+   19.  TABLE      dbo.DuksanBI_StdVsActualVariance    월별 표준원가 대 실제원가 차이분석 결과
+   20.  TABLE      dbo.DuksanBI_StdBatchJobLog         표준원가 배치 SP 실행 이력 로그
+   21.  REF_TABLE  영림원 ERP 참조 테이블/뷰 23종      22_ERP_Referenced_Tables_Catalog.sql 참조
+   22.  VIEW       dbo.DuksanBI_V_ActiveMenuTree       대메뉴-하위프로그램 계층 메뉴 트리 결합 뷰
+   23.  VIEW       dbo.DuksanBI_V_UserMenuAccessible   사용자별 인가 메뉴 및 권한 취득 경로 실시간 뷰
+   24.  VIEW       dbo.DuksanBI_V_MonthlyFinancialSummary 손익+재무상태표 통합 경영분석 지표 뷰
+   25.  PROCEDURE  dbo.DuksanBI_USER                   사용자 로그인 인증 및 SHA2_512 검증 프로시저
+   26.  PROCEDURE  dbo.DuksanBI_SP_GetAccessibleMenus  사용자 인가 메뉴 목록 반환 프로시저
+   27.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyFinancialPosition 월별 재무상태표 조회 프로시저
+   28.  PROCEDURE  dbo.DuksanBI_SP_GetMonthlyIncomeStatement   월별 손익계산서 조회 프로시저
+   29.  PROCEDURE  dbo.DuksanBI_SP_STDCOST_SYNC_MASTER         표준원가 기준정보 복제 및 환율 환산 프로시저
+   30.  PROCEDURE  dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH        다단계 BOM 표준원가 일괄 적상 프로시저
+   31.  PROCEDURE  dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH      표준원가 대 실제원가 차이분석 프로시저
    ============================================================================== */
 
 PRINT N'>>> DuksanBI 스키마 배포를 시작합니다...';
@@ -737,7 +747,233 @@ GO
 PRINT N'[CREATE/ALTER] dbo.DuksanBI_SP_GetMonthlyIncomeStatement 생성 완료';
 GO
 
+/* ==============================================================================
+   16. [STDCOST MODULE TABLES] 표준원가 관리 모듈 테이블 7종 (15 ~ 21번 개별 스크립트 대응)
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdCostVersion', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdCostVersion (
+        [versionCode]      NVARCHAR(50)   NOT NULL PRIMARY KEY,
+        [versionName]      NVARCHAR(200)  NOT NULL,
+        [baseYear]         NVARCHAR(10)   NOT NULL,
+        [baseHalf]         NVARCHAR(10)   NOT NULL DEFAULT N'H1',
+        [status]           NVARCHAR(30)   NOT NULL DEFAULT N'DRAFT',
+        [usdRate]          FLOAT          NOT NULL DEFAULT 1380,
+        [eurRate]          FLOAT          NOT NULL DEFAULT 1490,
+        [jpyRate]          FLOAT          NOT NULL DEFAULT 9.2,
+        [cnyRate]          FLOAT          NOT NULL DEFAULT 192,
+        [remark]           NVARCHAR(500)  NULL,
+        [lastCalculatedAt] DATETIME2(7)   NULL,
+        [confirmedBy]      NVARCHAR(100)  NULL,
+        [confirmedAt]      DATETIME2(7)   NULL,
+        [createdAt]        DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        [updatedAt]        DATETIME2(7)   NOT NULL DEFAULT GETDATE()
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdMaterialPrice', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdMaterialPrice (
+        [id]               NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [versionCode]      NVARCHAR(50)   NOT NULL,
+        [itemCode]         NVARCHAR(50)   NOT NULL,
+        [itemName]         NVARCHAR(200)  NOT NULL,
+        [itemType]         NVARCHAR(20)   NOT NULL,
+        [spec]             NVARCHAR(200)  NULL,
+        [unit]             NVARCHAR(20)   NOT NULL DEFAULT N'KG',
+        [currency]         NVARCHAR(10)   NOT NULL DEFAULT N'KRW',
+        [foreignUnitPrice] FLOAT          NOT NULL DEFAULT 0,
+        [exchangeRate]     FLOAT          NOT NULL DEFAULT 1,
+        [importDutyRate]   FLOAT          NOT NULL DEFAULT 0,
+        [stdUnitPriceKrw]  FLOAT          NOT NULL DEFAULT 0,
+        [vendorName]       NVARCHAR(200)  NULL,
+        [remark]           NVARCHAR(500)  NULL,
+        [updatedAt]        DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_StdMaterialPrice_Ver_Item UNIQUE ([versionCode], [itemCode])
+    );
+    CREATE NONCLUSTERED INDEX IX_StdMaterialPrice_Ver ON dbo.DuksanBI_StdMaterialPrice ([versionCode]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdCostCenterRate', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdCostCenterRate (
+        [id]              NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [versionCode]     NVARCHAR(50)   NOT NULL,
+        [workCenterCode]  NVARCHAR(50)   NOT NULL,
+        [workCenterName]  NVARCHAR(200)  NOT NULL,
+        [timeUnit]        NVARCHAR(20)   NOT NULL DEFAULT N'MH',
+        [directLaborRate] FLOAT          NOT NULL DEFAULT 0,
+        [varOverheadRate] FLOAT          NOT NULL DEFAULT 0,
+        [fixOverheadRate] FLOAT          NOT NULL DEFAULT 0,
+        [stdMonthlyHours] FLOAT          NOT NULL DEFAULT 1600,
+        [remark]          NVARCHAR(500)  NULL,
+        [updatedAt]       DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_StdCostCenterRate_Ver_WC UNIQUE ([versionCode], [workCenterCode])
+    );
+    CREATE NONCLUSTERED INDEX IX_StdCostCenterRate_Ver ON dbo.DuksanBI_StdCostCenterRate ([versionCode]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdBomRouting', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdBomRouting (
+        [id]                NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [versionCode]       NVARCHAR(50)   NOT NULL,
+        [parentItemCode]    NVARCHAR(50)   NOT NULL,
+        [childItemCode]     NVARCHAR(50)   NOT NULL,
+        [seqNo]             INT            NOT NULL DEFAULT 1,
+        [netQty]            FLOAT          NOT NULL DEFAULT 1,
+        [lossRate]          FLOAT          NOT NULL DEFAULT 0,
+        [yieldRate]         FLOAT          NOT NULL DEFAULT 100,
+        [stdInputQty]       FLOAT          NOT NULL DEFAULT 1,
+        [workCenterCode]    NVARCHAR(50)   NULL,
+        [stdWorkHours]      FLOAT          NOT NULL DEFAULT 0,
+        [isOutsourced]      BIT            NOT NULL DEFAULT 0,
+        [outsourceVendor]   NVARCHAR(200)  NULL,
+        [outsourceUnitCost] FLOAT          NOT NULL DEFAULT 0,
+        [remark]            NVARCHAR(500)  NULL,
+        [updatedAt]         DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_StdBomRouting_Ver_Parent_Child UNIQUE ([versionCode], [parentItemCode], [childItemCode])
+    );
+    CREATE NONCLUSTERED INDEX IX_StdBomRouting_Ver_Parent ON dbo.DuksanBI_StdBomRouting ([versionCode], [parentItemCode]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdCostRollupResult', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdCostRollupResult (
+        [id]                NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [versionCode]       NVARCHAR(50)   NOT NULL,
+        [itemCode]          NVARCHAR(50)   NOT NULL,
+        [itemName]          NVARCHAR(200)  NOT NULL,
+        [itemType]          NVARCHAR(20)   NOT NULL,
+        [spec]              NVARCHAR(200)  NULL,
+        [unit]              NVARCHAR(20)   NOT NULL DEFAULT N'KG',
+        [lowLevelCode]      INT            NOT NULL DEFAULT 0,
+        [yieldRate]         FLOAT          NOT NULL DEFAULT 100,
+        [slMaterialCost]    FLOAT          NOT NULL DEFAULT 0,
+        [slLaborCost]       FLOAT          NOT NULL DEFAULT 0,
+        [slVarOverheadCost] FLOAT          NOT NULL DEFAULT 0,
+        [slFixOverheadCost] FLOAT          NOT NULL DEFAULT 0,
+        [slOutsourceCost]   FLOAT          NOT NULL DEFAULT 0,
+        [mlMaterialCost]    FLOAT          NOT NULL DEFAULT 0,
+        [mlLaborCost]       FLOAT          NOT NULL DEFAULT 0,
+        [mlVarOverheadCost] FLOAT          NOT NULL DEFAULT 0,
+        [mlFixOverheadCost] FLOAT          NOT NULL DEFAULT 0,
+        [mlOutsourceCost]   FLOAT          NOT NULL DEFAULT 0,
+        [totalStdUnitCost]  FLOAT          NOT NULL DEFAULT 0,
+        [calculatedAt]      DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_StdCostRollupResult_Ver_Item UNIQUE ([versionCode], [itemCode])
+    );
+    CREATE NONCLUSTERED INDEX IX_StdCostRollupResult_Ver ON dbo.DuksanBI_StdCostRollupResult ([versionCode]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdVsActualVariance', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdVsActualVariance (
+        [id]                NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [versionCode]       NVARCHAR(50)   NOT NULL,
+        [yearMonth]         NVARCHAR(20)   NOT NULL,
+        [itemCode]          NVARCHAR(50)   NOT NULL,
+        [itemName]          NVARCHAR(200)  NOT NULL,
+        [itemType]          NVARCHAR(20)   NOT NULL,
+        [unit]              NVARCHAR(20)   NOT NULL DEFAULT N'KG',
+        [actualProdQty]     FLOAT          NOT NULL DEFAULT 0,
+        [stdUnitCost]       FLOAT          NOT NULL DEFAULT 0,
+        [actualUnitCost]    FLOAT          NOT NULL DEFAULT 0,
+        [stdTotalCost]      FLOAT          NOT NULL DEFAULT 0,
+        [actualTotalCost]   FLOAT          NOT NULL DEFAULT 0,
+        [matVariance]       FLOAT          NOT NULL DEFAULT 0,
+        [laborVariance]     FLOAT          NOT NULL DEFAULT 0,
+        [overheadVariance]  FLOAT          NOT NULL DEFAULT 0,
+        [outsourceVariance] FLOAT          NOT NULL DEFAULT 0,
+        [priceVariance]     FLOAT          NOT NULL DEFAULT 0,
+        [usageVariance]     FLOAT          NOT NULL DEFAULT 0,
+        [volumeVariance]    FLOAT          NOT NULL DEFAULT 0,
+        [totalVariance]     FLOAT          NOT NULL DEFAULT 0,
+        [varianceRate]      FLOAT          NOT NULL DEFAULT 0,
+        [analyzedAt]        DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
+        CONSTRAINT UQ_StdVsActualVariance_Ver_YM_Item UNIQUE ([versionCode], [yearMonth], [itemCode])
+    );
+    CREATE NONCLUSTERED INDEX IX_StdVsActualVariance_Ver_YM ON dbo.DuksanBI_StdVsActualVariance ([versionCode], [yearMonth]);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_StdBatchJobLog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_StdBatchJobLog (
+        [id]             NVARCHAR(100)  NOT NULL PRIMARY KEY,
+        [procName]       NVARCHAR(100)  NOT NULL,
+        [versionCode]    NVARCHAR(50)   NOT NULL,
+        [yearMonth]      NVARCHAR(20)   NULL,
+        [status]         NVARCHAR(30)   NOT NULL,
+        [processedCount] INT            NOT NULL DEFAULT 0,
+        [durationMs]     INT            NOT NULL DEFAULT 0,
+        [message]        NVARCHAR(1000) NULL,
+        [executedBy]     NVARCHAR(100)  NULL,
+        [executedAt]     DATETIME2(7)   NOT NULL DEFAULT GETDATE()
+    );
+    CREATE NONCLUSTERED INDEX IX_StdBatchJobLog_Ver_Exec ON dbo.DuksanBI_StdBatchJobLog ([versionCode], [executedAt] DESC);
+END
+GO
+
+PRINT N'[TABLE] 표준원가(stdcost) 모듈 테이블 7종 확인/생성 완료';
+GO
+
+/* ==============================================================================
+   17. [시스템 정의 코드 (System User-Defined Codes) 모듈 테이블 2종]
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanBI_SysCodeMajor', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_SysCodeMajor (
+        [majorCode] NVARCHAR(50)  NOT NULL,
+        [majorName] NVARCHAR(200) NOT NULL,
+        [sortOrder] INT           NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMajor_sortOrder DEFAULT (0),
+        [remark]    NVARCHAR(500) NULL,
+        [isActive]  BIT           NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMajor_isActive DEFAULT (1),
+        [createdAt] DATETIME2(7)  NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMajor_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt] DATETIME2(7)  NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMajor_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_SysCodeMajor PRIMARY KEY CLUSTERED ([majorCode] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_SysCodeMajor_majorName
+        ON dbo.DuksanBI_SysCodeMajor ([majorName] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_SysCodeMinor', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_SysCodeMinor (
+        [id]        NVARCHAR(100) NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMinor_id DEFAULT (LOWER(CONVERT(NVARCHAR(36), NEWID()))),
+        [majorCode] NVARCHAR(50)  NOT NULL,
+        [minorCode] NVARCHAR(50)  NOT NULL,
+        [minorName] NVARCHAR(200) NOT NULL,
+        [sortOrder] INT           NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMinor_sortOrder DEFAULT (1),
+        [remark]    NVARCHAR(500) NULL,
+        [dictName]  NVARCHAR(200) NULL,
+        [isActive]  BIT           NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMinor_isActive DEFAULT (1),
+        [createdAt] DATETIME2(7)  NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMinor_createdAt DEFAULT (SYSUTCDATETIME()),
+        [updatedAt] DATETIME2(7)  NOT NULL CONSTRAINT DF_DuksanBI_SysCodeMinor_updatedAt DEFAULT (SYSUTCDATETIME()),
+        CONSTRAINT PK_DuksanBI_SysCodeMinor PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT UQ_DuksanBI_SysCodeMinor_Major_Minor UNIQUE ([majorCode], [minorCode]),
+        CONSTRAINT FK_DuksanBI_SysCodeMinor_Major FOREIGN KEY ([majorCode])
+            REFERENCES dbo.DuksanBI_SysCodeMajor ([majorCode])
+            ON DELETE CASCADE ON UPDATE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_SysCodeMinor_Major_Sort
+        ON dbo.DuksanBI_SysCodeMinor ([majorCode] ASC, [sortOrder] ASC);
+END
+GO
+
+PRINT N'[TABLE] 시스템 정의 코드(system) 모듈 테이블 2종 확인/생성 완료';
+GO
+
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanBI 데이터베이스 모든 테이블, 인덱스, 뷰, 프로시저 스키마 배포가 성공적으로 완료되었습니다.';
+PRINT N'>>> DuksanBI 데이터베이스 모든 테이블(22종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
+PRINT N'>>> 표준원가 SP 3종 포함 전체 프로시저(7종) 일괄 배포는 Database_SP/00_DuksanBI_SP_Master.sql을 실행하세요.';
 PRINT N'==============================================================================';
 GO

@@ -1,11 +1,16 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useRef, useEffect, useCallback } from "react";
 import { 
   X, 
   Plus, 
   Database, 
   MoreHorizontal, 
+  ChevronDown,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Layers,
   Search, 
   BarChart3, 
   Users, 
@@ -18,7 +23,8 @@ import {
   Lock,
   Star,
   AppWindow,
-  FolderTree
+  FolderTree,
+  BookOpen
 } from "lucide-react";
 
 import { getDatabaseDisplayName } from "@/lib/db-config";
@@ -71,6 +77,14 @@ export const ADMIN_AVAILABLE_SCREENS = [
     href: "/admin/permission-groups", 
     category: "사용자 및 권한 관리 (RBAC)",
     icon: ShieldCheck,
+    closable: true 
+  },
+  { 
+    code: "ADM_SYS_CODES", 
+    title: "시스템 정의 코드", 
+    href: "/admin/system-codes", 
+    category: "프로그램 및 환경설정",
+    icon: BookOpen,
     closable: true 
   },
   { 
@@ -147,6 +161,95 @@ export function AdminTabSheet({
   const [contextMenuTabId, setContextMenuTabId] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
   const [pickerSearch, setPickerSearch] = useState("");
+  const [isTabListOpen, setIsTabListOpen] = useState(false);
+  const [canScrollLeft, setCanScrollLeft] = useState(false);
+  const [canScrollRight, setCanScrollRight] = useState(false);
+
+  const scrollContainerRef = useRef<HTMLDivElement | null>(null);
+  const tabRefs = useRef<Map<string, HTMLDivElement>>(new Map());
+
+  const updateScrollState = useCallback(() => {
+    const el = scrollContainerRef.current;
+    if (!el) return;
+    setCanScrollLeft(el.scrollLeft > 2);
+    setCanScrollRight(el.scrollLeft + el.clientWidth < el.scrollWidth - 2);
+  }, []);
+
+  const scrollActiveTabIntoView = useCallback(
+    (behavior: ScrollBehavior = "smooth") => {
+      const container = scrollContainerRef.current;
+      const activeTab =
+        tabs.find((t) => t.href === activeHref || (t.href === "/admin" && activeHref === "/admin")) ||
+        tabs[0];
+      const activeEl = activeTab ? tabRefs.current.get(activeTab.id) : null;
+      if (!container || !activeEl) return;
+
+      const containerRect = container.getBoundingClientRect();
+      const tabRect = activeEl.getBoundingClientRect();
+
+      if (tabRect.left < containerRect.left + 8) {
+        const delta = containerRect.left - tabRect.left + 16;
+        container.scrollTo({
+          left: Math.max(0, container.scrollLeft - delta),
+          behavior,
+        });
+      } else if (tabRect.right > containerRect.right - 8) {
+        const delta = tabRect.right - containerRect.right + 16;
+        container.scrollTo({
+          left: container.scrollLeft + delta,
+          behavior,
+        });
+      }
+      requestAnimationFrame(updateScrollState);
+    },
+    [activeHref, tabs, updateScrollState]
+  );
+
+  useEffect(() => {
+    const raf = requestAnimationFrame(() => {
+      scrollActiveTabIntoView("smooth");
+      updateScrollState();
+    });
+    return () => cancelAnimationFrame(raf);
+  }, [activeHref, tabs.length, scrollActiveTabIntoView, updateScrollState]);
+
+  useEffect(() => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+
+    const handleScroll = () => updateScrollState();
+    container.addEventListener("scroll", handleScroll, { passive: true });
+
+    const observer = new ResizeObserver(() => {
+      updateScrollState();
+      scrollActiveTabIntoView("auto");
+    });
+    observer.observe(container);
+
+    updateScrollState();
+
+    return () => {
+      container.removeEventListener("scroll", handleScroll);
+      observer.disconnect();
+    };
+  }, [updateScrollState, scrollActiveTabIntoView]);
+
+  const handleScrollBy = (offset: number) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    container.scrollBy({ left: offset, behavior: "smooth" });
+  };
+
+  const handleWheelScroll = (e: React.WheelEvent<HTMLDivElement>) => {
+    const container = scrollContainerRef.current;
+    if (!container) return;
+    if (container.scrollWidth <= container.clientWidth) return;
+    if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) {
+      container.scrollLeft += e.deltaY;
+    }
+  };
+
+  const hasOverflow = canScrollLeft || canScrollRight;
 
   const filteredScreens = ADMIN_AVAILABLE_SCREENS.filter(s =>
     !pickerSearch.trim() ||
@@ -161,20 +264,43 @@ export function AdminTabSheet({
       {/* 1. Top Admin Tab Sheet Bar (사용자 ERP와 동일한 탭 디자인)  */}
       {/* ======================================================== */}
       <div 
-        className="w-full select-none text-xs flex items-center justify-between border-b z-20 transition-colors shadow-2xs shrink-0"
+        className="w-full min-h-[34px] min-w-0 select-none text-xs flex items-center justify-between border-b z-20 transition-colors shadow-2xs shrink-0"
         style={{ 
           backgroundColor: "var(--erp-tab-bg, #242f3e)", 
           borderColor: "var(--erp-tab-border, #1a2330)" 
         }}
       >
+        {hasOverflow && (
+          <button
+            type="button"
+            onClick={() => handleScrollBy(-240)}
+            disabled={!canScrollLeft}
+            className="shrink-0 h-7 w-6 ml-0.5 flex items-center justify-center rounded text-white/90 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+            title="이전 탭으로 스크롤"
+          >
+            <ChevronLeft className="size-4" />
+          </button>
+        )}
+
         {/* Left: Scrollable Tabs */}
-        <div className="flex items-end overflow-x-auto no-scrollbar pt-1.5 px-1.5 gap-1 flex-1 min-w-0">
+        <div
+          ref={scrollContainerRef}
+          onWheel={handleWheelScroll}
+          className="flex items-end overflow-x-auto no-scrollbar pt-1.5 px-1.5 gap-1 flex-1 min-w-0"
+        >
           {tabs.map((tab) => {
             const isActive = tab.href === activeHref || (tab.href === "/admin" && activeHref === "/admin");
 
             return (
               <div
                 key={tab.id}
+                ref={(el) => {
+                  if (el) {
+                    tabRefs.current.set(tab.id, el);
+                  } else {
+                    tabRefs.current.delete(tab.id);
+                  }
+                }}
                 onClick={() => onSelectTab(tab.href)}
                 onContextMenu={(e) => {
                   e.preventDefault();
@@ -294,8 +420,115 @@ export function AdminTabSheet({
           </button>
         </div>
 
-        {/* Right Utility: DB Indicator, User Info & Tab Actions */}
-        <div className="flex items-center gap-2.5 px-3 py-1 text-gray-200 shrink-0">
+        {hasOverflow && (
+          <button
+            type="button"
+            onClick={() => handleScrollBy(240)}
+            disabled={!canScrollRight}
+            className="shrink-0 h-7 w-6 mr-0.5 flex items-center justify-center rounded text-white/90 hover:text-white hover:bg-white/15 disabled:opacity-30 disabled:hover:bg-transparent transition-colors cursor-pointer"
+            title="다음 탭으로 스크롤"
+          >
+            <ChevronRight className="size-4" />
+          </button>
+        )}
+
+        {/* Right Utility: Open Tabs List, DB Indicator, User Info & Tab Actions */}
+        <div className="flex items-center gap-2.5 px-3 py-1 text-gray-200 shrink-0 border-l border-white/10">
+          {/* Open Tabs Switcher */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => {
+                setContextMenuTabId(null);
+                setIsTabListOpen((prev) => !prev);
+              }}
+              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors cursor-pointer ${
+                isTabListOpen
+                  ? "bg-white text-slate-900 border-white shadow-xs"
+                  : hasOverflow
+                    ? "bg-amber-400/20 text-amber-100 border-amber-300/40 hover:bg-amber-400/30"
+                    : "bg-white/10 text-gray-100 border-white/15 hover:bg-white/20"
+              }`}
+              title="열려 있는 모든 탭 목록 보기 및 전환"
+            >
+              <Layers className="size-3 shrink-0" />
+              <span className="hidden md:inline">열린 탭</span>
+              <span
+                className={`px-1 rounded text-[10px] font-extrabold ${
+                  isTabListOpen
+                    ? "bg-slate-200 text-slate-900"
+                    : hasOverflow
+                      ? "bg-amber-400 text-slate-950"
+                      : "bg-black/25 text-white"
+                }`}
+              >
+                {tabs.length}
+              </span>
+              <ChevronDown className="size-3 shrink-0" />
+            </button>
+
+            {isTabListOpen && (
+              <>
+                <div
+                  className="fixed inset-0 z-40 bg-transparent"
+                  onClick={() => setIsTabListOpen(false)}
+                />
+                <div className="absolute right-0 top-7 w-72 bg-white text-gray-800 rounded-lg shadow-2xl border border-gray-200 z-50 overflow-hidden animate-in fade-in zoom-in-95">
+                  <div className="px-3 py-2 bg-slate-50 border-b border-gray-200 flex items-center justify-between">
+                    <span className="text-[11px] font-bold text-slate-800 flex items-center gap-1.5">
+                      <Layers className="size-3.5 text-teal-600" />
+                      열려 있는 관리 화면 ({tabs.length}개)
+                    </span>
+                  </div>
+                  <div className="max-h-80 overflow-y-auto py-1 divide-y divide-gray-50">
+                    {tabs.map((tab, idx) => {
+                      const isActive =
+                        tab.href === activeHref ||
+                        (tab.href === "/admin" && activeHref === "/admin");
+                      return (
+                        <div
+                          key={tab.id}
+                          onClick={() => {
+                            onSelectTab(tab.href);
+                            setIsTabListOpen(false);
+                          }}
+                          className={`flex items-center justify-between gap-2 px-3 py-2 cursor-pointer transition-colors ${
+                            isActive
+                              ? "bg-teal-50/90 text-teal-900 font-bold"
+                              : "hover:bg-gray-50 text-gray-700"
+                          }`}
+                        >
+                          <div className="flex items-center gap-2 min-w-0 flex-1">
+                            {isActive ? (
+                              <Check className="size-3.5 text-teal-600 shrink-0 stroke-[2.5]" />
+                            ) : (
+                              <span className="w-3.5 text-center text-[10px] font-mono text-gray-400 shrink-0">
+                                {idx + 1}
+                              </span>
+                            )}
+                            <span className="truncate text-xs">{tab.title}</span>
+                          </div>
+                          {tab.closable && (
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                onCloseTab(tab.id, tab.href);
+                              }}
+                              className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors cursor-pointer"
+                              title="이 탭 닫기"
+                            >
+                              <X className="size-3.5" />
+                            </button>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              </>
+            )}
+          </div>
           {/* Database Badge */}
           <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/30 text-[11px] font-semibold text-gray-200 border border-white/10">
             <Database className="size-3 text-[var(--brand,#0d9488)]" />

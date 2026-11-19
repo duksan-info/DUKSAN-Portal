@@ -11,15 +11,19 @@ import { UsersScreen } from "@/components/admin/screens/users-screen";
 import { PermissionGroupsScreen } from "@/components/admin/screens/permission-groups-screen";
 import { MenusScreen } from "@/components/admin/screens/menus-screen";
 import { ProgramsScreen } from "@/components/admin/screens/programs-screen";
+import { SystemCodesScreen } from "@/components/admin/screens/system-codes-screen";
 import { LoginPolicyScreen } from "@/components/admin/screens/login-policy-screen";
 import { ThemeScreen } from "@/components/admin/screens/theme-screen";
 import { 
   ErpSettingsModal, 
   applyThemeToDocument, 
   applyUiItemSettingsToDocument, 
-  DEFAULT_UI_ITEM_SETTINGS, 
-  SkinThemeKey 
+  loadLocalUiItemSettings,
+  normalizeUiItemSettings,
+  SkinThemeKey,
+  UiItemSettings,
 } from "@/components/erp/erp-settings-modal";
+import { getPersonalUiItemSettings } from "@/app/actions/theme";
 
 const DEFAULT_ADMIN_TABS: AdminTab[] = [
   { 
@@ -97,7 +101,10 @@ function renderAdminScreenContent(
     return <PermissionGroupsScreen refreshKey={refreshKey} />;
   }
   if (code === "ADM_PROGRAMS" || href === "/admin/programs") {
-    return <ProgramsScreen refreshKey={refreshKey} />;
+    return <ProgramsScreen refreshKey={refreshKey} onOpenTab={onOpenTab} />;
+  }
+  if (code === "ADM_SYS_CODES" || href === "/admin/system-codes") {
+    return <SystemCodesScreen refreshKey={refreshKey} />;
   }
   if (code === "ADM_MENUS" || href === "/admin/menus") {
     return <MenusScreen refreshKey={refreshKey} />;
@@ -150,13 +157,18 @@ export function AdminShell({
     } catch {}
 
     try {
-      const savedUi = localStorage.getItem("erp_ui_item_settings");
-      if (savedUi) {
-        applyUiItemSettingsToDocument(JSON.parse(savedUi));
-      } else {
-        applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS);
-      }
+      const localUi = loadLocalUiItemSettings(user?.id);
+      applyUiItemSettingsToDocument(localUi, { userId: user?.id });
     } catch {}
+
+    getPersonalUiItemSettings()
+      .then((remote) => {
+        if (remote) {
+          const normalized = normalizeUiItemSettings(remote as Partial<UiItemSettings>);
+          applyUiItemSettingsToDocument(normalized, { userId: user?.id });
+        }
+      })
+      .catch(() => {});
 
     const handleSkinChanged = (e: any) => {
       if (e?.detail) {
@@ -505,7 +517,7 @@ export function AdminShell({
   };
 
   return (
-    <div className="flex h-screen overflow-hidden bg-[var(--background)]">
+    <div className="flex h-full w-full max-w-full min-h-0 min-w-0 overflow-hidden bg-[var(--background)]">
       {/* 1. ERP 스타일 좌측 사이드바 (60px 슬림 바 + 슬라이딩 드로어) */}
       <AdminSidebar 
         user={user} 
@@ -549,7 +561,7 @@ export function AdminShell({
         />
 
         {/* 활성 탭 화면 본문 콘텐츠 - 모든 열린 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 (새로고침 방지) */}
-        <main className="flex-1 overflow-y-auto w-full px-3 py-2 md:px-4 md:py-2.5 bg-[var(--background)]">
+        <main className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden w-full px-3 py-2 md:px-4 md:py-2.5 bg-[var(--background)]">
           <div className="w-full max-w-none">
             {tabs.map((tab) => {
               const isActive = tab.href === activeHref;

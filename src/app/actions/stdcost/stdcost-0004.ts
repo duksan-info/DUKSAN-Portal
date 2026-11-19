@@ -147,7 +147,7 @@ export async function getStdCost0004Data(
 
   if ((existingCountRows[0]?.cnt ?? 0) === 0) {
     await db.$executeRaw`
-      EXEC dbo.USP_STDCOST_VARIANCE_BATCH
+      EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
         @VersionCode = ${versionCode},
         @YearMonth = ${yearMonth},
         @ExecutedBy = ${"SYSTEM"}
@@ -220,7 +220,7 @@ export async function getStdCost0004Data(
 }
 
 /**
- * SP 3 (dbo.USP_STDCOST_VARIANCE_BATCH) 호출:
+ * SP 3 (dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH) 호출:
  * 월별 실제 결산원가 대비 표준원가 차이(가격차이/수량차이/조업도차이) 일괄 산출 배치 실행
  */
 export async function runStdCostVarianceBatch(versionCode: string, yearMonth: string) {
@@ -234,7 +234,7 @@ export async function runStdCostVarianceBatch(versionCode: string, yearMonth: st
   }
 
   await db.$executeRaw`
-    EXEC dbo.USP_STDCOST_VARIANCE_BATCH
+    EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
       @VersionCode = ${trimmedVersion},
       @YearMonth = ${trimmedYm},
       @ExecutedBy = ${actor}
@@ -399,7 +399,7 @@ export async function syncErpActualProductsToVariance(
   }
 
   await db.$executeRaw`
-    EXEC dbo.USP_STDCOST_VARIANCE_BATCH
+    EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
       @VersionCode = ${trimmedVersion},
       @YearMonth = ${formattedYm},
       @ExecutedBy = ${actor}

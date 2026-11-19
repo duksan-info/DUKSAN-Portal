@@ -210,7 +210,7 @@ export function Stdcost0001Screen() {
       alert(res.error || "환율 적용 실패");
       return;
     }
-    showToast("✅ 기준환율 저장 및 SP(USP_STDCOST_SYNC_MASTER) 원화단가 일괄 재산출이 완료되었습니다.");
+    showToast("✅ 기준환율 저장 및 SP(DuksanBI_SP_STDCOST_SYNC_MASTER) 원화단가 일괄 재산출이 완료되었습니다.");
     loadData(activeVersion.versionCode);
   };
 

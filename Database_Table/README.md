@@ -1,72 +1,89 @@
-# DuksanBI 데이터베이스 스키마 명세서 (Database Schema Specifications)
+# DuksanBI 데이터베이스 테이블 및 뷰 명세서 (Database Schema Specifications)
 
-본 디렉토리(`Database_Table/`)는 덕산약품 **DuksanBI** 엔터프라이즈 시스템에서 사용하는 모든 데이터베이스 스키마(테이블 13종, 인덱스 18종, 뷰 3종, 제약조건, 외래키 및 프로시저 연동)의 DDL 및 내역을 정의합니다.
-
-DuksanBI의 모듈 아키텍처([MODULE_ARCHITECTURE.md](file:///c:/DuksanBI/MODULE_ARCHITECTURE.md)) 및 Prisma 멀티 파일 스키마(`prisma/{module}/`)와 1:1로 매핑되어 있습니다.
+본 디렉토리(`Database_Table/`)는 **DuksanBI** 프로젝트에서 생성·관리하거나 참조하는 **모든 데이터베이스 테이블 및 뷰(자체 테이블 22종, 자체 뷰 3종, 영림원 ERP 연동 참조 테이블/뷰 23종)**의 DDL과 매핑 내역을 정의합니다.
 
 ---
 
-## 1. 업무 모듈별 스키마 및 파일 매핑 표
+## 1. DuksanBI 자체 관리 테이블 및 뷰 (총 22개 테이블 + 3개 뷰)
 
-| 번호 | DDL 파일명 | 대상 DB 테이블 | 업무 모듈 | Prisma 스키마 경로 | 설명 |
+| 번호 | DDL 파일명 | DB 객체명 | 업무 모듈 | Prisma 스키마 경로 | 주요 용도 및 연동 화면 |
 | :---: | :--- | :--- | :---: | :--- | :--- |
-| **00** | `00_DuksanBI_Schema_Master.sql` | 전 객체 일괄 | 전 모듈 | `prisma/base.prisma` 외 | 통합 마스터 DDL (테이블 13종, 뷰 3종, SP 4종, 시드 데이터) |
-| **01** | `01_DuksanBI_SystemSetting.sql` | `dbo.DuksanBI_SystemSetting` | `system` | `prisma/system/setting.prisma` | 시스템 전역 환경설정 및 비밀번호/세션 보안 정책 |
-| **02** | `02_DuksanBI_MenuFunction.sql` | `dbo.DuksanBI_MenuFunction` | `system` | `prisma/system/menu.prisma` | 3-Tier 메뉴 대분류 기능 (영업, 생산, 구매, 회계 등 20종) |
-| **03** | `03_DuksanBI_MenuProcess.sql` | `dbo.DuksanBI_MenuProcess` | `system` | `prisma/system/menu.prisma` | 3-Tier 중/소분류 프로세스 트리 계층 구조 |
-| **04** | `04_DuksanBI_Program.sql` | `dbo.DuksanBI_Program` | `system` | `prisma/system/menu.prisma` | 등록 가능한 웹 BI 화면 및 리포트 자산 카탈로그 |
-| **05** | `05_DuksanBI_Menu.sql` | `dbo.DuksanBI_Menu` | `system` | `prisma/system/menu.prisma` | 3-Tier 매핑, 최종 메뉴 배치 및 포털 트리 구조 |
-| **06** | `06_DuksanBI_PermissionGroup.sql` | `dbo.DuksanBI_PermissionGroup` | `system` | `prisma/system/rbac.prisma` | RBAC 역할 기반 권한 그룹 마스터 |
-| **07** | `07_DuksanBI_UserGroupAssignment.sql` | `dbo.DuksanBI_UserGroupAssignment` | `system` | `prisma/system/rbac.prisma` | 사용자(`_TCAUser`)와 권한 그룹 간 매핑 관계 |
+| **00** | `00_DuksanBI_Schema_Master.sql` | 전 객체 일괄 | 전 모듈 | `prisma/` 전체 | 자체 테이블 22종·뷰 3종 통합 마스터 DDL 스크립트 |
+| **01** | `01_DuksanBI_SystemSetting.sql` | `dbo.DuksanBI_SystemSetting` | `system` | `prisma/system/setting.prisma` | 시스템 전역 설정, 비밀번호/로그인 정책, 개인별 테마·글자크기(`USER_THEME_*`, `USER_UI_SETTINGS_*`) |
+| **02** | `02_DuksanBI_MenuFunction.sql` | `dbo.DuksanBI_MenuFunction` | `system` | `prisma/system/menu.prisma` | 3-Tier 메뉴 1단계 대분류 기능 마스터 (회계관리, 원가관리, 표준원가 등) |
+| **03** | `03_DuksanBI_MenuProcess.sql` | `dbo.DuksanBI_MenuProcess` | `system` | `prisma/system/menu.prisma` | 3-Tier 메뉴 2단계 중/소분류 프로세스 폴더 계층 구조 |
+| **04** | `04_DuksanBI_Program.sql` | `dbo.DuksanBI_Program` | `system` | `prisma/system/menu.prisma` | 등록 가능한 웹 BI 화면(프로그램 코드·경로·아이콘) 카탈로그 |
+| **05** | `05_DuksanBI_Menu.sql` | `dbo.DuksanBI_Menu` | `system` | `prisma/system/menu.prisma` | 사용자 포털 사이드바에 배포되는 최종 메뉴 트리 및 순서 |
+| **06** | `06_DuksanBI_PermissionGroup.sql` | `dbo.DuksanBI_PermissionGroup` | `system` | `prisma/system/rbac.prisma` | RBAC 역할 기반 권한 그룹 마스터 (`GRP_SYSTEM`, `GRP_ADMIN` 등) |
+| **07** | `07_DuksanBI_UserGroupAssignment.sql` | `dbo.DuksanBI_UserGroupAssignment` | `system` | `prisma/system/rbac.prisma` | ERP 사용자(`_TCAUser.UserId`)와 권한 그룹 간 다대다 매핑 |
 | **08** | `08_DuksanBI_GroupMenuPermission.sql` | `dbo.DuksanBI_GroupMenuPermission` | `system` | `prisma/system/rbac.prisma` | 권한 그룹별 메뉴 접근 인가 매핑 |
-| **09** | `09_DuksanBI_UserMenuPermission.sql` | `dbo.DuksanBI_UserMenuPermission` | `system` | `prisma/system/rbac.prisma` | 사용자별 개별 직접 메뉴 권한 매핑 |
-| **10** | `10_DuksanBI_AuditEvent.sql` | `dbo.DuksanBI_AuditEvent` | `system` | `prisma/system/auth.prisma` | 시스템 작업, 권한 변경, 로그인 등 감사 추적 로그 |
-| **11** | `11_DuksanBI_RevenueChannel.sql` | `dbo.DuksanBI_RevenueChannel` | `sale` | `prisma/sale/revenue.prisma` | 채널별 매출 실적 및 구매 전환율 통계 |
-| **12** | `12_DuksanBI_MonthlyIncomeStatement.sql` | `dbo.DuksanBI_MonthlyIncomeStatement` | `finance` | `prisma/finance/financial.prisma` | 월별 손익계산서 (매출/원가/영업이익/순이익) |
-| **13** | `13_DuksanBI_MonthlyFinancialPosition.sql` | `dbo.DuksanBI_MonthlyFinancialPosition` | `finance` | `prisma/finance/financial.prisma` | 월별 재무상태표 (자산/부채/자본 대차대조표) |
-| **14** | `14_DuksanBI_Views.sql` | 뷰 3종 정의 | 공통 | - | 메뉴 트리, 사용자 인가 메뉴, 경영 분석 지표 뷰 |
+| **09** | `09_DuksanBI_UserMenuPermission.sql` | `dbo.DuksanBI_UserMenuPermission` | `system` | `prisma/system/rbac.prisma` | 사용자별 개별 직접 메뉴 읽기/쓰기 권한 매핑 |
+| **10** | `10_DuksanBI_AuditEvent.sql` | `dbo.DuksanBI_AuditEvent` | `system` | `prisma/system/auth.prisma` | 로그인, 권한 변경, 비밀번호 초기화 등 보안·감사 추적 로그 |
+| **11** | `11_DuksanBI_RevenueChannel.sql` | `dbo.DuksanBI_RevenueChannel` | `sale` | `prisma/sale/revenue.prisma` | 채널별 매출 실적 및 전환율 분석 통계 |
+| **12** | `12_DuksanBI_MonthlyIncomeStatement.sql` | `dbo.DuksanBI_MonthlyIncomeStatement` | `finance` | `prisma/finance/financial.prisma` | 월별 손익계산서 (매출액, 매출원가, 영업이익, 당기순이익) |
+| **13** | `13_DuksanBI_MonthlyFinancialPosition.sql` | `dbo.DuksanBI_MonthlyFinancialPosition` | `finance` | `prisma/finance/financial.prisma` | 월별 재무상태표 (유동/비유동 자산, 부채, 자본 대차대조표) |
+| **14** | `14_DuksanBI_Views.sql` | 뷰 3종 정의 | 공통 | - | 활성 메뉴 트리 뷰, 사용자 인가 메뉴 뷰, 월별 재무 요약 뷰 |
+| **15** | `15_DuksanBI_StdCostVersion.sql` | `dbo.DuksanBI_StdCostVersion` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 표준원가 버전(`DRAFT`/`CALCULATED`/`CONFIRMED`) 및 기준환율(`USD`/`EUR`/`JPY`/`CNY`) 마스터 (`STDCOST_0001~0016`) |
+| **16** | `16_DuksanBI_StdMaterialPrice.sql` | `dbo.DuksanBI_StdMaterialPrice` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 버전별 원재료(`RAW`)·부재료(`SUB`)·반제품(`HALF`)·완제품(`FIN`) 표준단가 마스터 (`STDCOST_0001`, `0005~0016`) |
+| **17** | `17_DuksanBI_StdCostCenterRate.sql` | `dbo.DuksanBI_StdCostCenterRate` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 공정/워크센터별 직접노무비 임율 및 변동·고정 제조경비 배부율 마스터 (`STDCOST_0001~0003`, `0007`, `0008`, `0016`) |
+| **18** | `18_DuksanBI_StdBomRouting.sql` | `dbo.DuksanBI_StdBomRouting` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 모·자품목 다단계 표준 BOM 소요량·Loss율·표준수율·표준공수(`MH`)·외주단가 (`STDCOST_0002`, `0003`, `0007`, `0008`, `0011`, `0012`, `0016`) |
+| **19** | `19_DuksanBI_StdCostRollupResult.sql` | `dbo.DuksanBI_StdCostRollupResult` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 저단계 코드 기반 다단계 BOM 적상(Roll-up) 당단계(`sl*`)·누적(`ml*`) 표준원가 명세 결과 (`STDCOST_0003`, `0004`, `0009`, `0010`, `0015`) |
+| **20** | `20_DuksanBI_StdVsActualVariance.sql` | `dbo.DuksanBI_StdVsActualVariance` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 월별 표준원가 대 ERP 결산 실제원가 요소별·3대 원인별(가격/수량/조업도) 차이분석 결과 (`STDCOST_0004`, `0009`, `0010`) |
+| **21** | `21_DuksanBI_StdBatchJobLog.sql` | `dbo.DuksanBI_StdBatchJobLog` | `stdcost` | `prisma/stdcost/stdcost.prisma` | 표준원가 배치 SP 3종 실행 상태, 처리 건수, 소요시간(`ms`), 오류 메시지 이력 (`STDCOST_0001`, `0003`, `0004`) |
+| **22** | `22_ERP_Referenced_Tables_Catalog.sql` | ERP 테이블/뷰 23종 | ERP 연동 | - | 영림원 ERP 원천 참조 테이블/뷰 23종 카탈로그 및 DB 존재 여부 점검 스크립트 |
+| **23** | `23_DuksanBI_SysCodeMajor.sql` | `dbo.DuksanBI_SysCodeMajor` | `system` | `prisma/system/syscode.prisma` | 시스템 정의 코드 **대분류** 마스터 (`1001` 업무구분, `1002` 국가, `1003` 단위사용구분 등 / `ADM_SYS_CODES`, `SYS_CODE_001`) |
+| **24** | `24_DuksanBI_SysCodeMinor.sql` | `dbo.DuksanBI_SysCodeMinor` | `system` | `prisma/system/syscode.prisma` | 시스템 정의 코드 **소분류** 상세 및 `프로그램 등록 관리` 전체 업무 구분(`1001`) 동적 매핑 (`ADM_SYS_CODES`, `ADM_PROGRAMS`) |
 
 ---
 
-## 2. 데이터베이스 뷰 명세 (`14_DuksanBI_Views.sql`)
+## 2. DuksanBI 자체 뷰 명세 (`14_DuksanBI_Views.sql`)
 
-| 번호 | 뷰 명칭 (View Name) | 주요 용도 및 산출 지표 | 연동 컴포넌트 / 화면 |
+| 번호 | 뷰 명칭 (View Name) | 주요 용도 및 산출 지표 | 연동 화면 |
 | :---: | :--- | :--- | :--- |
-| **01** | `dbo.DuksanBI_V_ActiveMenuTree` | 1차 대메뉴와 2차 프로그램 노드를 결합한 계층형 트리 뷰 | 관리자 메뉴 배포, 사이드바 |
-| **02** | `dbo.DuksanBI_V_UserMenuAccessible` | 그룹 권한(`GroupMenuPermission`)과 개인 직접 권한(`UserMenuPermission`)을 결합한 사용자별 실시간 인가 메뉴 뷰 | 사용자 포털 로그인 및 메뉴 필터링 |
-| **03** | `dbo.DuksanBI_V_MonthlyFinancialSummary` | 손익계산서 + 재무상태표를 결합하여 영업이익률(%), 순이익률(%), 부채비율(%), 유동비율(%)을 실시간 산출하는 지표 뷰 | 경영 대시보드 요약 위젯 |
+| **01** | `dbo.DuksanBI_V_ActiveMenuTree` | 대메뉴와 하위 프로그램 노드를 결합한 계층형 활성 메뉴 트리 뷰 | 관리자 메뉴 관리, 사이드바 |
+| **02** | `dbo.DuksanBI_V_UserMenuAccessible` | 그룹 권한(`GroupMenuPermission`)과 개인 직접 권한(`UserMenuPermission`)을 통합한 사용자 인가 메뉴 뷰 | 사용자 포털 메뉴 권한 필터링 |
+| **03** | `dbo.DuksanBI_V_MonthlyFinancialSummary` | 손익계산서 + 재무상태표 결합 영업이익률(%), 순이익률(%), 부채비율(%), 유동비율(%) 산출 뷰 | 경영 대시보드 요약 |
 
 ---
 
-## 3. 외부 ERP 레거시 연동 참조
+## 3. 영림원 ERP(K-System) 연동 참조 테이블/뷰 명세 (총 23종, `22_ERP_Referenced_Tables_Catalog.sql`)
 
-- **참조 테이블**: `dbo._TCAUser` (영림원 ERP 계정 마스터)
-- **주요 컬럼**: `CompanySeq`, `UserSeq` (PK), `UserId` (사원번호/계정 ID), `UserName` (성명), `LoginPwd` (SHA2_512 해시), `EmpSeq` (사원 고유키)
-- **연동 방식**: DuksanBI는 ERP 사용자 테이블을 직접 수정하지 않고, 로그인 검증 및 사용자 ID 외래키 참조(`DuksanBI_UserGroupAssignment`, `DuksanBI_UserMenuPermission`)로 연계합니다.
+DuksanBI에서 직접 조회(`SELECT`/`JOIN`)하거나 비밀번호 변경 시 연동하는 영림원 ERP 원천 테이블 및 뷰 목록입니다.
+
+| 번호 | ERP 테이블 / 뷰명 | 도메인 분류 | 접근 방식 | 참조 소스코드 및 연동 화면 | 주요 용도 |
+| :---: | :--- | :---: | :---: | :--- | :--- |
+| **01** | `dbo._TCAUser` | 시스템/계정 | `SELECT` / `UPDATE` | `auth.ts`, `user-auth.ts`, `user-password.ts`, `user-reset-password.ts` | 사원 로그인 계정 검증(`SHA2_512`) 및 개인 비밀번호 변경/재설정 |
+| **02** | `dbo.duksan_TDAItem` | 기준정보/품목 | `SELECT` | `stdcost-0001.ts`, `stdcost-0005.ts` (`STDCOST_0001`, `0005`) | 덕산 확장 품목 마스터(CAS No, MSDS, 유해화학물질 규제, 물성, 분류 포함) 조회 |
+| **03** | `dbo._TDAItem` | 기준정보/품목 | `SELECT` | `stdcost-0001~0004.ts`, `0011~0013.ts`, `stdcost-setup.ts` | 영림원 기본 품목 마스터(`ItemSeq`, `ItemNo`, `ItemName`, `Spec`) 조인 |
+| **04** | `dbo._TDAItemAsset` | 기준정보/자산구분 | `SELECT` | `stdcost-0009~0012.ts`, `0014.ts`, `0015.ts` | 품목 자산분류(`제품`, `반제품`, `원재료`, `부재료`, `상품`) 필터 및 명칭 조인 |
+| **05** | `dbo._TDAUnit` | 기준정보/단위 | `SELECT` | `stdcost-0002.ts`, `0004.ts`, `0011.ts`, `0012.ts` | 기준단위(`KG`, `L`, `EA` 등 `UnitSeq` → `UnitName`) 명칭 조인 |
+| **06** | `dbo._TDACurr` | 기준정보/통화 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 수입 통화코드(`USD`, `EUR`, `JPY`, `CNY`) 명칭 조인 |
+| **07** | `dbo._TDACust` | 기준정보/거래처 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 해외 수출자/공급사 거래처명 조인 |
+| **08** | `dbo._TDADept` | 기준정보/부서 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 수입 담당 부서명 조인 |
+| **09** | `dbo._TDAEmp` | 기준정보/사원 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 수입 담당자 성명 조인 |
+| **10** | `dbo._TACSlipRow` | 회계/전표 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 수입 부대비용 회계 전표 번호·적요 연결 조회 |
+| **11** | `dbo._TESMDCostKey` | 원가/결산키 | `SELECT` | `stdcost-0001~0004.ts`, `0009~0012.ts`, `0015.ts`, `stdcost-setup.ts` | 원가결산년월(`CostYM`) 및 관리원가 구분(`SMCostMng = 5512001`) 키 조회 |
+| **12** | `dbo._TESMCProdFGoodCostResult` | 원가/제품실제원가 | `SELECT` | `stdcost-0001~0004.ts`, `0009~0012.ts`, `0015.ts`, `stdcost-setup.ts` | 월별 제품·반제품 실제 생산량 및 계정별 실제제조원가 결산 결과 조회 |
+| **13** | `dbo._TESMBAccount` | 원가/계정과목 | `SELECT` | `stdcost-0001.ts`, `0002.ts`, `0004.ts`, `0009.ts`, `stdcost-setup.ts` | 관리회계 원가계정과목(원재료비, 직접노무비, 전력비, 감가상각비, 외주가공비 등) 분류 |
+| **14** | `dbo._TESMGMatInput` | 원가/자재투입 | `SELECT` | `stdcost-0001.ts` (`STDCOST_0001`) | 원가결산 기준 원부재료 투입 단가 보조 조회 |
+| **15** | `dbo._TPDBOM` | 생산/BOM | `SELECT` | `stdcost-0011.ts`, `0012.ts` (`STDCOST_0011`, `0012`) | ERP 등록 BOM 모품목/자품목 존재 여부 및 카운트 집계 |
+| **16** | `dbo._TPDBaseWorkCenter` | 생산/워크센터 | `SELECT` | `stdcost-0001.ts`, `0002.ts` (`STDCOST_0001`, `0002`) | ERP 작업장(워크센터 코드·명칭) 기준정보 동기화 |
+| **17** | `dbo._TPDBaseProcess` | 생산/공정 | `SELECT` | `stdcost-0015.ts` (`STDCOST_0015`) | 공정별 실제원가 조회용 공정 마스터(`ProcSeq`, `ProcName`) 목록 |
+| **18** | `dbo._TPDSFCWorkReport` | 생산/작업실적 | `SELECT` | `stdcost-0001.ts`, `0002.ts` (`STDCOST_0001`, `0002`) | 작업실적 기반 워크센터별 실제 작업공수(`WorkHour`) 및 품목별 단위공수 산출 |
+| **19** | `dbo._TPDSFCMatInput` | 생산/자재투입 | `SELECT` | `stdcost-0002.ts` (`STDCOST_0002`) | 생산실적 대비 실제 자재투입 소요량 집계 |
+| **20** | `dbo._TPUBuyingAcc` | 구매/매입정산 | `SELECT` | `stdcost-0001~0003.ts`, `0011.ts`, `0012.ts` | 최근 국내 구매 매입정산 실단가 조회 및 원부재료 표준단가 참조 |
+| **21** | `dbo._TUIImpDelv` | 수입/입고마스터 | `SELECT` | `stdcost-0001.ts`, `0013.ts` (`STDCOST_0001`, `0013`) | 수입 통관/입고 전표 헤더(환율, 통화, 입고일자, 공급사) 조회 |
+| **22** | `dbo._TUIImpDelvItem` | 수입/입고품목 | `SELECT` | `stdcost-0001.ts`, `0013.ts` (`STDCOST_0001`, `0013`) | 수입 품목별 외화단가·원화금액·입고수량 상세 조회 |
+| **23** | `dbo._TUIImpDelvCostDiv` | 수입/부대비용 | `SELECT` | `stdcost-0013.ts` (`STDCOST_0013`) | 관세·통관비·운임 등 수입 부대비용 배부 집계 |
 
 ---
 
-## 4. 향후 업무 모듈 확장 가이드
+## 4. 일괄 배포 및 검증 방법
 
-향후 신규 ERP 모듈(생산, 구매, 예산, 원가, 인사, 실험실 등)의 테이블을 추가할 때의 표준 규칙입니다:
-
-1. **테이블 명명 규칙**: `dbo.DuksanBI_{모듈명}{테이블명}` (예: `DuksanBI_ProductWorkOrder`, `DuksanBI_PurchaseInbound`)
-2. **개별 DDL 파일 생성**: `Database_Table/{번호}_DuksanBI_{테이블명}.sql` 형식으로 순차 번호 부여
-3. **Prisma 스키마 동기화**: `prisma/{module}/{model}.prisma`에 모델을 정의하고 `npx prisma generate` 실행
-4. **마스터 DDL 반영**: `00_DuksanBI_Schema_Master.sql`에 신규 테이블 DDL 추가
-
----
-
-## 5. 배포 및 동기화 방법 (Deployment Instructions)
-
-### 방법 A: SSMS 또는 sqlcmd를 통한 마스터 배포
 ```bash
-# 전체 스키마 (테이블, 인덱스, 뷰, 프로시저, 기본 시드) 일괄 배포
-sqlcmd -S 220.88.54.76,21433 -d DUKSAN -U genuine -P <PASSWORD> -i Database_Table/00_DuksanBI_Schema_Master.sql
-```
+# 1. DuksanBI 자체 테이블(20종) 및 뷰(3종) 일괄 생성/확인
+sqlcmd -S <HOST>,<PORT> -d <DB_NAME> -U <USER> -P <PASSWORD> -i Database_Table/00_DuksanBI_Schema_Master.sql
 
-### 방법 B: 개발/보조 데이터베이스 자동 동기화 스크립트
-운영 DB(`DUKSAN`)의 테이블 구조, 저장 프로시저 및 기초 데이터를 보조 DB(`DUKSANTEST1`)로 복제·동기화합니다:
-```bash
-node scripts/sync-to-testdb.mjs
+# 2. 영림원 ERP 연동 참조 테이블/뷰(23종) 존재 여부 안전 점검
+sqlcmd -S <HOST>,<PORT> -d <DB_NAME> -U <USER> -P <PASSWORD> -i Database_Table/22_ERP_Referenced_Tables_Catalog.sql
 ```

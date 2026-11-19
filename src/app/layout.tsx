@@ -32,18 +32,18 @@ export default async function RootLayout({
   const host = headersList.get("host") || "Unknown Host";
 
   return (
-    <html lang="ko">
-      <body className="flex flex-col min-h-screen pb-6">
-        <div className="flex-1 bg-slate-950">
+    <html lang="ko" className="h-full overflow-hidden">
+      <body className="flex flex-col h-dvh w-full max-w-full overflow-hidden">
+        <div className="flex-1 min-h-0 min-w-0 w-full overflow-y-auto overflow-x-hidden bg-slate-950">
           {children}
         </div>
         <GlobalConfirmDialog />
         {/* 하단 상태바: 개발 DB인 경우 빨간색 바 적용, DB 접속정보 숨김 및 로그인 사용자명 표기 */}
         <div 
-          className={`fixed bottom-0 left-0 w-full text-[10px] px-3 py-1 flex justify-between items-center z-50 transition-colors pointer-events-none select-none ${
+          className={`shrink-0 h-6 w-full text-[10px] px-3 flex justify-between items-center z-50 transition-colors select-none ${
             isDevDb
-              ? "bg-red-600 text-white font-semibold border-t border-red-500 shadow-[0_-2px_12px_rgba(220,38,38,0.4)] opacity-95"
-              : "bg-gray-900 text-gray-400 border-t border-gray-800 opacity-90"
+              ? "bg-red-600 text-white font-semibold border-t border-red-500 shadow-[0_-2px_12px_rgba(220,38,38,0.4)]"
+              : "bg-gray-900 text-gray-400 border-t border-gray-800"
           }`}
         >
           <div className="flex items-center gap-2">

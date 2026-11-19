@@ -1,0 +1,33 @@
+model SysCodeMajor {
+  majorCode String   @id
+  majorName String
+  sortOrder Int      @default(0)
+  remark    String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  minors SysCodeMinor[]
+
+  @@map("DuksanBI_SysCodeMajor")
+}
+
+model SysCodeMinor {
+  id        String   @id @default(cuid())
+  majorCode String
+  minorCode String
+  minorName String
+  sortOrder Int      @default(1)
+  remark    String?
+  dictName  String?
+  isActive  Boolean  @default(true)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @default(now()) @updatedAt
+
+  major SysCodeMajor @relation(fields: [majorCode], references: [majorCode], onDelete: Cascade)
+
+  @@unique([majorCode, minorCode])
+  @@index([majorCode, sortOrder])
+  @@map("DuksanBI_SysCodeMinor")
+}
+

@@ -824,7 +824,7 @@ export async function syncErpProcCostToStdCost(input: {
     }
 
     await db.$executeRaw`
-      EXEC dbo.USP_STDCOST_ROLLUP_BATCH
+      EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
         @VersionCode = ${versionCode},
         @ExecutedBy = ${actor};
     `;

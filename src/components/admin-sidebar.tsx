@@ -33,7 +33,8 @@ import {
   FolderPlus,
   CheckCircle2,
   AppWindow,
-  FolderTree
+  FolderTree,
+  BookOpen
 } from "lucide-react";
 import { ADMIN_AVAILABLE_SCREENS, type AdminUser as AuthUser } from "@/components/admin-tab-sheet";
 import { type AdminFavoriteFolder, type AdminFavoriteScreen } from "@/components/admin-shell";
@@ -74,6 +75,7 @@ const ADMIN_MENU_CATEGORIES: AdminCategory[] = [
     id: "CAT_SYSTEM",
     name: "프로그램 및 환경설정",
     items: [
+      { code: "ADM_SYS_CODES", name: "시스템 정의 코드", href: "/admin/system-codes", icon: BookOpen, badge: "NEW" },
       { code: "ADM_PROGRAMS", name: "프로그램 등록", href: "/admin/programs", icon: AppWindow },
       { code: "ADM_MENUS", name: "시스템 메뉴 관리", href: "/admin/menus", icon: FolderTree },
       { code: "ADM_POLICY", name: "로그인 보안 정책", href: "/admin/settings/login-policy", icon: ShieldAlert },
@@ -857,6 +859,7 @@ export function AdminSidebar({
                                   }`}
                                 >
                                   <button
+                                    data-menu-code={item.code}
                                     onClick={() => handleSelectScreen(item.href)}
                                     className="flex items-center gap-2 flex-1 truncate text-left"
                                   >

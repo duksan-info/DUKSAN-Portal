@@ -15,9 +15,9 @@ flowchart TD
     end
 
     subgraph SP["MSSQL 저장 프로시저 (일괄 배치 엔진)"]
-        SP1["1. USP_STDCOST_SYNC_MASTER<br/>(기초마스터 스냅샷 이관)"]
-        SP2["2. USP_STDCOST_ROLLUP_BATCH<br/>(저단계 코드 산출 & 다단계 원가 적상)"]
-        SP3["3. USP_STDCOST_VARIANCE_BATCH<br/>(표준 vs 실제 가격/수량/조업도 차이 계산)"]
+        SP1["1. DuksanBI_SP_STDCOST_SYNC_MASTER<br/>(기초마스터 스냅샷 이관)"]
+        SP2["2. DuksanBI_SP_STDCOST_ROLLUP_BATCH<br/>(저단계 코드 산출 & 다단계 원가 적상)"]
+        SP3["3. DuksanBI_SP_STDCOST_VARIANCE_BATCH<br/>(표준 vs 실제 가격/수량/조업도 차이 계산)"]
     end
 
     subgraph BI["DuksanBI 표준원가 모듈 (stdcost)"]
@@ -86,9 +86,9 @@ flowchart TD
 
 ## 4. MSSQL 저장 프로시저(SP) 3종 설계
 
-1. **`dbo.USP_STDCOST_SYNC_MASTER (@TargetVersionCode, @SourceVersionCode, @ExecutedBy)`**
+1. **`dbo.DuksanBI_SP_STDCOST_SYNC_MASTER (@TargetVersionCode, @SourceVersionCode, @ExecutedBy)`**
    - 이전 버전 복사 또는 환율 변경 시 원부재료 표준단가·공정 임율·표준 BOM을 일괄 복사/동기화합니다.
-2. **`dbo.USP_STDCOST_ROLLUP_BATCH (@VersionCode, @ExecutedBy)`**
+2. **`dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH (@VersionCode, @ExecutedBy)`**
    - **1단계 (Low-Level Code 산출)**: BOM 트리를 탐색하여 각 품목의 최대 깊이(`lowLevelCode`)를 산출 (완제품 `0` ➔ 반제품 `1..N-1` ➔ 원부재료 `N`).
    - **2단계 (원부재료 표준단가 확정)**: `원화표준단가 = 외화단가 × 적용환율 × (1 + 부대비용률/100)`.
    - **3단계 (Bottom-Up 단계별 적상 루프)**:
@@ -97,7 +97,7 @@ flowchart TD
      - $\text{당단계 가공비} = \text{표준작업시간} \times (\text{직접노무비율} + \text{변동경비율} + \text{고정경비율})$
      - $\text{당단계 외주가공비} = \text{외주가공단가}$
    - **4단계**: 결과를 `DuksanBI_StdCostRollupResult`에 일괄 Upsert하고 `DuksanBI_StdBatchJobLog`에 실행시간·건수를 기록합니다.
-3. **`dbo.USP_STDCOST_VARIANCE_BATCH (@VersionCode, @YearMonth, @ExecutedBy)`**
+3. **`dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH (@VersionCode, @YearMonth, @ExecutedBy)`**
    - 확정된 표준원가(`DuksanBI_StdCostRollupResult`)와 귀속연월의 실제원가 데이터를 대조하여 가격차이(`priceVariance`), 수량/수율차이(`usageVariance`), 조업도/능률차이(`volumeVariance`)를 일괄 산출합니다.
 
 ---
@@ -106,12 +106,12 @@ flowchart TD
 
 ### ✅ Step 1. DB 스키마 & MSSQL 저장 프로시저(SP) & 4개 프로그램 메뉴 기반 구축 (완료)
 - [x] `prisma/stdcost/stdcost.prisma` 생성 및 Prisma Client 타입 생성 (`npm run db:generate`)
-- [x] `src/app/actions/stdcost/stdcost-setup.ts`: MSSQL 테이블 7종 및 저장 프로시저 3종(`USP_STDCOST_SYNC_MASTER`, `USP_STDCOST_ROLLUP_BATCH`, `USP_STDCOST_VARIANCE_BATCH`) 자동 생성 및 초기 시드 데이터 구성
+- [x] `src/app/actions/stdcost/stdcost-setup.ts`: MSSQL 테이블 7종 및 저장 프로시저 3종(`DuksanBI_SP_STDCOST_SYNC_MASTER`, `DuksanBI_SP_STDCOST_ROLLUP_BATCH`, `DuksanBI_SP_STDCOST_VARIANCE_BATCH`) 자동 생성 및 초기 시드 데이터 구성
 - [x] 3-Tier 메뉴 트리(`표준원가 ➔ 기준정보 관리 / 원가계산 및 분석`)에 `STDCOST_0001` ~ `STDCOST_0004` 자동 등록
 
 ### ✅ Step 2. `STDCOST_0001` — 표준원가 버전 및 단가/임율 관리 구현 (완료)
 - [x] **백엔드 (`src/app/actions/stdcost/stdcost-0001.ts`)**:
-  - 버전 목록/상세 조회, 신규 버전 생성(이전 버전 복제 SP `USP_STDCOST_SYNC_MASTER` 호출 지원), 환율 변경 및 원화단가 일괄 재계산 SP 실행, 버전 확정(Lock) 처리
+  - 버전 목록/상세 조회, 신규 버전 생성(이전 버전 복제 SP `DuksanBI_SP_STDCOST_SYNC_MASTER` 호출 지원), 환율 변경 및 원화단가 일괄 재계산 SP 실행, 버전 확정(Lock) 처리
   - 품목/원부재료 표준단가(`DuksanBI_StdMaterialPrice`) 추가·수정·삭제
   - 공정/작업장별 표준 임율(`DuksanBI_StdCostCenterRate`) 추가·수정·삭제
 - [x] **프론트엔드 (`src/components/erp/screens/stdcost/stdcost-0001-screen.tsx`)**:
@@ -128,7 +128,7 @@ flowchart TD
 
 ### ✅ Step 4. `STDCOST_0003` — 표준원가 적상(SP 일괄 배치) 실행 및 원가명세서 조회 구현 (완료)
 - [x] **백엔드 (`src/app/actions/stdcost/stdcost-0003.ts`)**:
-  - `[SP 일괄 원가 적상 실행]` (`EXEC dbo.USP_STDCOST_ROLLUP_BATCH`) 액션 및 배치 실행 로그(`DuksanBI_StdBatchJobLog`) 조회
+  - `[SP 일괄 원가 적상 실행]` (`EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH`) 액션 및 배치 실행 로그(`DuksanBI_StdBatchJobLog`) 조회
   - 품목별 표준원가 적상 결과(`DuksanBI_StdCostRollupResult`) 및 하위 BOM 원가 전개 내역 조회
 - [x] **프론트엔드 (`src/components/erp/screens/stdcost/stdcost-0003-screen.tsx`)**:
   - 상단 **SP 배치 실행 콘솔 카드** (최근 실행일시, 소요시간(ms), 처리건수, `[표준원가 일괄 적상(SP) 실행]` 버튼)
@@ -137,7 +137,7 @@ flowchart TD
 
 ### ✅ Step 5. `STDCOST_0004` — 표준원가 대 실제원가(재무) 차이분석 구현 (완료)
 - [x] **백엔드 (`src/app/actions/stdcost/stdcost-0004.ts`)**:
-  - `[SP 차이분석 배치 실행]` (`EXEC dbo.USP_STDCOST_VARIANCE_BATCH`) 액션 및 귀속연월별 차이분석 결과(`DuksanBI_StdVsActualVariance`) 조회
+  - `[SP 차이분석 배치 실행]` (`EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH`) 액션 및 귀속연월별 차이분석 결과(`DuksanBI_StdVsActualVariance`) 조회
 - [x] **프론트엔드 (`src/components/erp/screens/stdcost/stdcost-0004-screen.tsx`)**:
   - 귀속연월 선택 & `[실제원가 차이분석(SP) 배치 실행]` 버튼
   - **4대 원가차이 요약 KPI 카드** (총원가차이, 가격/임율차이 `Price Variance`, 수량/수율차이 `Usage/Yield Variance`, 조업도/능률차이 `Volume Variance` — 유리 `[F]` / 불리 `[U]` 배지 표시)

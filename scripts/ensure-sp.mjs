@@ -29,7 +29,10 @@ async function main() {
     '01_DuksanBI_USER.sql',
     '02_DuksanBI_SP_GetAccessibleMenus.sql',
     '03_DuksanBI_SP_GetMonthlyFinancialPosition.sql',
-    '04_DuksanBI_SP_GetMonthlyIncomeStatement.sql'
+    '04_DuksanBI_SP_GetMonthlyIncomeStatement.sql',
+    '05_DuksanBI_SP_STDCOST_SYNC_MASTER.sql',
+    '06_DuksanBI_SP_STDCOST_ROLLUP_BATCH.sql',
+    '07_DuksanBI_SP_STDCOST_VARIANCE_BATCH.sql'
   ];
 
   for (const file of spFiles) {
@@ -47,7 +50,10 @@ async function main() {
       .filter(b => b.length > 0 && !b.startsWith('SET ANSI_NULLS') && !b.startsWith('SET QUOTED_IDENTIFIER'));
 
     for (const batch of batches) {
-      if (batch.toUpperCase().includes('CREATE OR ALTER PROCEDURE')) {
+      if (
+        batch.toUpperCase().includes('CREATE OR ALTER PROCEDURE') ||
+        batch.toUpperCase().includes('DROP PROCEDURE')
+      ) {
         console.log(`Deploying SP from ${file}...`);
         await pool.request().query(batch);
         console.log(`✓ ${file} applied successfully.`);

@@ -11,7 +11,7 @@ export default async function HomePage() {
   const isPort3001 = host.includes(":3001");
 
   return (
-    <div className="min-h-screen bg-slate-950 text-slate-50 selection:bg-teal-500/30">
+    <div className="min-h-full bg-slate-950 text-slate-50 selection:bg-teal-500/30">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-900/40 via-slate-950 to-slate-950 -z-10" />
       
       <header className="flex items-center justify-between px-8 py-6 max-w-7xl mx-auto">

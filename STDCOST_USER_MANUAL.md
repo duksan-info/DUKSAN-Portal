@@ -10,7 +10,7 @@
 1. **ERP 실데이터 직결 기반 표준원가 기준정보 구축**:
    - 영림원 ERP(K-System)의 품목 마스터, BOM 정전개/역전개, 구매·수입원가, 원재료 소모원가, 생산실적·가동율, 제품별·공정별·계정별 실제원가 SP를 실시간 호출하여 조회하고, **원클릭으로 표준원가 기준정보(단가·임율·BOM·공수)에 동기화**합니다.
 2. **다단계 BOM 자동 적상(Roll-up) 및 시뮬레이션**:
-   - 저단계 코드(Low-Level Code) 알고리즘에 기반한 저장 프로시저(`USP_STDCOST_ROLLUP_BATCH`)로 원재료(`RAW`)/부재료(`SUB`) ➔ 반제품(`HALF`) ➔ 완제품(`FIN`) 순으로 다단계 표준원가를 일괄 산출하며, 환율·원자재 단가·수율 변동 시나리오를 버전별로 비교합니다.
+   - 저단계 코드(Low-Level Code) 알고리즘에 기반한 저장 프로시저(`DuksanBI_SP_STDCOST_ROLLUP_BATCH`)로 원재료(`RAW`)/부재료(`SUB`) ➔ 반제품(`HALF`) ➔ 완제품(`FIN`) 순으로 다단계 표준원가를 일괄 산출하며, 환율·원자재 단가·수율 변동 시나리오를 버전별로 비교합니다.
 3. **ERP 결산 실제원가 대비 3대 원가차이 분석**:
    - 월별 ERP 실제원가(`_SESMCProdFGoodCostQuery` / `_TESMCProdFGoodCostResult`)와 표준원가를 자동 대사하여 **가격차이(Price)**, **수량/수율차이(Usage)**, **조업도/능률차이(Volume)**를 규명합니다.
 4. **단일 화면(Single-Screen) & 수평 스크롤 제로 UI**:
@@ -42,9 +42,9 @@ flowchart TB
   E2 -->|"원클릭 표준 BOM/투입계수 동기화"| M2
   E3 -->|"공정임율·표준공수(MH)·실제원가 반영"| M1
   E3 -->|"실제 공수/제조원가 연동"| M2
-  M1 -->|"USP_STDCOST_SYNC_MASTER"| M2
-  M2 -->|"USP_STDCOST_ROLLUP_BATCH"| C1
-  C1 -->|"USP_STDCOST_VARIANCE_BATCH"| C2
+  M1 -->|"DuksanBI_SP_STDCOST_SYNC_MASTER"| M2
+  M2 -->|"DuksanBI_SP_STDCOST_ROLLUP_BATCH"| C1
+  C1 -->|"DuksanBI_SP_STDCOST_VARIANCE_BATCH"| C2
   E3 -->|"월별 실제원가 대사"| C2
 ```
 
@@ -75,15 +75,15 @@ flowchart TB
 
 | 코드 | 프로그램명 | 연동 SP | 주요 기능 |
 | :--- | :--- | :--- | :--- |
-| **`STDCOST_0001`** | 표준원가 버전 및 단가/임율 관리 | `dbo.USP_STDCOST_SYNC_MASTER` | 표준원가 버전 생성·복제·확정, 기준환율(`USD`/`EUR`/`JPY`/`CNY`) 설정, 원부재료 표준단가 및 작업장별 시간당 임율 관리 |
+| **`STDCOST_0001`** | 표준원가 버전 및 단가/임율 관리 | `dbo.DuksanBI_SP_STDCOST_SYNC_MASTER` | 표준원가 버전 생성·복제·확정, 기준환율(`USD`/`EUR`/`JPY`/`CNY`) 설정, 원부재료 표준단가 및 작업장별 시간당 임율 관리 |
 | **`STDCOST_0002`** | 표준 BOM 및 공정/외주 기준 관리 | - | 모품목별 다단계 BOM 트리 조회, 자품목 정미소요량·Loss율·표준수율 및 공정 작업시간(`MH`)·외주가공 단가 관리 |
 
 #### 📁 [폴더 3] 원가계산 및 분석 (`STDCOST_0003` ~ `STDCOST_0004`, 2개 화면)
 
 | 코드 | 프로그램명 | 연동 SP | 주요 기능 |
 | :--- | :--- | :--- | :--- |
-| **`STDCOST_0003`** | 표준원가 적상(배치) 및 원가명세서 | `dbo.USP_STDCOST_ROLLUP_BATCH` | 저단계 코드(LLC) 기반 다단계 Bottom-Up 원가 적상 배치 실행, 누적(Multi-Level)/당단계(Single-Level) 원가명세서 조회 |
-| **`STDCOST_0004`** | 표준원가 대 실제원가 차이분석 | `dbo.USP_STDCOST_VARIANCE_BATCH` | 결산년월별 표준원가 vs ERP 실제원가 비교, 3대 원인별(가격/수량/조업도) 및 원가요소별 차이분석 |
+| **`STDCOST_0003`** | 표준원가 적상(배치) 및 원가명세서 | `dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH` | 저단계 코드(LLC) 기반 다단계 Bottom-Up 원가 적상 배치 실행, 누적(Multi-Level)/당단계(Single-Level) 원가명세서 조회 |
+| **`STDCOST_0004`** | 표준원가 대 실제원가 차이분석 | `dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH` | 결산년월별 표준원가 vs ERP 실제원가 비교, 3대 원인별(가격/수량/조업도) 및 원가요소별 차이분석 |
 
 ---
 
@@ -203,7 +203,7 @@ flowchart TB
 
 #### ① `[STDCOST_0001]` 표준원가 버전 및 단가/임율 관리
 1. **버전 생성 및 SP 복제**:
-   - 우측 상단 **`[+ 신규 버전 생성 (SP 복제)]`** 클릭 ➔ 신규 버전 코드 입력 및 원본 버전 선택 ➔ `USP_STDCOST_SYNC_MASTER`가 실행되어 단가·임율·BOM을 한 번에 복제합니다.
+   - 우측 상단 **`[+ 신규 버전 생성 (SP 복제)]`** 클릭 ➔ 신규 버전 코드 입력 및 원본 버전 선택 ➔ `DuksanBI_SP_STDCOST_SYNC_MASTER`가 실행되어 단가·임율·BOM을 한 번에 복제합니다.
 2. **기준환율 변경 및 외화단가 일괄 재산출**:
    - `USD`, `EUR`, `JPY`, `CNY` 기준환율을 입력하고 **`[환율 저장 및 외화단가 일괄 재산출]`** 클릭 시 아래 공식으로 원화 표준단가가 즉시 재계산됩니다:
    $$\text{원화 표준단가(KRW)} = \text{외화단가} \times \text{통화별 기준환율} \times \left(1 + \frac{\text{수입부대비용률(\%)}}{100}\right)$$
@@ -226,7 +226,7 @@ flowchart TB
 
 #### ① `[STDCOST_0003]` 표준원가 적상(배치) 및 원가명세서
 1. **다단계 표준원가 일괄 적상 실행**:
-   - 상단 **`[▶ SP 다단계 표준원가 일괄 적상 실행]`** 클릭 시 `USP_STDCOST_ROLLUP_BATCH`가 최하위 원부재료부터 반제품 ➔ 완제품 순으로 원가를 적상합니다.
+   - 상단 **`[▶ SP 다단계 표준원가 일괄 적상 실행]`** 클릭 시 `DuksanBI_SP_STDCOST_ROLLUP_BATCH`가 최하위 원부재료부터 반제품 ➔ 완제품 순으로 원가를 적상합니다.
 2. **누적 원가(Multi-Level) vs 당단계 원가(Single-Level)**:
    - **`누적 원가`**: 하위 반제품의 재료비·노무비·경비를 원가요소별로 풀어서 합산
    - **`당단계 원가`**: 하위 반제품의 총원가를 상위 품목의 '당단계 원부재료비'로 인식하고 현재 공정의 노무비·경비만 가공비로 표시

@@ -245,7 +245,7 @@ export function Stdcost0005Screen() {
   );
 
   return (
-    <div className="w-full max-w-none flex flex-col gap-1.5 p-2 bg-slate-50/60 h-full overflow-hidden text-[11px]">
+    <div className="w-full max-w-none min-w-0 min-h-0 flex flex-col gap-1.5 p-2 bg-slate-50/60 h-full overflow-hidden text-[11px]">
       {/* 토스트 알림 */}
       {toastMsg && (
         <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-slate-900 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-700 text-xs font-medium animate-in fade-in slide-in-from-bottom-3">
@@ -336,7 +336,7 @@ export function Stdcost0005Screen() {
       {/* 3. 다중 필터 및 검색 바 (컴팩트 2행) */}
       <form
         onSubmit={handleSearchSubmit}
-        className="bg-white rounded-xl border border-slate-200/80 px-3 py-2 shadow-2xs flex flex-col gap-1.5"
+        className="shrink-0 bg-white rounded-xl border border-slate-200/80 px-3 py-2 shadow-2xs flex flex-col gap-1.5"
       >
         <div className="flex flex-wrap items-center justify-between gap-1.5">
           {/* 자산구분 탭 */}
@@ -497,7 +497,7 @@ export function Stdcost0005Screen() {
       </form>
 
       {/* 4. 메인 영역: 좌측 ERP 품목 고밀도 그리드 (7 cols) + 우측 선택 품목 상세 명세서 (5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 flex-1 min-h-0 overflow-hidden">
+      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 flex-1 min-h-0 min-w-0 overflow-hidden">
         {/* 좌측: ERP 품목 목록 그리드 */}
         <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col min-h-0 overflow-hidden">
           <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
@@ -656,7 +656,7 @@ export function Stdcost0005Screen() {
           </div>
 
           {selectedItem ? (
-            <div className="p-3 flex flex-col gap-2.5 overflow-y-auto flex-1">
+            <div className="p-3 flex flex-col gap-2.5 overflow-y-auto overflow-x-hidden flex-1 min-h-0">
               {/* 상단 다크 요약 배너 */}
               <div className="bg-slate-900 text-white p-3 rounded-xl flex items-start justify-between gap-2">
                 <div>

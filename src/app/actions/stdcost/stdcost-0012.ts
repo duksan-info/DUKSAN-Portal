@@ -13,7 +13,7 @@ async function resolveStdCostContext() {
       (await getCurrentUser("USER")) ||
       (await getCurrentUser("ADMIN")) ||
       (await getCurrentUser());
-  } catch {}
+  } catch { }
   const dbKey = user?.database ?? "default";
   await ensureStdCostInfrastructure(dbKey, true);
   const db = getPrisma(dbKey);
@@ -456,10 +456,10 @@ export async function getStdCost0012Data(
       treeLevel === 1
         ? 1
         : needQtyDenominator > 0
-        ? Number((needQtyNumerator / needQtyDenominator).toFixed(6))
-        : prodQtyPerMatUnit > 0
-        ? Number((1 / prodQtyPerMatUnit).toFixed(6))
-        : 1;
+          ? Number((needQtyNumerator / needQtyDenominator).toFixed(6))
+          : prodQtyPerMatUnit > 0
+            ? Number((1 / prodQtyPerMatUnit).toFixed(6))
+            : 1;
 
     const pInfo = priceMap.get(itemSeq) ?? {
       unitPriceKrw: 0,
@@ -571,8 +571,8 @@ export async function applyReverseBomToStdCostVersion(input: {
   const matType = input.material.assetName.includes("부자재")
     ? "SUB"
     : input.material.assetName.includes("반제품")
-    ? "HALF"
-    : "RAW";
+      ? "HALF"
+      : "RAW";
   const matPrice = Math.max(0, Math.round(input.material.erpUnitPriceKrw));
   const matMpId = `MP_${input.versionCode}_${input.material.itemNo}`;
   const matRemark = `ERP BOM역전개(_SPDReversBOMQuery) 자재연동 (${input.material.erpPriceSource})`;
@@ -669,7 +669,7 @@ export async function applyReverseBomToStdCostVersion(input: {
 
   // 3) 다단계 원가 적상 SP 실행
   await db.$executeRaw`
-    EXEC dbo.USP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${input.versionCode},
       @ExecutedBy = ${actor}
   `;

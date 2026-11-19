@@ -12,7 +12,10 @@ import {
   type LoginPolicy,
 } from "@/lib/admin-data";
 import { getMenus } from "@/app/actions/admin-menus";
-import { getPermissionGroups } from "@/app/actions/admin-groups";
+import {
+  getPermissionGroups,
+  getErpUsersForGroupManagement,
+} from "@/app/actions/admin-groups";
 import { getThemeConfig } from "@/app/actions/theme";
 
 async function requireAdminSession() {
@@ -50,11 +53,12 @@ export async function fetchUsersScreenData() {
 
 export async function fetchPermissionGroupsData() {
   await requireAdminSession();
-  const [groups, allMenus] = await Promise.all([
+  const [groups, allMenus, allUsers] = await Promise.all([
     getPermissionGroups(),
     getMenus(),
+    getErpUsersForGroupManagement(),
   ]);
-  return { groups, allMenus };
+  return { groups, allMenus, allUsers };
 }
 
 export async function fetchMenusData() {
@@ -64,15 +68,19 @@ export async function fetchMenusData() {
 
 export async function fetchProgramsScreenData() {
   await requireAdminSession();
-  const { getPrograms } = await import("@/app/actions/admin-programs");
-  const [programs, menus] = await Promise.all([
+  const [{ getPrograms }, { getProgramModuleCategories }] = await Promise.all([
+    import("@/app/actions/admin-programs"),
+    import("@/app/actions/system-codes"),
+  ]);
+  const [programs, menus, moduleCategories] = await Promise.all([
     getPrograms(),
     getMenus(),
+    getProgramModuleCategories(),
   ]);
   const mainMenus = menus.filter(
     (m) => (m.type.includes("MAIN") || (!m.parentId && !m.path)) && m.type !== "PROGRAM"
   );
-  return { programs, mainMenus };
+  return { programs, mainMenus, moduleCategories };
 }
 
 export async function fetchMenuTreeScreenData() {

@@ -2,13 +2,19 @@
 
 import { useState, useEffect, useTransition } from "react";
 import { X, Check, AlertCircle } from "lucide-react";
-import { savePersonalThemeConfig } from "@/app/actions/theme";
+import {
+  savePersonalThemeConfig,
+  getPersonalUiItemSettings,
+  savePersonalUiItemSettings,
+} from "@/app/actions/theme";
 import {
   SkinThemeKey,
   SKIN_THEMES,
   applyThemeToDocument,
   UiItemSettings,
   DEFAULT_UI_ITEM_SETTINGS,
+  loadLocalUiItemSettings,
+  normalizeUiItemSettings,
   applyUiItemSettingsToDocument,
 } from "./settings/types";
 import { EnvTab } from "./settings/tabs/env-tab";
@@ -101,40 +107,65 @@ export function ErpSettingsModal({
       const savedModule = localStorage.getItem("erp_default_module");
       if (savedModule) setDefaultModule(savedModule);
 
-      const savedUi = localStorage.getItem("erp_ui_item_settings");
-      if (savedUi) {
-        try {
-          const parsed = JSON.parse(savedUi);
-          setUiSettings({ ...DEFAULT_UI_ITEM_SETTINGS, ...parsed });
-          applyUiItemSettingsToDocument({ ...DEFAULT_UI_ITEM_SETTINGS, ...parsed });
-        } catch (e) {
-          console.error("Failed to parse erp_ui_item_settings", e);
-        }
-      }
+      const localUi = loadLocalUiItemSettings(user?.id);
+      setUiSettings(localUi);
+      applyUiItemSettingsToDocument(localUi, { userId: user?.id });
+
+      getPersonalUiItemSettings()
+        .then((remote) => {
+          if (remote) {
+            const normalized = normalizeUiItemSettings(remote as Partial<UiItemSettings>);
+            setUiSettings(normalized);
+            applyUiItemSettingsToDocument(normalized, { userId: user?.id });
+          }
+        })
+        .catch(() => {});
     }
-  }, []);
+  }, [user?.id]);
 
   if (!isOpen) return null;
+
+  const handleModalClose = () => {
+    const saved = loadLocalUiItemSettings(user?.id);
+    setUiSettings(saved);
+    applyUiItemSettingsToDocument(saved, { userId: user?.id, persistLocal: false });
+    onClose();
+  };
+
+  // 화면항목셋팅 실시간 미리보기 핸들러
+  const handleLivePreviewUiSettings = (next: UiItemSettings) => {
+    applyUiItemSettingsToDocument(next, { userId: user?.id, persistLocal: false });
+  };
 
   // 화면항목셋팅 초기화 핸들러
   const handleResetUiSettings = async () => {
     const ok = await showConfirm({
       title: "화면 항목 설정 초기화",
-      message: "화면 항목 설정을 기본값으로 초기화하시겠습니까?",
+      message: "화면 항목 설정 및 글자 크기를 기본값(115%)으로 초기화하시겠습니까?",
       confirmText: "초기화",
       variant: "danger",
     });
     if (ok) {
       setUiSettings(DEFAULT_UI_ITEM_SETTINGS);
-      applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS);
+      applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS, { userId: user?.id });
+      startTransition(async () => {
+        await savePersonalUiItemSettings(
+          DEFAULT_UI_ITEM_SETTINGS as unknown as Record<string, unknown>
+        );
+      });
       showToast("화면 항목 설정이 기본값으로 초기화되었습니다.");
     }
   };
 
-  // 화면항목셋팅 저장 핸들러
+  // 화면항목셋팅 저장 핸들러 (로컬 + 개인별 DB 저장)
   const handleSaveUiSettings = () => {
-    applyUiItemSettingsToDocument(uiSettings);
-    showToast("화면 항목 셋팅 정보가 저장되었습니다.");
+    applyUiItemSettingsToDocument(uiSettings, { userId: user?.id });
+    startTransition(async () => {
+      await savePersonalUiItemSettings(
+        uiSettings as unknown as Record<string, unknown>
+      );
+      showToast("개인별 화면 항목 및 글자 크기 설정이 저장되었습니다.");
+    });
   };
 
   // 스킨 변경 실시간 미리보기 핸들러
@@ -259,9 +290,12 @@ export function ErpSettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 select-none">
+    <div
+      data-erp-settings-shell="true"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 select-none"
+    >
       {/* 윈도우 스타일 모달 팝업 컨테이너 */}
-      <div className="relative w-full max-w-[700px] h-[490px] bg-white rounded-xs shadow-2xl border border-gray-400 flex overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      <div className="relative w-full max-w-[730px] min-h-[530px] max-h-[90dvh] bg-white rounded-xs shadow-2xl border border-gray-400 flex overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* ======================================================== */}
         {/* LEFT COLUMN: 딥 퍼플 ERP 메뉴 (폭 180px)                    */}
         {/* ======================================================== */}
@@ -389,7 +423,7 @@ export function ErpSettingsModal({
         <div className="flex-1 bg-white flex flex-col justify-between p-6 relative overflow-y-auto">
           {/* Top-Right Close Button (X) */}
           <button
-            onClick={onClose}
+            onClick={handleModalClose}
             className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-800 transition-colors cursor-pointer"
             title="닫기"
           >
@@ -464,6 +498,7 @@ export function ErpSettingsModal({
             <UiSettingTab
               uiSettings={uiSettings}
               onUiSettingsChange={setUiSettings}
+              onLivePreview={handleLivePreviewUiSettings}
               onReset={handleResetUiSettings}
               onSave={handleSaveUiSettings}
             />

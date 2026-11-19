@@ -4,6 +4,7 @@ import { useState, useMemo, useEffect } from "react";
 import { ErpSidebar } from "./erp-sidebar";
 import { ErpTabSheet } from "./erp-tab-sheet";
 import { ProgramManagementScreen } from "./screens/program-management-screen";
+import { SystemCodesScreen } from "@/components/admin/screens/system-codes-screen";
 import { NoticeScreen } from "./screens/notice-screen";
 import { HomeScreen } from "./screens/home-screen";
 import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder, TreeNode } from "./types";
@@ -30,7 +31,16 @@ import {
   Stdcost0016Screen,
 } from "./screens/stdcost";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
-import { ErpSettingsModal, applyThemeToDocument, applyUiItemSettingsToDocument, DEFAULT_UI_ITEM_SETTINGS, SkinThemeKey } from "./erp-settings-modal";
+import {
+  ErpSettingsModal,
+  applyThemeToDocument,
+  applyUiItemSettingsToDocument,
+  loadLocalUiItemSettings,
+  normalizeUiItemSettings,
+  SkinThemeKey,
+  UiItemSettings,
+} from "./erp-settings-modal";
+import { getPersonalUiItemSettings } from "@/app/actions/theme";
 import { showConfirm } from "@/components/ui/confirm-modal";
 
 type ErpWorkspaceProps = {
@@ -174,13 +184,18 @@ export function ErpWorkspace({
     } catch {}
 
     try {
-      const savedUi = localStorage.getItem("erp_ui_item_settings");
-      if (savedUi) {
-        applyUiItemSettingsToDocument(JSON.parse(savedUi));
-      } else {
-        applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS);
-      }
+      const localUi = loadLocalUiItemSettings(user?.id);
+      applyUiItemSettingsToDocument(localUi, { userId: user?.id });
     } catch {}
+
+    getPersonalUiItemSettings()
+      .then((remote) => {
+        if (remote) {
+          const normalized = normalizeUiItemSettings(remote as Partial<UiItemSettings>);
+          applyUiItemSettingsToDocument(normalized, { userId: user?.id });
+        }
+      })
+      .catch(() => {});
 
     const handleSkinChanged = (e: any) => {
       if (e?.detail) {
@@ -610,7 +625,7 @@ export function ErpWorkspace({
 
   return (
     <div 
-      className="flex h-screen w-screen overflow-hidden font-sans transition-colors"
+      className="flex h-full w-full max-w-full min-h-0 min-w-0 overflow-hidden font-sans transition-colors"
       style={{ 
         backgroundColor: "var(--erp-content-bg, #ffffff)", 
         color: "var(--foreground, #211f1c)" 
@@ -644,7 +659,7 @@ export function ErpWorkspace({
       />
 
       {/* 2. Main Workspace Area: Top Tab Sheet + Active Screen */}
-      <div className="flex-1 flex flex-col h-full overflow-hidden">
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
         {/* Top Tab Sheet Header */}
         <ErpTabSheet
           tabs={tabs}
@@ -673,7 +688,7 @@ export function ErpWorkspace({
 
         {/* Active Tab Screen Content - 모든 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 */}
         <div 
-          className="flex-1 overflow-hidden relative transition-colors"
+          className="flex-1 min-w-0 min-h-0 overflow-hidden relative transition-colors"
           style={{ backgroundColor: "var(--erp-content-bg, #ffffff)" }}
         >
           {tabs.map((tab) => {
@@ -812,6 +827,16 @@ export function ErpWorkspace({
                   <>
                     {/* 프로그램명 수정 화면 */}
                     {tab.code === "PRG_SYS_001" && <ProgramManagementScreen menus={menus} />}
+
+                    {/* 시스템 정의 코드 화면 */}
+                    {(tab.code === "SYS_CODE_001" ||
+                      tab.code === "PGM_SYS_CODE_001" ||
+                      tab.path?.includes("system-codes") ||
+                      tab.title.includes("시스템 정의 코드")) && (
+                      <div className="h-full overflow-y-auto p-3 bg-gray-50">
+                        <SystemCodesScreen />
+                      </div>
+                    )}
 
                     {/* 공지사항 화면 */}
                     {tab.code === "P_NOTICE_01" && <NoticeScreen />}
@@ -997,6 +1022,8 @@ export function ErpWorkspace({
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
+                      "SYS_CODE_001",
+                      "PGM_SYS_CODE_001",
                       "P_NOTICE_01",
                       "HOME",
                       "SIDE_SUB_INCOME_STATEMENT",
@@ -1012,6 +1039,8 @@ export function ErpWorkspace({
                       "PGM_OLAP_TEST"
                     ].includes(tab.code) &&
                       !isAnyStdCost &&
+                      !tab.path?.includes("system-codes") &&
+                      !tab.title.includes("시스템 정의 코드") &&
                       !tab.title.includes("손익계산서") &&
                       !tab.title.includes("재무상태표") &&
                       !tab.title.includes("OLAP") && (

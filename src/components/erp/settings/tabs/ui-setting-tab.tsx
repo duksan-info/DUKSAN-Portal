@@ -1,11 +1,12 @@
 "use client";
 
-import { ChevronDown } from "lucide-react";
-import { UiItemSettings } from "../types";
+import { ChevronDown, Minus, Plus } from "lucide-react";
+import { FONT_SCALE_PRESETS, UiItemSettings } from "../types";
 
 export type UiSettingTabProps = {
   uiSettings: UiItemSettings;
   onUiSettingsChange: React.Dispatch<React.SetStateAction<UiItemSettings>>;
+  onLivePreview?: (next: UiItemSettings) => void;
   onReset: () => void;
   onSave: () => void;
 };
@@ -13,9 +14,24 @@ export type UiSettingTabProps = {
 export function UiSettingTab({
   uiSettings,
   onUiSettingsChange,
+  onLivePreview,
   onReset,
   onSave,
 }: UiSettingTabProps) {
+  const currentScale = uiSettings.fontScale ?? 1.15;
+  const currentPercent = Math.round(currentScale * 100);
+  const isCustomPreset = !FONT_SCALE_PRESETS.some(
+    (p) => Math.abs(p.value - currentScale) < 0.005
+  );
+
+  const updateScale = (nextScale: number) => {
+    const clamped = Math.min(1.5, Math.max(0.9, Math.round(nextScale * 100) / 100));
+    onUiSettingsChange((prev) => {
+      const updated = { ...prev, fontScale: clamped };
+      if (onLivePreview) onLivePreview(updated);
+      return updated;
+    });
+  };
   return (
     <div className="flex flex-col h-full justify-between select-none">
       <div>
@@ -33,7 +49,7 @@ export function UiSettingTab({
           </div>
           <div>
             <h2 className="text-[20px] font-bold text-[#453773] tracking-tight">화면항목셋팅</h2>
-            <p className="text-[12px] text-gray-500 mt-0.5">화면의 항목 색상과 글씨체를 변경 할 수 있습니다.</p>
+            <p className="text-[12px] text-gray-500 mt-0.5">화면의 항목 색상, 글씨체 및 글자 크기를 개인별로 설정할 수 있습니다.</p>
           </div>
         </div>
 
@@ -231,12 +247,19 @@ export function UiSettingTab({
             <span className="w-[75px] shrink-0 font-bold text-[13px] text-gray-900 text-left">
               글씨체
             </span>
-            <div className="flex-1 flex items-center gap-6">
+            <div className="flex-1 flex items-center gap-4">
               <div className="relative">
                 <select 
                   value={uiSettings.fontFamily}
-                  onChange={(e) => onUiSettingsChange(prev => ({ ...prev, fontFamily: e.target.value }))}
-                  className="w-[160px] h-[30px] border border-[#9ca3af] rounded-[3px] px-2.5 text-xs bg-white text-gray-800 focus:outline-none focus:border-[#534685] appearance-none pr-7 shadow-2xs font-medium cursor-pointer"
+                  onChange={(e) => {
+                    const nextFont = e.target.value;
+                    onUiSettingsChange(prev => {
+                      const updated = { ...prev, fontFamily: nextFont };
+                      if (onLivePreview) onLivePreview(updated);
+                      return updated;
+                    });
+                  }}
+                  className="w-[180px] h-[30px] border border-[#9ca3af] rounded-[3px] px-2.5 text-xs bg-white text-gray-800 focus:outline-none focus:border-[#534685] appearance-none pr-7 shadow-2xs font-medium cursor-pointer"
                 >
                   <option value="Malgun Gothic, '맑은 고딕', AppleSDGothicNeo, sans-serif">Malgun Gothic</option>
                   <option value="'Nanum Gothic', '나눔고딕', sans-serif">Nanum Gothic</option>
@@ -251,17 +274,82 @@ export function UiSettingTab({
                 <ChevronDown className="size-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
               </div>
 
-              {/* 글씨체 미리보기 */}
-              <span 
-                style={{ fontFamily: uiSettings.fontFamily }} 
-                className="text-[13px] text-gray-800 font-medium select-none"
-              >
-                글씨체 미리보기
+              {/* 글씨체 및 글자 크기 실시간 미리보기 */}
+              <div className="flex-1 min-w-0 px-2.5 py-1 rounded border border-gray-200 bg-gray-50 truncate">
+                <span 
+                  data-erp-font-preview="true"
+                  style={{
+                    fontFamily: uiSettings.fontFamily,
+                    fontSize: `${Math.round(12 * currentScale * 10) / 10}px`,
+                  }} 
+                  className="text-gray-800 font-medium select-none"
+                >
+                  가나다라 ABCD 123,450원
+                </span>
+              </div>
+            </div>
+          </div>
+
+          {/* 4. 글자 크기 */}
+          <div className="flex items-center gap-3">
+            <span className="w-[75px] shrink-0 font-bold text-[13px] text-gray-900 text-left">
+              글자 크기
+            </span>
+            <div className="flex-1 flex items-center gap-3">
+              <div className="relative">
+                <select
+                  value={isCustomPreset ? "CUSTOM" : String(currentScale)}
+                  onChange={(e) => {
+                    if (e.target.value !== "CUSTOM") {
+                      updateScale(Number(e.target.value));
+                    }
+                  }}
+                  className="w-[180px] h-[30px] border border-[#9ca3af] rounded-[3px] px-2.5 text-xs bg-white text-gray-800 focus:outline-none focus:border-[#534685] appearance-none pr-7 shadow-2xs font-medium cursor-pointer"
+                >
+                  {FONT_SCALE_PRESETS.map((preset) => (
+                    <option key={preset.value} value={String(preset.value)}>
+                      {preset.label}
+                    </option>
+                  ))}
+                  {isCustomPreset && (
+                    <option value="CUSTOM">사용자 지정 ({currentPercent}%)</option>
+                  )}
+                </select>
+                <ChevronDown className="size-3.5 text-gray-500 absolute right-2 top-1/2 -translate-y-1/2 pointer-events-none" />
+              </div>
+
+              {/* 미세 조절 (- / % / +) */}
+              <div className="inline-flex items-center border border-[#9ca3af] rounded-[3px] h-[30px] bg-white overflow-hidden shadow-2xs">
+                <button
+                  type="button"
+                  onClick={() => updateScale(currentScale - 0.05)}
+                  disabled={currentScale <= 0.9}
+                  className="w-7 h-full flex items-center justify-center hover:bg-gray-100 disabled:opacity-40 cursor-pointer border-r border-gray-300 text-gray-700"
+                  title="글자 크기 5% 축소"
+                >
+                  <Minus className="size-3.5" />
+                </button>
+                <span className="w-14 text-center font-mono font-bold text-xs text-[#453773]">
+                  {currentPercent}%
+                </span>
+                <button
+                  type="button"
+                  onClick={() => updateScale(currentScale + 0.05)}
+                  disabled={currentScale >= 1.5}
+                  className="w-7 h-full flex items-center justify-center hover:bg-gray-100 disabled:opacity-40 cursor-pointer border-l border-gray-300 text-gray-700"
+                  title="글자 크기 5% 확대"
+                >
+                  <Plus className="size-3.5" />
+                </button>
+              </div>
+
+              <span className="text-[11px] text-gray-500 truncate">
+                기준 약 {Math.round(11 * currentScale * 10) / 10}px ~ {Math.round(12 * currentScale * 10) / 10}px
               </span>
             </div>
           </div>
 
-          {/* 4. 초기화 */}
+          {/* 5. 초기화 */}
           <div className="flex items-center gap-3">
             <span className="w-[75px] shrink-0 font-bold text-[13px] text-gray-900 text-left">
               초기화

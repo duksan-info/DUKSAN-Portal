@@ -23,7 +23,7 @@ export default async function UserLoginPage({ searchParams }: Props) {
   const errorMessage = params?.error === "invalid" ? "아이디 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다." : null;
 
   return (
-    <div className="min-h-screen flex items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 p-4">
+    <div className="min-h-full flex items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 p-4">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-900/20 via-slate-950 to-slate-950 -z-10" />
 
       <div className="w-full max-w-md">

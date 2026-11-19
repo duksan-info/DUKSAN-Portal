@@ -697,7 +697,7 @@ export async function applyErpMatConsumptionCostToStdCostVersion(input: {
   if (input.runRollupAfterSync !== false && upsertedCount > 0) {
     const rollupRes = await db
       .$queryRawUnsafe<any[]>(
-        `EXEC dbo.USP_STDCOST_ROLLUP_BATCH @VersionCode = @p1, @ExecutedBy = @p2`,
+        `EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode = @p1, @ExecutedBy = @p2`,
         versionCode,
         actor,
       )

@@ -28,7 +28,8 @@ import {
   Check,
   FolderCode,
   FileCode,
-  Sparkles
+  Sparkles,
+  BookOpen
 } from "lucide-react";
 import { fetchProgramsScreenData } from "@/app/actions/admin-screens";
 import { createProgram, updateProgram, deleteProgram, type ProgramItem } from "@/app/actions/admin-programs";
@@ -88,12 +89,29 @@ const PRESET_ICONS = [
   { name: "Bookmark", label: "북마크", icon: Bookmark },
 ];
 
-export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
+export function ProgramsScreen({
+  refreshKey,
+  onOpenTab,
+}: {
+  refreshKey?: number;
+  onOpenTab?: (href: string, title?: string) => void;
+}) {
   const router = useRouter();
   const [programs, setPrograms] = useState<ProgramItem[]>([]);
   const [mainMenus, setMainMenus] = useState<MainMenuOption[]>([]);
+  const [categories, setCategories] = useState<ProgramCategory[]>(PROGRAM_CATEGORIES);
   const [loading, setLoading] = useState(true);
   const [isPending, startTransition] = useTransition();
+
+  const navigateAdminTab = (href: string, menuCode: string, title: string) => {
+    if (onOpenTab) {
+      onOpenTab(href, title);
+      return;
+    }
+    const trigger = document.querySelector(`[data-menu-code="${menuCode}"]`) as HTMLElement | null;
+    if (trigger) trigger.click();
+    else router.push(href);
+  };
 
   // 검색 및 필터
   const [searchQuery, setSearchQuery] = useState("");
@@ -124,20 +142,41 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     }, 1800);
   };
 
+  const resolveCategoryInfo = (code?: string | null): ProgramCategory | null => {
+    if (!code) return null;
+    const foundDynamic = categories.find((c) => c.code.toLowerCase() === code.toLowerCase());
+    if (foundDynamic) return foundDynamic;
+    return getCategoryInfo(code);
+  };
+
   const activeCategory = formCategory === "custom" ? formCustomCategory : formCategory;
-  const activeModuleInfo = useMemo(() => getModuleInfo(activeCategory), [activeCategory]);
+  const activeModuleInfo = useMemo(() => {
+    const base = getModuleInfo(activeCategory);
+    const dyn = categories.find((c) => c.code.toLowerCase() === (activeCategory || "").toLowerCase());
+    if (dyn) {
+      return {
+        ...base,
+        key: dyn.code,
+        name: dyn.name,
+      };
+    }
+    return base;
+  }, [activeCategory, categories]);
   const suggestedPaths = useMemo(
     () => suggestModulePaths({ category: activeCategory, programCode: formCode, programName: formName }),
     [activeCategory, formCode, formName]
   );
 
-  // 데이터 로드
+  // 데이터 로드 (시스템 정의 코드 대분류 1001 '업무구분' 동적 연동)
   const loadData = () => {
     startTransition(async () => {
       try {
         const res = await fetchProgramsScreenData();
         setPrograms(res.programs);
         setMainMenus(res.mainMenus);
+        if (Array.isArray(res.moduleCategories) && res.moduleCategories.length > 0) {
+          setCategories(res.moduleCategories);
+        }
       } catch (e) {
         console.error("프로그램 데이터 로드 오류:", e);
       } finally {
@@ -149,6 +188,15 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
   useEffect(() => {
     loadData();
   }, [refreshKey]);
+
+  // '시스템 정의 코드' 화면에서 저장/삭제 시 전체 업무 구분 실시간 갱신
+  useEffect(() => {
+    const handleSysCodeUpdated = () => {
+      loadData();
+    };
+    window.addEventListener("duksan-syscode-updated", handleSysCodeUpdated);
+    return () => window.removeEventListener("duksan-syscode-updated", handleSysCodeUpdated);
+  }, []);
 
   // 통계 계산
   const stats = useMemo(() => {
@@ -183,7 +231,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     setEditingProgram(null);
     setFormCode("");
     setFormName("");
-    setFormCategory("sale");
+    setFormCategory(categories[0]?.code || "sale");
     setFormCustomCategory("");
     setFormPath("/user-dashboard/");
     setFormIcon("");
@@ -197,8 +245,8 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
     setEditingProgram(prog);
     setFormCode(prog.code);
     setFormName(prog.name);
-    const existingCat = prog.category || "sale";
-    const isPreset = PROGRAM_CATEGORIES.some((c) => c.code === existingCat.toLowerCase());
+    const existingCat = prog.category || categories[0]?.code || "sale";
+    const isPreset = categories.some((c) => c.code.toLowerCase() === existingCat.toLowerCase());
     if (isPreset) {
       setFormCategory(existingCat.toLowerCase());
       setFormCustomCategory("");
@@ -320,15 +368,19 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
               1. 프로그램 등록
             </button>
             <button
-              onClick={() => {
-                const trigger = document.querySelector('[data-menu-code="ADM_MENUS"]') as HTMLElement;
-                if (trigger) trigger.click();
-                else router.push("/admin/menus");
-              }}
+              onClick={() => navigateAdminTab("/admin/menus", "ADM_MENUS", "시스템 메뉴 관리")}
               className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[var(--muted)] hover:text-[var(--foreground)] transition-colors cursor-pointer text-[11px]"
             >
               <FolderTree className="size-3" />
               2. 메뉴 트리 구성
+            </button>
+            <button
+              onClick={() => navigateAdminTab("/admin/system-codes", "ADM_SYS_CODES", "시스템 정의 코드")}
+              className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[var(--muted)] hover:text-[var(--brand)] transition-colors cursor-pointer text-[11px]"
+              title="전체 업무 구분(대분류 1001) 코드 추가/수정"
+            >
+              <BookOpen className="size-3" />
+              3. 시스템 정의 코드
             </button>
           </div>
 
@@ -435,22 +487,34 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
               </button>
             </div>
 
-            <select
-              value={categoryFilter}
-              onChange={(e) => setCategoryFilter(e.target.value)}
-              className="h-7 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2 text-[11px] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)] font-semibold"
-            >
-              <option value="ALL">전체 업무 구분</option>
-              {PROGRAM_CATEGORIES.map((c) => (
-                <option key={c.code} value={c.code}>
-                  {c.label}
-                </option>
-              ))}
-            </select>
+            <div className="inline-flex items-center gap-1">
+              <select
+                value={categoryFilter}
+                onChange={(e) => setCategoryFilter(e.target.value)}
+                className="h-7 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-2 text-[11px] text-[var(--foreground)] focus:outline-none focus:border-[var(--brand)] font-semibold"
+                title="시스템 정의 코드(1001: 업무구분)에서 동적으로 불러옵니다"
+              >
+                <option value="ALL">전체 업무 구분</option>
+                {categories.map((c) => (
+                  <option key={c.code} value={c.code}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={() => navigateAdminTab("/admin/system-codes", "ADM_SYS_CODES", "시스템 정의 코드")}
+                className="inline-flex items-center gap-1 h-7 px-2 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] hover:bg-[var(--brand)]/10 hover:border-[var(--brand)]/40 text-[10px] font-bold text-[var(--muted)] hover:text-[var(--brand)] transition-colors cursor-pointer shrink-0"
+                title="시스템 정의 코드(대분류 1001: 업무구분)에서 전체 업무 구분 추가/수정"
+              >
+                <Settings className="size-3" />
+                코드정의
+              </button>
+            </div>
           </div>
         </div>
 
-        {/* 모듈(업무구분)별 빠른 필터 칩 바 */}
+        {/* 모듈(업무구분)별 빠른 필터 칩 바 (시스템 정의 코드 1001 연동) */}
         <div className="flex items-center gap-1 overflow-x-auto pt-1.5 border-t border-[var(--line)]/60 text-[11px]">
           <span className="text-[10px] font-bold text-[var(--muted)] shrink-0 mr-1">모듈:</span>
           <button
@@ -463,7 +527,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
           >
             전체 ({programs.length})
           </button>
-          {PROGRAM_CATEGORIES.map((cat) => {
+          {categories.map((cat) => {
             const count = programs.filter(
               (p) => p.category?.toLowerCase() === cat.code.toLowerCase()
             ).length;
@@ -527,7 +591,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                 </tr>
               ) : (
                 filteredPrograms.map((prog, idx) => {
-                  const catInfo = getCategoryInfo(prog.category);
+                  const catInfo = resolveCategoryInfo(prog.category);
                   const modKey = (prog.category || "common").toLowerCase();
                   return (
                     <tr
@@ -608,11 +672,7 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                               미배치
                             </span>
                             <button
-                              onClick={() => {
-                                const trigger = document.querySelector('[data-menu-code="ADM_MENUS"]') as HTMLElement;
-                                if (trigger) trigger.click();
-                                else router.push("/admin/menus");
-                              }}
+                              onClick={() => navigateAdminTab("/admin/menus", "ADM_MENUS", "시스템 메뉴 관리")}
                               className="inline-flex items-center gap-0.5 text-[10px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
                             >
                               배치
@@ -706,25 +766,39 @@ export function ProgramsScreen({ refreshKey }: { refreshKey?: number }) {
                 </div>
               </div>
 
-              {/* 업무 구분 (Category / Module) 선택 */}
+              {/* 업무 구분 (Category / Module) 선택 - 시스템 정의 코드(1001: 업무구분) 연동 */}
               <div className={formCategory === "custom" ? "grid grid-cols-2 gap-3" : ""}>
                 <div>
-                  <label className="block font-bold text-[var(--foreground)] mb-1">
-                    업무 구분 (모듈) <span className="text-red-500">*</span>
-                  </label>
+                  <div className="flex items-center justify-between mb-1">
+                    <label className="block font-bold text-[var(--foreground)]">
+                      업무 구분 (모듈) <span className="text-red-500">*</span>
+                    </label>
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setModalMode(null);
+                        navigateAdminTab("/admin/system-codes", "ADM_SYS_CODES", "시스템 정의 코드");
+                      }}
+                      className="text-[10px] font-bold text-[var(--brand)] hover:underline cursor-pointer"
+                    >
+                      시스템 정의 코드(1001)에서 편집 →
+                    </button>
+                  </div>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
                     className="w-full h-9 rounded-lg border border-[var(--line)] bg-[var(--surface-soft)] px-3 text-xs font-semibold focus:outline-none focus:border-[var(--brand)]"
                   >
-                    {PROGRAM_CATEGORIES.map((c) => (
+                    {categories.map((c) => (
                       <option key={c.code} value={c.code}>
                         {c.label}
                       </option>
                     ))}
                     <option value="custom">+ 기타 직접 입력</option>
                   </select>
-                  <p className="mt-1 text-[10px] text-[var(--muted)]">프로그램 자체의 업무 도메인 분류</p>
+                  <p className="mt-1 text-[10px] text-[var(--muted)]">
+                    시스템 정의 코드(대분류 1001: 업무구분)의 소분류 항목이 자동 반영됩니다.
+                  </p>
                 </div>
 
                 {formCategory === "custom" && (

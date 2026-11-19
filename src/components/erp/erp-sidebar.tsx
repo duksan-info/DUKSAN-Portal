@@ -658,11 +658,11 @@ export function ErpSidebar({
   return (
     <div 
       ref={sidebarContainerRef}
-      className={`relative z-30 flex h-full select-none ${isPinned ? "flex-shrink-0" : ""}`}
+      className={`relative z-30 flex h-full min-h-0 shrink-0 select-none ${isPinned ? "flex-shrink-0" : ""}`}
     >
       {/* 1. Slim Left Rail (스킨 테마 연동 60px) */}
       <div 
-        className="w-[60px] h-full border-r flex flex-col justify-between items-center py-3 shadow-xs shrink-0 z-40 transition-colors"
+        className="w-[60px] h-full min-h-0 overflow-y-auto no-scrollbar border-r flex flex-col justify-between items-center py-3 shadow-xs shrink-0 z-40 transition-colors"
         style={{ 
           backgroundColor: "var(--erp-rail-bg, #eee9f7)", 
           borderColor: "var(--erp-rail-border, #d9d0e8)" 
@@ -894,7 +894,7 @@ export function ErpSidebar({
           </div>
 
           {/* Drawer Body Content */}
-          <div className="flex-1 overflow-y-auto p-2">
+          <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden p-2">
             {/* [MENU] Drawer */}
             {activeDrawer === "MENU" && (
               <div className="space-y-2">

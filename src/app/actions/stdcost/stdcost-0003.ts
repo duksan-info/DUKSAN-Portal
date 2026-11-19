@@ -356,7 +356,7 @@ export async function getStdCost0003Data(
 }
 
 /**
- * SP 2 (dbo.USP_STDCOST_ROLLUP_BATCH) 호출:
+ * SP 2 (dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH) 호출:
  * 저단계 코드(Low-Level Code) 산출 및 Bottom-Up 다단계 BOM 표준원가 일괄 적상 배치 실행
  */
 export async function runStdCostRollupBatch(versionCode: string) {
@@ -368,7 +368,7 @@ export async function runStdCostRollupBatch(versionCode: string) {
   }
 
   await db.$executeRaw`
-    EXEC dbo.USP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${trimmedCode},
       @ExecutedBy = ${actor}
   `;

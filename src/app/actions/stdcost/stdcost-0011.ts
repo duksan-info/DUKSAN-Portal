@@ -705,7 +705,7 @@ export async function applyErpBomToStdCostVersion(input: {
 
   // 다단계 표준원가 적상 SP 실행
   await db.$executeRaw`
-    EXEC dbo.USP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${input.versionCode},
       @ExecutedBy = ${actor}
   `;

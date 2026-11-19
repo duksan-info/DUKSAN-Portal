@@ -268,7 +268,18 @@ export type UiItemSettings = {
   fieldBgReadOnly: string;
   fieldTextReadOnly: string;
   fontFamily: string;
+  fontScale: number;
 };
+
+export const FONT_SCALE_PRESETS: { value: number; label: string }[] = [
+  { value: 0.95, label: "작게 (95%)" },
+  { value: 1.0, label: "기존 크기 (100%)" },
+  { value: 1.1, label: "약간 크게 (110%)" },
+  { value: 1.15, label: "표준 권장 (115% · 기본)" },
+  { value: 1.25, label: "크게 (125%)" },
+  { value: 1.35, label: "더 크게 (135%)" },
+  { value: 1.45, label: "매우 크게 (145%)" },
+];
 
 export const DEFAULT_UI_ITEM_SETTINGS: UiItemSettings = {
   labelColorDefault: "#333333",
@@ -280,10 +291,47 @@ export const DEFAULT_UI_ITEM_SETTINGS: UiItemSettings = {
   fieldBgReadOnly: "#efefef",
   fieldTextReadOnly: "#475569",
   fontFamily: "Malgun Gothic, '맑은 고딕', AppleSDGothicNeo, sans-serif",
+  fontScale: 1.15,
 };
 
-export function applyUiItemSettingsToDocument(settings: UiItemSettings) {
+export function getUiSettingsStorageKey(userId?: string | null): string {
+  return userId ? `erp_ui_item_settings:${userId}` : "erp_ui_item_settings";
+}
+
+export function normalizeUiItemSettings(
+  settings?: Partial<UiItemSettings> | null
+): UiItemSettings {
+  const rawScale = Number(settings?.fontScale);
+  const safeScale =
+    Number.isFinite(rawScale) && rawScale >= 0.85 && rawScale <= 1.6
+      ? Math.round(rawScale * 100) / 100
+      : DEFAULT_UI_ITEM_SETTINGS.fontScale;
+
+  return {
+    ...DEFAULT_UI_ITEM_SETTINGS,
+    ...(settings || {}),
+    fontScale: safeScale,
+  };
+}
+
+export function loadLocalUiItemSettings(userId?: string | null): UiItemSettings {
+  if (typeof window === "undefined") return DEFAULT_UI_ITEM_SETTINGS;
+  try {
+    const userRaw = userId ? localStorage.getItem(getUiSettingsStorageKey(userId)) : null;
+    const raw = userRaw || localStorage.getItem("erp_ui_item_settings");
+    if (!raw) return DEFAULT_UI_ITEM_SETTINGS;
+    return normalizeUiItemSettings(JSON.parse(raw));
+  } catch {
+    return DEFAULT_UI_ITEM_SETTINGS;
+  }
+}
+
+export function applyUiItemSettingsToDocument(
+  rawSettings: Partial<UiItemSettings>,
+  options?: { userId?: string | null; persistLocal?: boolean }
+) {
   if (typeof document === "undefined") return;
+  const settings = normalizeUiItemSettings(rawSettings);
 
   let styleEl = document.getElementById("erp-ui-settings-override");
   if (!styleEl) {
@@ -295,6 +343,13 @@ export function applyUiItemSettingsToDocument(settings: UiItemSettings) {
   styleEl.textContent = `
     :root {
       --erp-font-family: ${settings.fontFamily};
+      --erp-font-scale: ${settings.fontScale};
+      --text-xs: calc(0.75rem * ${settings.fontScale});
+      --text-sm: calc(0.875rem * ${settings.fontScale});
+      --text-base: calc(1rem * ${settings.fontScale});
+      --text-lg: calc(1.125rem * ${settings.fontScale});
+      --text-xl: calc(1.25rem * ${settings.fontScale});
+      --text-2xl: calc(1.5rem * ${settings.fontScale});
       --erp-label-color-default: ${settings.labelColorDefault};
       --erp-label-color-required: ${settings.labelColorRequired};
       --erp-field-bg-default: ${settings.fieldBgDefault};
@@ -341,7 +396,15 @@ export function applyUiItemSettingsToDocument(settings: UiItemSettings) {
     }
   `;
 
-  localStorage.setItem("erp_ui_item_settings", JSON.stringify(settings));
+  if (options?.persistLocal !== false) {
+    try {
+      const serialized = JSON.stringify(settings);
+      localStorage.setItem("erp_ui_item_settings", serialized);
+      if (options?.userId) {
+        localStorage.setItem(getUiSettingsStorageKey(options.userId), serialized);
+      }
+    } catch {}
+  }
   window.dispatchEvent(new CustomEvent("erp-ui-settings-changed", { detail: settings }));
 }
 

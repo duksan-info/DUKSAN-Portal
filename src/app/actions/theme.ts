@@ -80,3 +80,50 @@ export async function savePersonalThemeConfig(config: ThemeConfig) {
     return { success: false, error: "테마 저장 실패" };
   }
 }
+
+export async function getPersonalUiItemSettings(): Promise<Record<string, unknown> | null> {
+  try {
+    const user =
+      (await getCurrentUser("USER")) ||
+      (await getCurrentUser("ADMIN")) ||
+      (await getCurrentUser());
+    if (!user) return null;
+
+    const db = getPrisma(user.database ?? "default");
+    const setting = await db.systemSetting.findUnique({
+      where: { key: `USER_UI_SETTINGS_${user.id}` },
+    });
+    if (setting?.value) {
+      return JSON.parse(setting.value) as Record<string, unknown>;
+    }
+  } catch (error) {
+    console.warn("[Theme] Failed to load personal UI settings:", error);
+  }
+  return null;
+}
+
+export async function savePersonalUiItemSettings(settings: Record<string, unknown>) {
+  try {
+    const user =
+      (await getCurrentUser("USER")) ||
+      (await getCurrentUser("ADMIN")) ||
+      (await getCurrentUser());
+    if (!user) {
+      return { success: false, error: "로그인이 필요합니다." };
+    }
+
+    const db = getPrisma(user.database ?? "default");
+    const key = `USER_UI_SETTINGS_${user.id}`;
+
+    await db.systemSetting.upsert({
+      where: { key },
+      update: { value: JSON.stringify(settings) },
+      create: { key, value: JSON.stringify(settings) },
+    });
+
+    return { success: true };
+  } catch (error) {
+    console.error("Failed to save personal UI settings:", error);
+    return { success: false, error: "화면 항목 설정 저장 실패" };
+  }
+}

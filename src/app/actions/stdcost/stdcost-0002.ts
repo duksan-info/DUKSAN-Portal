@@ -396,7 +396,7 @@ export async function deleteStdBomRouting(
 
 /**
  * ERP 자료 조회(STDCOST_0006 입고단가 / STDCOST_0007 자재투입 / STDCOST_0008 생산실적 / STDCOST_0010 제품별실제원가 / _TPDBOM)를
- * 참조하여 표준 BOM 및 공정/작업장 기준을 자동 생성·동기화하고 다단계 원가 적상(USP_STDCOST_ROLLUP_BATCH)까지 실행합니다.
+ * 참조하여 표준 BOM 및 공정/작업장 기준을 자동 생성·동기화하고 다단계 원가 적상(DuksanBI_SP_STDCOST_ROLLUP_BATCH)까지 실행합니다.
  */
 export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
   success: boolean;
@@ -582,8 +582,8 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
         r.childAssetSeq === 4
           ? "HALF"
           : r.childAssetSeq === 7
-          ? "SUB"
-          : "RAW";
+            ? "SUB"
+            : "RAW";
 
       const parentPrice = Math.max(0, Math.round(r.parentProdUnitCost || 0));
       const childPrice = Math.max(
@@ -724,7 +724,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
 
     // 5) 다단계 원가 적상 SP 자동 실행하여 STDCOST_0003에 즉시 반영
     await db.$executeRaw`
-      EXEC dbo.USP_STDCOST_ROLLUP_BATCH
+      EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
         @VersionCode = ${versionCode},
         @ExecutedBy = ${actor}
     `;

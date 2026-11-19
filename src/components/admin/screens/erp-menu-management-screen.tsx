@@ -280,7 +280,9 @@ export function MenuFunctionRegistryTab() {
               <th className="w-12 px-2 py-2 text-center border-r border-[var(--line)]">번호</th>
               <th className="px-3 py-2 border-r border-[var(--line)] font-bold text-red-600">메뉴기능</th>
               <th className="w-20 px-2 py-2 text-center border-r border-[var(--line)] font-bold">순번</th>
-              <th className="px-3 py-2 border-r border-[var(--line)]">사전명</th>
+              <th className="px-3 py-2 border-r border-[var(--line)] bg-[#E8F4FD]/70 dark:bg-sky-950/40 font-semibold text-sky-950 dark:text-sky-200">
+                사전명
+              </th>
               <th className="w-16 px-2 py-2 text-center border-r border-[var(--line)] font-bold">Visible</th>
               <th className="px-3 py-2 border-r border-[var(--line)]">비고</th>
               <th className="w-28 px-2 py-2 border-r border-[var(--line)]">AppType</th>
@@ -326,9 +328,15 @@ export function MenuFunctionRegistryTab() {
                     />
                   </td>
 
-                  {/* 사전명 */}
-                  <td className="px-3 py-1.5 border-r border-[var(--line)] text-[var(--muted)] text-xs">
-                    {row.wordName || row.functionName}
+                  {/* 사전명 (인라인 편집 지원) */}
+                  <td className="px-2 py-1 border-r border-[var(--line)] bg-[#F2F9FD]/60 dark:bg-sky-950/20">
+                    <input
+                      type="text"
+                      value={row.wordName ?? ""}
+                      onChange={(e) => handleCellChange(idx, "wordName", e.target.value)}
+                      placeholder={row.functionName || "사전명 입력..."}
+                      className="w-full h-7 px-1.5 rounded text-xs font-medium text-[var(--foreground)] bg-transparent focus:bg-[var(--surface)] focus:ring-1 focus:ring-sky-500 focus:outline-none"
+                    />
                   </td>
 
                   {/* Visible */}
@@ -868,8 +876,9 @@ export function MenuProcessRegistryTab() {
                     <td className="px-2 py-0.5 border-r border-slate-200 dark:border-slate-800 bg-[#F2F9FD] dark:bg-sky-950/20 text-sky-950 dark:text-sky-300">
                       <input
                         type="text"
-                        value={item.wordName || item.processName}
+                        value={item.wordName ?? ""}
                         onChange={(e) => handleSubCellChange(idx, "wordName", e.target.value)}
+                        placeholder={item.processName || "사전명 입력..."}
                         className="w-full text-xs bg-transparent focus:bg-white dark:focus:bg-slate-800 focus:outline-none"
                       />
                     </td>

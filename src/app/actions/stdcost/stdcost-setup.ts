@@ -3,12 +3,13 @@
 import { getPrisma } from "@/lib/db";
 
 const initializedDatabases = new Set<string>();
-const STDCOST_SETUP_VERSION = "v20261106_stdcost0014";
+const initializingPromises = new Map<string, Promise<void>>();
+const STDCOST_SETUP_VERSION = "v20261119_duksanbi_sp_rename";
 
 /**
  * 표준원가 모듈(stdcost) Step 1 기반 구축:
  * 1) 7개 표준원가 테이블 자동 생성 보장 (DDL)
- * 2) 3개 MSSQL 저장 프로시저(SP) 생성/보장 (USP_STDCOST_SYNC_MASTER, USP_STDCOST_ROLLUP_BATCH, USP_STDCOST_VARIANCE_BATCH)
+ * 2) 3개 MSSQL 저장 프로시저(SP) 생성/보장 (DuksanBI_SP_STDCOST_SYNC_MASTER, DuksanBI_SP_STDCOST_ROLLUP_BATCH, DuksanBI_SP_STDCOST_VARIANCE_BATCH)
  * 3) 3-Tier 메뉴(표준원가 -> 기준정보 관리 / 원가계산 및 분석 / ERP자료 조회) 및 7개 프로그램(STDCOST_0001 ~ 0007) 등록 보장
  * 4) 초기 샘플 데이터 시드 및 SP 최초 1회 배치 실행
  */
@@ -21,9 +22,16 @@ export async function ensureStdCostInfrastructure(
     return;
   }
 
-  const db = getPrisma(dbKey);
+  const inflight = initializingPromises.get(cacheKey);
+  if (!force && inflight) {
+    await inflight;
+    return;
+  }
 
-  try {
+  const runPromise = (async () => {
+    const db = getPrisma(dbKey);
+
+    try {
     // 1. 7개 표준원가 테이블 DDL 보장
     await db.$executeRawUnsafe(`
       IF OBJECT_ID('dbo.DuksanBI_StdCostVersion', 'U') IS NULL
@@ -211,16 +219,36 @@ export async function ensureStdCostInfrastructure(
     // 4. 초기 샘플 데이터가 없을 경우 시드 데이터 생성 후 SP 실행
     await ensureStdCostSeedData(db);
 
-    initializedDatabases.add(cacheKey);
-  } catch (err) {
-    console.error("Failed to initialize stdcost infrastructure:", err);
-  }
+      initializedDatabases.add(cacheKey);
+    } catch (err) {
+      console.error("Failed to initialize stdcost infrastructure:", err);
+    } finally {
+      initializingPromises.delete(cacheKey);
+    }
+  })();
+
+  initializingPromises.set(cacheKey, runPromise);
+  await runPromise;
 }
 
 async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
-  // SP 1: USP_STDCOST_SYNC_MASTER (버전 간 기준정보 복사 및 환율 기준 원화단가 일괄 재계산)
+  // 구 명칭(USP_STDCOST_*) 프로시저 정리 및 기존 배치 로그 procName 표준화
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.USP_STDCOST_SYNC_MASTER
+    IF OBJECT_ID(N'dbo.USP_STDCOST_SYNC_MASTER', N'P') IS NOT NULL
+      DROP PROCEDURE dbo.USP_STDCOST_SYNC_MASTER;
+    IF OBJECT_ID(N'dbo.USP_STDCOST_ROLLUP_BATCH', N'P') IS NOT NULL
+      DROP PROCEDURE dbo.USP_STDCOST_ROLLUP_BATCH;
+    IF OBJECT_ID(N'dbo.USP_STDCOST_VARIANCE_BATCH', N'P') IS NOT NULL
+      DROP PROCEDURE dbo.USP_STDCOST_VARIANCE_BATCH;
+
+    UPDATE dbo.DuksanBI_StdBatchJobLog
+    SET procName = REPLACE(procName, N'USP_STDCOST_', N'DuksanBI_SP_STDCOST_')
+    WHERE procName LIKE N'USP_STDCOST_%';
+  `);
+
+  // SP 1: DuksanBI_SP_STDCOST_SYNC_MASTER (버전 간 기준정보 복사 및 환율 기준 원화단가 일괄 재계산)
+  await db.$executeRawUnsafe(`
+    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_SYNC_MASTER
       @TargetVersionCode NVARCHAR(50),
       @SourceVersionCode NVARCHAR(50),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
@@ -336,7 +364,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'USP_STDCOST_SYNC_MASTER',
+          'DuksanBI_SP_STDCOST_SYNC_MASTER',
           @TargetVersionCode,
           NULL,
           'SUCCESS',
@@ -353,7 +381,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'USP_STDCOST_SYNC_MASTER',
+          'DuksanBI_SP_STDCOST_SYNC_MASTER',
           @TargetVersionCode,
           NULL,
           'FAILED',
@@ -368,9 +396,9 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
     END
   `);
 
-  // SP 2: USP_STDCOST_ROLLUP_BATCH (저단계 코드 산출 및 다단계 BOM 표준원가 일괄 적상)
+  // SP 2: DuksanBI_SP_STDCOST_ROLLUP_BATCH (저단계 코드 산출 및 다단계 BOM 표준원가 일괄 적상)
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.USP_STDCOST_ROLLUP_BATCH
+    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
       @VersionCode NVARCHAR(50),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
     AS
@@ -554,7 +582,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'USP_STDCOST_ROLLUP_BATCH',
+          'DuksanBI_SP_STDCOST_ROLLUP_BATCH',
           @VersionCode,
           NULL,
           'SUCCESS',
@@ -574,7 +602,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'USP_STDCOST_ROLLUP_BATCH',
+          'DuksanBI_SP_STDCOST_ROLLUP_BATCH',
           @VersionCode,
           NULL,
           'FAILED',
@@ -589,9 +617,9 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
     END
   `);
 
-  // SP 3: USP_STDCOST_VARIANCE_BATCH (표준원가 대 실제원가(재무) 차이분석 일괄 배치)
+  // SP 3: DuksanBI_SP_STDCOST_VARIANCE_BATCH (표준원가 대 실제원가(재무) 차이분석 일괄 배치)
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.USP_STDCOST_VARIANCE_BATCH
+    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
       @VersionCode NVARCHAR(50),
       @YearMonth NVARCHAR(20),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
@@ -605,7 +633,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         -- 만약 해당 버전의 Roll-up 결과가 없다면 먼저 Roll-up 실행
         IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_StdCostRollupResult WHERE versionCode = @VersionCode)
         BEGIN
-          EXEC dbo.USP_STDCOST_ROLLUP_BATCH @VersionCode, @ExecutedBy;
+          EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode, @ExecutedBy;
         END
 
         DELETE FROM dbo.DuksanBI_StdVsActualVariance
@@ -801,7 +829,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'USP_STDCOST_VARIANCE_BATCH',
+          'DuksanBI_SP_STDCOST_VARIANCE_BATCH',
           @VersionCode,
           @YearMonth,
           'SUCCESS',
@@ -818,7 +846,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'USP_STDCOST_VARIANCE_BATCH',
+          'DuksanBI_SP_STDCOST_VARIANCE_BATCH',
           @VersionCode,
           @YearMonth,
           'FAILED',
@@ -1286,11 +1314,11 @@ async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
     `);
 
     // 5. 2026-Q2-SIM 버전으로 기준정보 복제 SP 호출 (환율 1,420원 자동 적용)
-    await db.$executeRaw`EXEC dbo.USP_STDCOST_SYNC_MASTER @TargetVersionCode = ${"2026-Q2-SIM"}, @SourceVersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${"2026-Q2-SIM"}, @SourceVersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
 
     // 6. 2026-H1-STD 버전 표준원가 Roll-up 배치 SP 및 차이분석 배치 SP 최초 실행
-    await db.$executeRaw`EXEC dbo.USP_STDCOST_ROLLUP_BATCH @VersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
-    await db.$executeRaw`EXEC dbo.USP_STDCOST_VARIANCE_BATCH @VersionCode = ${"2026-H1-STD"}, @YearMonth = ${"2026-04"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH @VersionCode = ${"2026-H1-STD"}, @YearMonth = ${"2026-04"}, @ExecutedBy = ${"SYSTEM"}`;
   } catch (err) {
     console.error("ensureStdCostSeedData error:", err);
   }

@@ -232,7 +232,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
 }
 
 /**
- * 신규 표준원가 버전 생성 및 기존 버전 기준정보 복제 SP(USP_STDCOST_SYNC_MASTER) 실행
+ * 신규 표준원가 버전 생성 및 기존 버전 기준정보 복제 SP(DuksanBI_SP_STDCOST_SYNC_MASTER) 실행
  */
 export async function createOrCopyStdCostVersion(data: {
   versionCode: string;
@@ -284,7 +284,7 @@ export async function createOrCopyStdCostVersion(data: {
     // 원본 버전이 지정되어 있거나 기본 버전(2026-H1-STD)이 있으면 SP 복제 실행
     const srcVer = data.sourceVersionCode?.trim() || "";
     if (srcVer) {
-      await db.$executeRaw`EXEC dbo.USP_STDCOST_SYNC_MASTER @TargetVersionCode = ${versionCode}, @SourceVersionCode = ${srcVer}, @ExecutedBy = ${actor}`;
+      await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${versionCode}, @SourceVersionCode = ${srcVer}, @ExecutedBy = ${actor}`;
     }
 
     revalidatePath("/user-dashboard");
@@ -299,7 +299,7 @@ export async function createOrCopyStdCostVersion(data: {
 }
 
 /**
- * 버전 환율/기본정보 저장 및 SP(USP_STDCOST_SYNC_MASTER) 호출로 외화 품목 원화표준단가 일괄 재산출
+ * 버전 환율/기본정보 저장 및 SP(DuksanBI_SP_STDCOST_SYNC_MASTER) 호출로 외화 품목 원화표준단가 일괄 재산출
  */
 export async function updateStdCostVersionAndSyncRates(data: {
   versionCode: string;
@@ -347,7 +347,7 @@ export async function updateStdCostVersionAndSyncRates(data: {
     `;
 
     // SP 호출: 변경된 환율을 원부재료 단가에 일괄 반영
-    await db.$executeRaw`EXEC dbo.USP_STDCOST_SYNC_MASTER @TargetVersionCode = ${data.versionCode}, @SourceVersionCode = ${""}, @ExecutedBy = ${actor}`;
+    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${data.versionCode}, @SourceVersionCode = ${""}, @ExecutedBy = ${actor}`;
 
     revalidatePath("/user-dashboard");
     return { success: true };

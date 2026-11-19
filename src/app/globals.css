@@ -12,6 +12,13 @@
   --accent: #e11d48;
   --amber: #b45309;
   --blue: #2563eb;
+  --erp-font-scale: 1.15;
+  --text-xs: calc(0.75rem * var(--erp-font-scale));
+  --text-sm: calc(0.875rem * var(--erp-font-scale));
+  --text-base: calc(1rem * var(--erp-font-scale));
+  --text-lg: calc(1.125rem * var(--erp-font-scale));
+  --text-xl: calc(1.25rem * var(--erp-font-scale));
+  --text-2xl: calc(1.5rem * var(--erp-font-scale));
 }
 
 * {
@@ -20,15 +27,67 @@
 }
 
 html {
-  min-height: 100%;
+  height: 100%;
+  max-width: 100%;
+  overflow: hidden;
 }
 
 body {
-  min-height: 100vh;
+  height: 100dvh;
+  max-width: 100%;
   margin: 0;
+  overflow: hidden;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+  font-family: "Malgun Gothic", "맑은 고딕", Arial, Helvetica, sans-serif;
+  font-size: calc(12.5px * var(--erp-font-scale, 1.15));
+}
+
+[data-erp-settings-shell="true"] {
+  --erp-font-scale: 1.05;
+}
+
+.text-xs { font-size: calc(0.75rem * var(--erp-font-scale, 1.15)); }
+.text-sm { font-size: calc(0.875rem * var(--erp-font-scale, 1.15)); }
+.text-base { font-size: calc(1rem * var(--erp-font-scale, 1.15)); }
+.text-lg { font-size: calc(1.125rem * var(--erp-font-scale, 1.15)); }
+.text-xl { font-size: calc(1.25rem * var(--erp-font-scale, 1.15)); }
+.text-2xl { font-size: calc(1.5rem * var(--erp-font-scale, 1.15)); }
+
+.text-\[8px\] { font-size: calc(8px * var(--erp-font-scale, 1.15)); }
+.text-\[9px\] { font-size: calc(9px * var(--erp-font-scale, 1.15)); }
+.text-\[9\.5px\] { font-size: calc(9.5px * var(--erp-font-scale, 1.15)); }
+.text-\[10px\] { font-size: calc(10px * var(--erp-font-scale, 1.15)); }
+.text-\[10\.5px\] { font-size: calc(10.5px * var(--erp-font-scale, 1.15)); }
+.text-\[11px\] { font-size: calc(11px * var(--erp-font-scale, 1.15)); }
+.text-\[12px\] { font-size: calc(12px * var(--erp-font-scale, 1.15)); }
+.text-\[13px\] { font-size: calc(13px * var(--erp-font-scale, 1.15)); }
+.text-\[14px\] { font-size: calc(14px * var(--erp-font-scale, 1.15)); }
+.text-\[15px\] { font-size: calc(15px * var(--erp-font-scale, 1.15)); }
+.text-\[16px\] { font-size: calc(16px * var(--erp-font-scale, 1.15)); }
+.text-\[20px\] { font-size: calc(20px * var(--erp-font-scale, 1.15)); }
+.text-\[21px\] { font-size: calc(21px * var(--erp-font-scale, 1.15)); }
+
+button.h-6,
+input.h-6,
+select.h-6 {
+  min-height: calc(1.5rem * max(1, var(--erp-font-scale, 1.15) * 0.92));
+}
+
+button.h-7,
+input.h-7,
+select.h-7,
+div.h-7 {
+  min-height: calc(1.75rem * max(1, var(--erp-font-scale, 1.15) * 0.92));
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
 }
 
 button,

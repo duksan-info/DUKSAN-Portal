@@ -117,7 +117,7 @@ export function Stdcost0004Screen() {
         await runStdCostVarianceBatch(activeVersion.versionCode, selectedYearMonth);
         await loadData(activeVersion.versionCode, selectedYearMonth);
         showToast(
-          `[${activeVersion.versionCode} / ${selectedYearMonth}] SP(USP_STDCOST_VARIANCE_BATCH) 표준 대 실제원가 차이분석이 완료되었습니다.`
+          `[${activeVersion.versionCode} / ${selectedYearMonth}] SP(DuksanBI_SP_STDCOST_VARIANCE_BATCH) 표준 대 실제원가 차이분석이 완료되었습니다.`
         );
       } catch (err) {
         alert(err instanceof Error ? err.message : "차이분석 배치 실행 중 오류가 발생했습니다.");
@@ -212,7 +212,7 @@ export function Stdcost0004Screen() {
           </h1>
           <span className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded items-center gap-1">
             <Database className="w-3 h-3" />
-            USP_STDCOST_VARIANCE_BATCH
+            DuksanBI_SP_STDCOST_VARIANCE_BATCH
           </span>
         </div>
 

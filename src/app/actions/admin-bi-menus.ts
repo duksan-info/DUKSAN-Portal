@@ -78,12 +78,14 @@ export async function getBiMenuFunctions(filterName?: string): Promise<BiMenuFun
     const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
     await ensureOlapMenuAndProgram(db);
 
+    const q = filterName?.trim();
     const list = await db.menuFunction.findMany({
-      where: filterName?.trim()
+      where: q
         ? {
-            functionName: {
-              contains: filterName.trim(),
-            },
+            OR: [
+              { functionName: { contains: q } },
+              { wordName: { contains: q } },
+            ],
           }
         : undefined,
       orderBy: [{ sortOrder: "asc" }, { functionCode: "asc" }],
@@ -124,6 +126,7 @@ export async function saveBiMenuFunctions(
 
       const code = (item.functionCode || "").trim() || `FN_${Date.now()}`;
       const sort = Number(item.sortOrder) || 1000;
+      const wordName = (item.wordName ?? "").trim() || name;
       const isVisible = Boolean(item.isVisible);
       const appType = item.appType || "Web";
       const remark = item.remark || "";
@@ -137,7 +140,7 @@ export async function saveBiMenuFunctions(
             functionCode: code,
             functionName: name,
             sortOrder: sort,
-            wordName: item.wordName || name,
+            wordName,
             isVisible,
             appType,
             remark,
@@ -150,7 +153,7 @@ export async function saveBiMenuFunctions(
           data: {
             functionName: name,
             sortOrder: sort,
-            wordName: item.wordName || name,
+            wordName,
             isVisible,
             appType,
             remark,
@@ -269,6 +272,7 @@ export async function saveBiMenuProcesses(
       if (!name) continue;
 
       const sort = Number(item.processSort) || 1;
+      const wordName = (item.wordName ?? "").trim() || name;
       const parent = item.parentProcessId?.trim() || null;
       const defPgm = item.defaultProgramId?.trim() || null;
       const remark = item.remark || "";
@@ -282,7 +286,7 @@ export async function saveBiMenuProcesses(
             parentProcessId: parent,
             processName: name,
             processSort: sort,
-            wordName: item.wordName || name,
+            wordName,
             defaultProgramId: defPgm,
             remark,
           },
@@ -294,7 +298,7 @@ export async function saveBiMenuProcesses(
             processName: name,
             parentProcessId: parent,
             processSort: sort,
-            wordName: item.wordName || name,
+            wordName,
             defaultProgramId: defPgm,
             remark,
           },
