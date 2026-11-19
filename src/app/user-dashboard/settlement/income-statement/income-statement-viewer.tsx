@@ -16,6 +16,7 @@ import {
 } from "recharts";
 import { Loader2, Search, TrendingUp, DollarSign, Target, Activity, Wallet, Calendar, Clock, BarChart2 } from "lucide-react";
 import { motion } from "framer-motion";
+import { AdaptiveFilterBar } from "@/components/erp/adaptive";
 
 type Statement = {
   id: string;
@@ -263,84 +264,99 @@ export function IncomeStatementViewer() {
   };
 
   return (
-    <div className="space-y-6">
-      {/* Top Filter and Controls */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-white p-4 rounded-2xl border border-gray-100 shadow-sm">
-        <div className="flex items-center gap-3">
-          <div className="p-2.5 bg-blue-50 text-blue-600 rounded-xl">
-            <Search className="size-5" />
-          </div>
-          
-          <div className="flex items-center bg-gray-100 p-1 rounded-xl">
-            <button 
-              onClick={() => setViewMode("yearly")}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${
-                viewMode === "yearly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
-              }`}
-            >
-              <Calendar className="size-4" />
-              연도별
-            </button>
-            <button 
-              onClick={() => setViewMode("quarterly")}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${
-                viewMode === "quarterly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
-              }`}
-            >
-              <BarChart2 className="size-4" />
-              분기별
-            </button>
-            <button 
-              onClick={() => setViewMode("monthly")}
-              className={`flex items-center gap-2 px-4 py-1.5 rounded-lg text-sm font-semibold transition-all ${
-                viewMode === "monthly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
-              }`}
-            >
-              <Clock className="size-4" />
-              월별
-            </button>
-          </div>
-          
-          <div className="flex flex-col ml-4">
-            <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">조회 기간 필터</label>
-            <div className="flex items-center gap-2">
-              {viewMode !== "yearly" && (
-                <select
-                  value={selectedYear}
-                  onChange={(e) => setSelectedYear(e.target.value)}
-                  className="bg-gray-50 border border-gray-200 text-gray-900 text-sm font-semibold rounded-lg focus:ring-2 focus:ring-blue-500 py-1.5 px-2 outline-none cursor-pointer hover:bg-gray-100 transition-colors"
-                >
-                  {availableYears.map(year => (
-                    <option key={year} value={year}>{year}년</option>
-                  ))}
-                </select>
-              )}
-              
-              <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg py-1.5 px-2">
-                <select 
-                  value={startMonth} 
-                  onChange={(e) => setStartMonth(e.target.value)} 
-                  className="bg-transparent text-sm font-semibold text-gray-900 outline-none cursor-pointer hover:text-blue-600"
-                >
-                  {Array.from({length: 12}, (_, i) => (i+1).toString().padStart(2, '0')).map(m => (
-                    <option key={m} value={m}>{parseInt(m)}월</option>
-                  ))}
-                </select>
-                <span className="text-gray-400 mx-1 text-sm font-bold">~</span>
-                <select 
-                  value={endMonth} 
-                  onChange={(e) => setEndMonth(e.target.value)} 
-                  className="bg-transparent text-sm font-semibold text-gray-900 outline-none cursor-pointer hover:text-blue-600"
-                >
-                  {Array.from({length: 12}, (_, i) => (i+1).toString().padStart(2, '0')).map(m => (
-                    <option key={m} value={m}>{parseInt(m)}월</option>
-                  ))}
-                </select>
+    <div className="space-y-4 md:space-y-6">
+      {/* Top Filter and Controls (능동형 AdaptiveFilterBar 적용) */}
+      <AdaptiveFilterBar
+        title="조회 기간 및 집계 단위"
+        summaryChips={[
+          viewMode === "yearly" ? "연도별" : `${selectedYear}년`,
+          `${parseInt(startMonth)}월 ~ ${parseInt(endMonth)}월`,
+          viewMode === "yearly" ? "연간비교" : viewMode === "quarterly" ? "분기별" : "월별",
+        ]}
+      >
+        <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 md:gap-4 bg-white p-3 md:p-4 rounded-2xl border border-gray-100 shadow-sm">
+          <div className="flex flex-wrap items-center gap-2.5 md:gap-3 w-full">
+            <div className="hidden md:block p-2.5 bg-blue-50 text-blue-600 rounded-xl">
+              <Search className="size-5" />
+            </div>
+
+            <div className="flex items-center bg-gray-100 p-1 rounded-xl">
+              <button
+                onClick={() => setViewMode("yearly")}
+                className={`flex items-center gap-1.5 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all ${
+                  viewMode === "yearly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Calendar className="size-3.5 md:size-4" />
+                연도별
+              </button>
+              <button
+                onClick={() => setViewMode("quarterly")}
+                className={`flex items-center gap-1.5 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all ${
+                  viewMode === "quarterly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <BarChart2 className="size-3.5 md:size-4" />
+                분기별
+              </button>
+              <button
+                onClick={() => setViewMode("monthly")}
+                className={`flex items-center gap-1.5 px-3 md:px-4 py-1.5 rounded-lg text-xs md:text-sm font-semibold transition-all ${
+                  viewMode === "monthly" ? "bg-white text-blue-600 shadow-sm" : "text-gray-500 hover:text-gray-900"
+                }`}
+              >
+                <Clock className="size-3.5 md:size-4" />
+                월별
+              </button>
+            </div>
+
+            <div className="flex flex-col md:ml-2">
+              <label className="text-[10px] font-bold text-gray-400 uppercase tracking-wider mb-1">조회 기간 필터</label>
+              <div className="flex flex-wrap items-center gap-2">
+                {viewMode !== "yearly" && (
+                  <select
+                    value={selectedYear}
+                    onChange={(e) => setSelectedYear(e.target.value)}
+                    className="bg-gray-50 border border-gray-200 text-gray-900 text-xs md:text-sm font-semibold rounded-lg focus:ring-2 focus:ring-blue-500 py-1.5 px-2 outline-none cursor-pointer hover:bg-gray-100 transition-colors"
+                  >
+                    {availableYears.map((year) => (
+                      <option key={year} value={year}>
+                        {year}년
+                      </option>
+                    ))}
+                  </select>
+                )}
+
+                <div className="flex items-center bg-gray-50 border border-gray-200 rounded-lg py-1.5 px-2">
+                  <select
+                    value={startMonth}
+                    onChange={(e) => setStartMonth(e.target.value)}
+                    className="bg-transparent text-xs md:text-sm font-semibold text-gray-900 outline-none cursor-pointer hover:text-blue-600"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((m) => (
+                      <option key={m} value={m}>
+                        {parseInt(m)}월
+                      </option>
+                    ))}
+                  </select>
+                  <span className="text-gray-400 mx-1 text-xs md:text-sm font-bold">~</span>
+                  <select
+                    value={endMonth}
+                    onChange={(e) => setEndMonth(e.target.value)}
+                    className="bg-transparent text-xs md:text-sm font-semibold text-gray-900 outline-none cursor-pointer hover:text-blue-600"
+                  >
+                    {Array.from({ length: 12 }, (_, i) => (i + 1).toString().padStart(2, "0")).map((m) => (
+                      <option key={m} value={m}>
+                        {parseInt(m)}월
+                      </option>
+                    ))}
+                  </select>
+                </div>
               </div>
             </div>
           </div>
         </div>
-      </div>
+      </AdaptiveFilterBar>
 
       {error && (
         <div className="p-4 bg-red-50 text-red-700 rounded-2xl text-sm border border-red-100 font-medium flex items-center gap-2">

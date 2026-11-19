@@ -21,6 +21,12 @@ import {
   syncErpActualProductsToVariance,
   type StdCost0004DataResponse,
 } from "@/app/actions/stdcost/stdcost-0004";
+import {
+  useAdaptiveViewport,
+  AdaptiveFilterBar,
+  AdaptiveDataTable,
+  type AdaptiveColumn,
+} from "@/components/erp/adaptive";
 
 function formatVarianceBadge(val: number) {
   if (Math.abs(val) < 0.01) {
@@ -59,6 +65,7 @@ function formatKrwMillion(val: number) {
 }
 
 export function Stdcost0004Screen() {
+  const { isMobile } = useAdaptiveViewport();
   const [data, setData] = useState<StdCost0004DataResponse | null>(null);
   const [selectedVersionCode, setSelectedVersionCode] = useState<string>("");
   const [selectedYearMonth, setSelectedYearMonth] = useState<string>("2026-09");
@@ -191,8 +198,130 @@ export function Stdcost0004Screen() {
     };
   }, [filteredVariances]);
 
+  type VarianceItem = StdCost0004DataResponse["variances"][number];
+
+  const renderDiffValue = (val: number) => (
+    <span
+      className={`font-mono font-semibold ${
+        val > 0 ? "text-rose-600" : val < 0 ? "text-emerald-600" : "text-slate-600"
+      }`}
+    >
+      {val > 0 ? "+" : ""}₩{Math.round(val).toLocaleString()}
+    </span>
+  );
+
+  const mobileColumns: AdaptiveColumn<VarianceItem>[] = [
+    {
+      key: "item",
+      header: "품목명",
+      mobileRole: "title",
+      render: (row) => (
+        <span>
+          {row.itemName} <span className="font-mono text-[10px] text-indigo-700">({row.itemCode})</span>
+        </span>
+      ),
+    },
+    {
+      key: "type",
+      header: "품목구분",
+      mobileRole: "subtitle",
+      render: (row) => (
+        <span>
+          {row.itemType === "FIN" ? "완제품" : "반제품"} · 생산량 {row.actualProdQty.toLocaleString()}
+        </span>
+      ),
+    },
+    {
+      key: "rateBadge",
+      header: "차이율 판정",
+      mobileRole: "badge",
+      render: (row) => (
+        <span
+          className={`px-1.5 py-0.5 rounded text-[10px] font-bold border font-mono ${
+            row.varianceRate > 0
+              ? "bg-rose-50 text-rose-700 border-rose-200"
+              : "bg-emerald-50 text-emerald-700 border-emerald-200"
+          }`}
+        >
+          {row.varianceRate > 0 ? "+" : ""}
+          {row.varianceRate.toFixed(1)}%
+        </span>
+      ),
+    },
+    {
+      key: "stdUnit",
+      header: "표준단가",
+      mobileRole: "secondary",
+      render: (row) => <span className="font-mono">₩{Math.round(row.stdUnitCost).toLocaleString()}</span>,
+    },
+    {
+      key: "actUnit",
+      header: "실제단가",
+      mobileRole: "primary",
+      render: (row) => <span className="font-mono">₩{Math.round(row.actualUnitCost).toLocaleString()}</span>,
+    },
+    {
+      key: "totalVar",
+      header: "총원가차이",
+      mobileRole: "primary",
+      render: (row) => renderDiffValue(row.totalVariance),
+    },
+    {
+      key: "actTotal",
+      header: "실제원가 총액",
+      mobileRole: "secondary",
+      render: (row) => <span className="font-mono">{formatKrwMillion(row.actualTotalCost)}</span>,
+    },
+    {
+      key: "stdTotal",
+      header: "표준원가 총액",
+      mobileRole: "detail",
+      render: (row) => <span className="font-mono">₩{Math.round(row.stdTotalCost).toLocaleString()}</span>,
+    },
+    {
+      key: "priceVar",
+      header: "① 가격/임율 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.priceVariance),
+    },
+    {
+      key: "usageVar",
+      header: "② 수량/수율 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.usageVariance),
+    },
+    {
+      key: "volVar",
+      header: "③ 조업도/능률 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.volumeVariance),
+    },
+    {
+      key: "matVar",
+      header: "원부재료비 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.matVariance),
+    },
+    {
+      key: "laborVar",
+      header: "직접노무비 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.laborVariance),
+    },
+    {
+      key: "ohVar",
+      header: "제조경비/외주 차이",
+      mobileRole: "detail",
+      render: (row) => renderDiffValue(row.overheadVariance + row.outsourceVariance),
+    },
+  ];
+
   return (
-    <div className="w-full max-w-none h-full flex flex-col overflow-hidden p-2 gap-1.5 text-[11px] bg-slate-50/60">
+    <div
+      className={`w-full max-w-none ${
+        isMobile ? "min-h-full" : "h-full overflow-hidden"
+      } flex flex-col p-2 gap-1.5 text-[11px] bg-slate-50/60`}
+    >
       {/* 알림 토스트 */}
       {toastMessage && (
         <div className="fixed bottom-6 right-6 z-50 flex items-center gap-2.5 bg-slate-900 text-white px-4 py-3 rounded-xl shadow-lg border border-slate-700 text-sm font-medium animate-in fade-in slide-in-from-bottom-3">
@@ -201,88 +330,94 @@ export function Stdcost0004Screen() {
         </div>
       )}
 
-      {/* 상단 헤더 및 SP 배치 실행 컨트롤 바 */}
-      <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 min-w-0">
-          <span className="px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
-            STDCOST_0004
-          </span>
-          <h1 className="text-sm font-bold text-slate-900 tracking-tight">
-            표준원가 대 실제원가 차이분석 (Variance Analysis)
-          </h1>
-          <span className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded items-center gap-1">
-            <Database className="w-3 h-3" />
-            DuksanBI_SP_STDCOST_VARIANCE_BATCH
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-1.5">
-          {/* 버전 선택 */}
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5">
-            <span className="text-[10px] font-semibold text-slate-500">기준 버전:</span>
-            <select
-              value={selectedVersionCode}
-              onChange={(e) => handleVersionChange(e.target.value)}
-              disabled={isLoading || isPending}
-              className="bg-transparent text-[11px] font-bold text-slate-900 focus:outline-hidden cursor-pointer pr-1"
-            >
-              {(data?.versions ?? []).map((v) => (
-                <option key={v.versionCode} value={v.versionCode}>
-                  {v.versionCode} ({v.versionName})
-                </option>
-              ))}
-            </select>
+      {/* 상단 헤더 및 SP 배치 실행 컨트롤 바 (능동형 AdaptiveFilterBar 적용) */}
+      <AdaptiveFilterBar
+        codeBadge="STDCOST_0004"
+        title="표준 대 실제원가 차이분석"
+        summaryChips={[selectedVersionCode || "기본버전", `결산: ${selectedYearMonth}`]}
+      >
+        <div className="bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs shrink-0 flex flex-wrap items-center justify-between gap-2">
+          <div className="hidden md:flex items-center gap-2 min-w-0">
+            <span className="px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
+              STDCOST_0004
+            </span>
+            <h1 className="text-sm font-bold text-slate-900 tracking-tight">
+              표준원가 대 실제원가 차이분석 (Variance Analysis)
+            </h1>
+            <span className="hidden sm:inline-flex px-1.5 py-0.5 text-[10px] font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200 rounded items-center gap-1">
+              <Database className="w-3 h-3" />
+              DuksanBI_SP_STDCOST_VARIANCE_BATCH
+            </span>
           </div>
 
-          {/* 결산 년월 선택 */}
-          <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5">
-            <Calendar className="w-3 h-3 text-slate-500" />
-            <span className="text-[10px] font-semibold text-slate-500">결산년월:</span>
-            <select
-              value={selectedYearMonth}
-              onChange={(e) => handleYearMonthChange(e.target.value)}
+          <div className="flex flex-wrap items-center gap-1.5">
+            {/* 버전 선택 */}
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5">
+              <span className="text-[10px] font-semibold text-slate-500">기준 버전:</span>
+              <select
+                value={selectedVersionCode}
+                onChange={(e) => handleVersionChange(e.target.value)}
+                disabled={isLoading || isPending}
+                className="bg-transparent text-[11px] font-bold text-slate-900 focus:outline-hidden cursor-pointer pr-1"
+              >
+                {(data?.versions ?? []).map((v) => (
+                  <option key={v.versionCode} value={v.versionCode}>
+                    {v.versionCode} ({v.versionName})
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            {/* 결산 년월 선택 */}
+            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 rounded-md px-2 py-0.5">
+              <Calendar className="w-3 h-3 text-slate-500" />
+              <span className="text-[10px] font-semibold text-slate-500">결산년월:</span>
+              <select
+                value={selectedYearMonth}
+                onChange={(e) => handleYearMonthChange(e.target.value)}
+                disabled={isLoading || isPending}
+                className="bg-transparent text-[11px] font-bold text-indigo-700 focus:outline-hidden cursor-pointer pr-1"
+              >
+                {(data?.availableYearMonths ?? ["2026-04"]).map((ym) => (
+                  <option key={ym} value={ym}>
+                    {ym}
+                  </option>
+                ))}
+              </select>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => loadData(selectedVersionCode, selectedYearMonth)}
               disabled={isLoading || isPending}
-              className="bg-transparent text-[11px] font-bold text-indigo-700 focus:outline-hidden cursor-pointer pr-1"
+              className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 transition cursor-pointer"
             >
-              {(data?.availableYearMonths ?? ["2026-04"]).map((ym) => (
-                <option key={ym} value={ym}>
-                  {ym}
-                </option>
-              ))}
-            </select>
+              <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />
+              새로고침
+            </button>
+
+            <button
+              type="button"
+              onClick={handleSyncErpActualProducts}
+              disabled={isPending || !activeVersion}
+              className="hidden md:inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
+            >
+              <Database className="w-3 h-3" />
+              ERP 실제원가 상위품목 동기화
+            </button>
+
+            <button
+              type="button"
+              onClick={handleRunVarianceSp}
+              disabled={isPending || !activeVersion}
+              className="hidden md:inline-flex items-center gap-1.5 h-7 px-3 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
+            >
+              <Play className="w-3 h-3 fill-white" />
+              {isPending ? "차이분석 중..." : "SP 차이분석 실행"}
+            </button>
           </div>
-
-          <button
-            type="button"
-            onClick={() => loadData(selectedVersionCode, selectedYearMonth)}
-            disabled={isLoading || isPending}
-            className="inline-flex items-center gap-1 h-7 px-2 rounded-md border border-slate-200 bg-white hover:bg-slate-50 text-[11px] font-semibold text-slate-700 transition cursor-pointer"
-          >
-            <RefreshCw className={`w-3 h-3 ${isLoading ? "animate-spin" : ""}`} />
-            새로고침
-          </button>
-
-          <button
-            type="button"
-            onClick={handleSyncErpActualProducts}
-            disabled={isPending || !activeVersion}
-            className="inline-flex items-center gap-1 h-7 px-2.5 rounded-md bg-emerald-600 hover:bg-emerald-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
-          >
-            <Database className="w-3 h-3" />
-            ERP 실제원가 상위품목 동기화
-          </button>
-
-          <button
-            type="button"
-            onClick={handleRunVarianceSp}
-            disabled={isPending || !activeVersion}
-            className="inline-flex items-center gap-1.5 h-7 px-3 rounded-md bg-indigo-600 hover:bg-indigo-700 text-white text-[11px] font-bold shadow-2xs transition cursor-pointer disabled:opacity-50"
-          >
-            <Play className="w-3 h-3 fill-white" />
-            {isPending ? "차이분석 중..." : "SP 차이분석 실행"}
-          </button>
         </div>
-      </div>
+      </AdaptiveFilterBar>
 
       {/* 상단 4대 원가차이 컴팩트 스트립 */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 shrink-0">
@@ -372,9 +507,17 @@ export function Stdcost0004Screen() {
       </div>
 
       {/* 메인 영역: 좌측 품목별 상세 원가차이 명세표 (8 cols) + 우측 원가요소 요약 & 단가 비교 시각화 (4 cols) */}
-      <div className="flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-2 overflow-hidden">
+      <div
+        className={`flex-1 min-h-0 grid grid-cols-1 xl:grid-cols-12 gap-2 ${
+          isMobile ? "" : "overflow-hidden"
+        }`}
+      >
         {/* 좌측: 품목별 상세 원가차이 명세 그리드 (8 cols) */}
-        <div className="xl:col-span-8 bg-white rounded-lg border border-slate-200/80 shadow-2xs flex flex-col h-full min-h-0 overflow-hidden">
+        <div
+          className={`xl:col-span-8 bg-white rounded-lg border border-slate-200/80 shadow-2xs flex flex-col ${
+            isMobile ? "" : "h-full min-h-0 overflow-hidden"
+          }`}
+        >
           <div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50/70 shrink-0 flex flex-wrap items-center justify-between gap-2">
             <div className="flex items-center gap-2">
               <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
@@ -445,6 +588,14 @@ export function Stdcost0004Screen() {
             </div>
           </div>
 
+          {isMobile ? (
+            <AdaptiveDataTable
+              data={filteredVariances}
+              columns={mobileColumns}
+              rowKey={(r) => r.id}
+              detailSheetTitle={(r) => `${r.itemName} (${r.itemCode})`}
+            />
+          ) : (
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
             <table className="w-full table-fixed text-[11px] text-left border-collapse">
               <thead className="sticky top-0 z-10">
@@ -564,10 +715,15 @@ export function Stdcost0004Screen() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
 
         {/* 우측: 당월 총원가 대조 요약 + 품목별 단가 비교 시각화 (4 cols) */}
-        <div className="xl:col-span-4 bg-white rounded-lg border border-slate-200/80 shadow-2xs flex flex-col h-full min-h-0 overflow-hidden">
+        <div
+          className={`xl:col-span-4 bg-white rounded-lg border border-slate-200/80 shadow-2xs flex flex-col ${
+            isMobile ? "" : "h-full min-h-0 overflow-hidden"
+          }`}
+        >
           <div className="px-3 py-1.5 border-b border-slate-100 bg-slate-50/70 shrink-0 flex items-center justify-between">
             <h2 className="text-xs font-bold text-slate-900 flex items-center gap-1.5">
               <Scale className="w-3.5 h-3.5 text-emerald-600" />

@@ -42,6 +42,14 @@ import {
 } from "./erp-settings-modal";
 import { getPersonalUiItemSettings } from "@/app/actions/theme";
 import { showConfirm } from "@/components/ui/confirm-modal";
+import { normalizeProgramCode } from "@/lib/menu-tree";
+import { useAdaptiveViewport } from "./adaptive";
+import {
+  MobileErpTopBar,
+  MobileErpBottomNav,
+  MobileErpSheetDrawer,
+  type MobileSheetType,
+} from "./mobile-erp-shell-bars";
 
 type ErpWorkspaceProps = {
   user?: any;
@@ -52,6 +60,7 @@ type ErpWorkspaceProps = {
   onLogout?: () => void;
   menus?: AccessibleMenu[];
   menuTree?: TreeNode[];
+  initialIsMobile?: boolean;
   children?: React.ReactNode;
 };
 
@@ -64,11 +73,37 @@ export function ErpWorkspace({
   onLogout,
   menus = [],
   menuTree = [],
+  initialIsMobile = false,
   children
 }: ErpWorkspaceProps) {
-  // 사용자가 접근 가능한 메뉴 코드 Set
+  // 능동형 뷰포트 감지 (데스크톱 >= 768px vs 스마트폰 < 768px 및 수동 전환)
+  const { isMobile, setViewMode } = useAdaptiveViewport();
+  const [mobileSheet, setMobileSheet] = useState<MobileSheetType>(null);
+
+  // AppType 기반 메뉴 분리:
+  // - 데스크톱: Web + Common 메뉴 트리 표시 (모바일 전용 제외)
+  // - 스마트폰: Mobile + Common 메뉴 트리 표시
+  const desktopMenuTree = useMemo(
+    () => menuTree.filter((n) => n.appType !== "Mobile"),
+    [menuTree]
+  );
+  const mobileMenuTree = useMemo(
+    () => menuTree.filter((n) => n.appType === "Mobile" || n.appType === "Common"),
+    [menuTree]
+  );
+  const desktopMenus = useMemo(
+    () => menus.filter((m) => m.appType !== "Mobile"),
+    [menus]
+  );
+
+  // 사용자가 접근 가능한 메뉴 코드 Set (다중 배치 MOB_ 코드 및 원천 프로그램 코드 모두 허용)
   const permittedCodeSet = useMemo(() => {
-    const set = new Set<string>(menus.map(m => m.code));
+    const set = new Set<string>();
+    for (const m of menus) {
+      set.add(m.code);
+      const norm = normalizeProgramCode(m.code, m.programCode);
+      if (norm) set.add(norm);
+    }
     set.add("HOME"); // 홈은 기본 허용
     set.add("SETTINGS"); // 설정은 기본 허용
     return set;
@@ -161,8 +196,18 @@ export function ErpWorkspace({
   }, [permittedCodeSet, menus]);
 
   const [tabs, setTabs] = useState<ErpTab[]>(initialTabs);
-  const [activeTabId, setActiveTabId] = useState<string>(initialTabs[0]?.id || "tab-home");
+  const [activeTabId, setActiveTabId] = useState<string>(
+    initialIsMobile ? "tab-home" : initialTabs[0]?.id || "tab-home"
+  );
   const [isScreenPickerOpen, setIsScreenPickerOpen] = useState(false);
+
+  // 모바일 뷰포트로 최초 진입 시 PC 전용 첫 탭 대신 모바일 홈(HOME)부터 시작
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    if (window.innerWidth > 0 && window.innerWidth < 768) {
+      setActiveTabId((prev) => (prev === initialTabs[0]?.id ? "tab-home" : prev));
+    }
+  }, [initialTabs]);
   const [pickerSearch, setPickerSearch] = useState("");
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [currentSkin, setCurrentSkin] = useState<SkinThemeKey>("genuine");
@@ -625,153 +670,176 @@ export function ErpWorkspace({
 
   return (
     <div 
-      className="flex h-full w-full max-w-full min-h-0 min-w-0 overflow-hidden font-sans transition-colors"
+      className={`flex ${isMobile ? "flex-col" : "flex-row"} h-full w-full max-w-full min-h-0 min-w-0 overflow-hidden font-sans transition-colors`}
       style={{ 
         backgroundColor: "var(--erp-content-bg, #ffffff)", 
         color: "var(--foreground, #211f1c)" 
       }}
     >
-      {/* 1. Left Slim Lavender Sidebar (권한 부여된 메뉴만 전달, collapseTrigger 연동) */}
-      <ErpSidebar
-        activeScreenCode={activeTab?.code || ""}
-        activeScreenTitle={activeTab?.title || ""}
-        onOpenScreen={handleOpenScreen}
-        recentScreens={recentScreens}
-        favoriteScreens={favoriteScreens}
-        favoriteFolders={favoriteFolders}
-        onCreateFolder={handleCreateFolder}
-        onRenameFolder={handleRenameFolder}
-        onDeleteFolder={handleDeleteFolder}
-        onToggleFolderOpen={handleToggleFolderOpen}
-        onMoveFavoriteItem={handleMoveFavoriteItem}
-        onAddMenuToFolder={handleAddMenuToFolder}
-        onReorderFolders={handleReorderFolders}
-        onReorderFavorites={handleReorderFavorites}
-        onToggleFavorite={handleToggleFavorite}
-        onRemoveRecentScreen={handleRemoveRecentScreen}
-        onClearRecentScreens={handleClearRecentScreens}
-        onClearFavoriteScreens={handleClearFavoriteScreens}
-        onLogout={onLogout}
-        menus={menus}
-        menuTree={menuTree}
-        onOpenSettings={() => setIsSettingsModalOpen(true)}
-        collapseTrigger={sidebarCollapseTrigger}
-      />
-
-      {/* 2. Main Workspace Area: Top Tab Sheet + Active Screen */}
-      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
-        {/* Top Tab Sheet Header */}
-        <ErpTabSheet
-          tabs={tabs}
-          activeTabId={activeTabId}
-          onSelectTab={handleSelectTab}
-          onCloseTab={(id) => {
-            handleCloseTab(id);
-            setSidebarCollapseTrigger(prev => prev + 1);
-          }}
-          onCloseAllTabs={() => {
-            handleCloseAllTabs();
-            setSidebarCollapseTrigger(prev => prev + 1);
-          }}
-          onCloseOtherTabs={(id) => {
-            handleCloseOtherTabs(id);
-            setSidebarCollapseTrigger(prev => prev + 1);
-          }}
-          onAddNewTab={() => setIsScreenPickerOpen(true)}
-          database={database}
-          databaseName={databaseName || user?.databaseName}
-          isDevDb={isDevDb}
-          userName={userName}
-          favoriteScreenCodes={favoriteScreenCodes}
+      {/* [데스크톱 전용] 1. Left Slim Lavender Sidebar (AppType: Web / Common 메뉴 전달) */}
+      {!isMobile && (
+        <ErpSidebar
+          activeScreenCode={activeTab?.code || ""}
+          activeScreenTitle={activeTab?.title || ""}
+          onOpenScreen={handleOpenScreen}
+          recentScreens={recentScreens}
+          favoriteScreens={favoriteScreens}
+          favoriteFolders={favoriteFolders}
+          onCreateFolder={handleCreateFolder}
+          onRenameFolder={handleRenameFolder}
+          onDeleteFolder={handleDeleteFolder}
+          onToggleFolderOpen={handleToggleFolderOpen}
+          onMoveFavoriteItem={handleMoveFavoriteItem}
+          onAddMenuToFolder={handleAddMenuToFolder}
+          onReorderFolders={handleReorderFolders}
+          onReorderFavorites={handleReorderFavorites}
           onToggleFavorite={handleToggleFavorite}
+          onRemoveRecentScreen={handleRemoveRecentScreen}
+          onClearRecentScreens={handleClearRecentScreens}
+          onClearFavoriteScreens={handleClearFavoriteScreens}
+          onLogout={onLogout}
+          menus={desktopMenus}
+          menuTree={desktopMenuTree}
+          onOpenSettings={() => setIsSettingsModalOpen(true)}
+          collapseTrigger={sidebarCollapseTrigger}
         />
+      )}
 
-        {/* Active Tab Screen Content - 모든 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 */}
+      {/* 2. Main Workspace Area */}
+      <div className="flex-1 flex flex-col min-w-0 min-h-0 h-full overflow-hidden">
+        {/* [스마트폰 전용] 상단 슬림 모바일 헤더 바 */}
+        {isMobile ? (
+          <MobileErpTopBar
+            activeTab={activeTab}
+            tabsCount={tabs.length}
+            databaseName={databaseName || user?.databaseName || (database === "db2" ? "보조 DB" : "덕산 BI")}
+            isFavorite={Boolean(activeTab && favoriteScreenCodes.has(activeTab.code))}
+            onToggleFavorite={() => {
+              if (activeTab && activeTab.code !== "HOME") {
+                handleToggleFavorite(activeTab.code, activeTab.title);
+              }
+            }}
+            onGoHome={() => handleOpenScreen("HOME", "Home")}
+            onOpenSheet={(s) => setMobileSheet(s)}
+            onSwitchToDesktopMode={() => setViewMode("desktop")}
+          />
+        ) : (
+          /* [데스크톱 전용] Top Tab Sheet Header */
+          <ErpTabSheet
+            tabs={tabs}
+            activeTabId={activeTabId}
+            onSelectTab={handleSelectTab}
+            onCloseTab={(id) => {
+              handleCloseTab(id);
+              setSidebarCollapseTrigger(prev => prev + 1);
+            }}
+            onCloseAllTabs={() => {
+              handleCloseAllTabs();
+              setSidebarCollapseTrigger(prev => prev + 1);
+            }}
+            onCloseOtherTabs={(id) => {
+              handleCloseOtherTabs(id);
+              setSidebarCollapseTrigger(prev => prev + 1);
+            }}
+            onAddNewTab={() => setIsScreenPickerOpen(true)}
+            database={database}
+            databaseName={databaseName || user?.databaseName}
+            isDevDb={isDevDb}
+            userName={userName}
+            favoriteScreenCodes={favoriteScreenCodes}
+            onToggleFavorite={handleToggleFavorite}
+            onSwitchToMobileMode={() => setViewMode("mobile")}
+          />
+        )}
+
+        {/* Active Tab Screen Content - 모든 탭을 DOM에 유지하여 데스크톱↔모바일 전환 및 탭 전환 시 작업 내용 100% 보존 */}
         <div 
           className="flex-1 min-w-0 min-h-0 overflow-hidden relative transition-colors"
           style={{ backgroundColor: "var(--erp-content-bg, #ffffff)" }}
         >
           {tabs.map((tab) => {
             const isActive = tab.id === activeTabId;
-            const isPermitted = permittedCodeSet.has(tab.code);
+            const effCode = normalizeProgramCode(tab.code, tab.programCode);
+            const isPermitted =
+              permittedCodeSet.has(tab.code) || permittedCodeSet.has(effCode);
             const isStdCost0001 =
-              tab.code === "STDCOST_0001" ||
-              tab.code === "PGM_STDCOST_0001" ||
+              effCode === "STDCOST_0001" ||
+              effCode === "PGM_STDCOST_0001" ||
               Boolean(tab.path?.includes("stdcost-0001"));
             const isStdCost0002 =
-              tab.code === "STDCOST_0002" ||
-              tab.code === "PGM_STDCOST_0002" ||
+              effCode === "STDCOST_0002" ||
+              effCode === "PGM_STDCOST_0002" ||
               Boolean(tab.path?.includes("stdcost-0002"));
             const isStdCost0003 =
-              tab.code === "STDCOST_0003" ||
-              tab.code === "PGM_STDCOST_0003" ||
+              effCode === "STDCOST_0003" ||
+              effCode === "PGM_STDCOST_0003" ||
               Boolean(tab.path?.includes("stdcost-0003"));
             const isStdCost0004 =
-              tab.code === "STDCOST_0004" ||
-              tab.code === "PGM_STDCOST_0004" ||
+              effCode === "STDCOST_0004" ||
+              effCode === "PGM_STDCOST_0004" ||
               Boolean(tab.path?.includes("stdcost-0004"));
             const isStdCost0005 =
-              tab.code === "STDCOST_0005" ||
-              tab.code === "PGM_STDCOST_0005" ||
+              effCode === "STDCOST_0005" ||
+              effCode === "PGM_STDCOST_0005" ||
               Boolean(tab.path?.includes("stdcost-0005")) ||
               Boolean(tab.title?.includes("duksan_TDAItem"));
             const isStdCost0006 =
-              tab.code === "STDCOST_0006" ||
-              tab.code === "PGM_STDCOST_0006" ||
+              effCode === "STDCOST_0006" ||
+              effCode === "PGM_STDCOST_0006" ||
               Boolean(tab.path?.includes("stdcost-0006")) ||
               Boolean(tab.title?.includes("구매외주"));
             const isStdCost0007 =
-              tab.code === "STDCOST_0007" ||
-              tab.code === "PGM_STDCOST_0007" ||
+              effCode === "STDCOST_0007" ||
+              effCode === "PGM_STDCOST_0007" ||
               Boolean(tab.path?.includes("stdcost-0007")) ||
               Boolean(tab.title?.includes("생산 자재"));
             const isStdCost0008 =
-              tab.code === "STDCOST_0008" ||
-              tab.code === "PGM_STDCOST_0008" ||
+              effCode === "STDCOST_0008" ||
+              effCode === "PGM_STDCOST_0008" ||
               Boolean(tab.path?.includes("stdcost-0008")) ||
               Boolean(tab.title?.includes("생산 실적")) ||
               Boolean(tab.title?.includes("생산실적"));
             const isStdCost0009 =
-              tab.code === "STDCOST_0009" ||
-              tab.code === "PGM_STDCOST_0009" ||
+              effCode === "STDCOST_0009" ||
+              effCode === "PGM_STDCOST_0009" ||
               Boolean(tab.path?.includes("stdcost-0009")) ||
               Boolean(tab.title?.includes("계정별 원가")) ||
               Boolean(tab.title?.includes("제품별 계정별"));
             const isStdCost0010 =
-              tab.code === "STDCOST_0010" ||
-              tab.code === "PGM_STDCOST_0010" ||
+              effCode === "STDCOST_0010" ||
+              effCode === "PGM_STDCOST_0010" ||
               Boolean(tab.path?.includes("stdcost-0010")) ||
               Boolean(tab.title?.includes("실제원가(제품별)")) ||
               Boolean(tab.title?.includes("제품별제조원가"));
             const isStdCost0011 =
-              tab.code === "STDCOST_0011" ||
-              tab.code === "PGM_STDCOST_0011" ||
+              effCode === "STDCOST_0011" ||
+              effCode === "PGM_STDCOST_0011" ||
               Boolean(tab.path?.includes("stdcost-0011")) ||
               Boolean(tab.title?.includes("ERP BOM 조회"));
             const isStdCost0012 =
-              tab.code === "STDCOST_0012" ||
-              tab.code === "PGM_STDCOST_0012" ||
+              effCode === "STDCOST_0012" ||
+              effCode === "PGM_STDCOST_0012" ||
               Boolean(tab.path?.includes("stdcost-0012")) ||
               Boolean(tab.title?.includes("BOM역전개"));
             const isStdCost0013 =
-              tab.code === "STDCOST_0013" ||
-              tab.code === "PGM_STDCOST_0013" ||
+              effCode === "STDCOST_0013" ||
+              effCode === "PGM_STDCOST_0013" ||
               Boolean(tab.path?.includes("stdcost-0013")) ||
               Boolean(tab.title?.includes("수입원가"));
             const isStdCost0014 =
-              tab.code === "STDCOST_0014" ||
-              tab.code === "PGM_STDCOST_0014" ||
+              effCode === "STDCOST_0014" ||
+              effCode === "PGM_STDCOST_0014" ||
               Boolean(tab.path?.includes("stdcost-0014")) ||
               Boolean(tab.title?.includes("소모원가"));
             const isStdCost0015 =
-              tab.code === "STDCOST_0015" ||
-              tab.code === "PGM_STDCOST_0015" ||
+              effCode === "STDCOST_0015" ||
+              effCode === "PGM_STDCOST_0015" ||
               Boolean(tab.path?.includes("stdcost-0015")) ||
               Boolean(tab.title?.includes("제품별 공정별")) ||
               Boolean(tab.title?.includes("제품별공정별"));
             const isStdCost0016 =
-              tab.code === "STDCOST_0016" ||
-              tab.code === "PGM_STDCOST_0016" ||
+              effCode === "STDCOST_0016" ||
+              effCode === "PGM_STDCOST_0016" ||
               Boolean(tab.path?.includes("stdcost-0016")) ||
               Boolean(tab.title?.includes("가동율"));
             const isAnyStdCost =
@@ -795,12 +863,12 @@ export function ErpWorkspace({
             return (
               <div
                 key={tab.id}
-                className="h-full w-full overflow-hidden"
+                className={`h-full w-full ${isMobile ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
                 style={{ display: isActive ? "block" : "none" }}
               >
                 {!isPermitted ? (
-                  <div className="h-full flex items-center justify-center p-8 bg-gray-50">
-                    <div className="bg-white p-8 rounded-xl border border-rose-200 shadow-md text-center max-w-md space-y-4">
+                  <div className="h-full flex items-center justify-center p-4 md:p-8 bg-gray-50">
+                    <div className="bg-white p-6 md:p-8 rounded-xl border border-rose-200 shadow-md text-center max-w-md space-y-4">
                       <div className="size-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto border border-rose-200">
                         <ShieldAlert className="size-6" />
                       </div>
@@ -826,11 +894,11 @@ export function ErpWorkspace({
                 ) : (
                   <>
                     {/* 프로그램명 수정 화면 */}
-                    {tab.code === "PRG_SYS_001" && <ProgramManagementScreen menus={menus} />}
+                    {effCode === "PRG_SYS_001" && <ProgramManagementScreen menus={menus} />}
 
                     {/* 시스템 정의 코드 화면 */}
-                    {(tab.code === "SYS_CODE_001" ||
-                      tab.code === "PGM_SYS_CODE_001" ||
+                    {(effCode === "SYS_CODE_001" ||
+                      effCode === "PGM_SYS_CODE_001" ||
                       tab.path?.includes("system-codes") ||
                       tab.title.includes("시스템 정의 코드")) && (
                       <div className="h-full overflow-y-auto p-3 bg-gray-50">
@@ -839,27 +907,28 @@ export function ErpWorkspace({
                     )}
 
                     {/* 공지사항 화면 */}
-                    {tab.code === "P_NOTICE_01" && <NoticeScreen />}
+                    {effCode === "P_NOTICE_01" && <NoticeScreen />}
 
                     {/* 홈 대시보드 화면 */}
-                    {tab.code === "HOME" && (
+                    {effCode === "HOME" && (
                       <HomeScreen 
                         onOpenTab={handleOpenScreen} 
                         userName={userName} 
                         recentScreens={recentScreens}
                         onClearRecentScreens={handleClearRecentScreens}
                         menus={menus}
+                        mobileMenuTree={mobileMenuTree}
                       />
                     )}
 
                     {/* 손익계산서 조회 화면 */}
-                    {(tab.code === "SIDE_SUB_INCOME_STATEMENT" || tab.code === "P_FIN_INC_01") && (
-                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
-                        <div className="max-w-7xl mx-auto space-y-4">
-                          <div className="flex items-center justify-between border-b pb-3">
+                    {(effCode === "SIDE_SUB_INCOME_STATEMENT" || effCode === "P_FIN_INC_01") && (
+                      <div className="h-full overflow-y-auto p-3 md:p-6 bg-gray-50">
+                        <div className="max-w-7xl mx-auto space-y-3 md:space-y-4">
+                          <div className="flex items-center justify-between border-b pb-2.5 md:pb-3">
                             <div>
-                              <h2 className="text-xl font-bold text-gray-900">손익계산서 조회</h2>
-                              <p className="text-xs text-gray-500">연도별/월별 매출 및 영업이익 추이와 YoY 비교</p>
+                              <h2 className="text-base md:text-xl font-bold text-gray-900">손익계산서 조회</h2>
+                              <p className="text-[11px] md:text-xs text-gray-500">연도별/월별 매출 및 영업이익 추이와 YoY 비교</p>
                             </div>
                           </div>
                           <IncomeStatementViewer />
@@ -868,8 +937,8 @@ export function ErpWorkspace({
                     )}
 
                     {/* 손익계산서 입력 화면 (작업 내용 유지) */}
-                    {(tab.code === "SIDE_SUB_INCOME_STATEMENT_INPUT" || tab.code === "P_FIN_INC_02" || tab.title.includes("손익계산서 입력") || tab.title.includes("손익계산서 등록")) && (
-                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
+                    {(effCode === "SIDE_SUB_INCOME_STATEMENT_INPUT" || effCode === "P_FIN_INC_02" || tab.title.includes("손익계산서 입력") || tab.title.includes("손익계산서 등록")) && (
+                      <div className="h-full overflow-y-auto p-3 md:p-6 bg-gray-50">
                         <div className="max-w-7xl mx-auto space-y-4">
                           <IncomeStatementForm />
                         </div>
@@ -877,9 +946,9 @@ export function ErpWorkspace({
                     )}
 
                     {/* 재무상태표 조회 화면 */}
-                    {(tab.code === "SIDE_SUB_BALANCE_SHEET" || tab.code === "P_FIN_POS_01") && (
-                      <div className="h-full flex items-center justify-center p-8 bg-gray-50">
-                        <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
+                    {(effCode === "SIDE_SUB_BALANCE_SHEET" || effCode === "P_FIN_POS_01") && (
+                      <div className="h-full flex items-center justify-center p-4 md:p-8 bg-gray-50">
+                        <div className="bg-white p-6 md:p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
                           <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">
                             <FileSpreadsheet className="size-6" />
                           </div>
@@ -892,8 +961,8 @@ export function ErpWorkspace({
                     )}
 
                     {/* 재무상태표 입력 화면 (작업 내용 유지) */}
-                    {(tab.code === "SIDE_SUB_FINANCIAL_POSITION_INPUT" || tab.code === "P_FIN_POS_02" || tab.title.includes("재무상태표 입력") || tab.title.includes("재무상태표 등록")) && (
-                      <div className="h-full overflow-y-auto p-6 bg-gray-50">
+                    {(effCode === "SIDE_SUB_FINANCIAL_POSITION_INPUT" || effCode === "P_FIN_POS_02" || tab.title.includes("재무상태표 입력") || tab.title.includes("재무상태표 등록")) && (
+                      <div className="h-full overflow-y-auto p-3 md:p-6 bg-gray-50">
                         <div className="max-w-7xl mx-auto space-y-4">
                           <FinancialPositionForm />
                         </div>
@@ -901,7 +970,7 @@ export function ErpWorkspace({
                     )}
 
                     {/* OLAP 분석 화면 */}
-                    {(tab.code === "OLAP_TEST" || tab.code === "SIDE_SUB_OLAP_TEST" || tab.code === "PGM_OLAP_TEST" || tab.title.includes("OLAP")) && (
+                    {(effCode === "OLAP_TEST" || effCode === "SIDE_SUB_OLAP_TEST" || effCode === "PGM_OLAP_TEST" || tab.title.includes("OLAP")) && (
                       <div className="h-full overflow-hidden">
                         <OlapTestScreen />
                       </div>
@@ -909,112 +978,112 @@ export function ErpWorkspace({
 
                     {/* [표준원가 STDCOST_0001] 표준원가 버전 및 단가/임율 관리 화면 */}
                     {isStdCost0001 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0001Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0002] 표준 BOM 및 공정/외주 기준 관리 화면 */}
                     {isStdCost0002 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0002Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0003] 표준원가 적상(배치) 및 원가명세서 조회 화면 */}
                     {isStdCost0003 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0003Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0004] 표준원가 대 실제원가 차이분석 화면 */}
                     {isStdCost0004 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0004Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0005] ERP 품목 마스터 조회 (duksan_TDAItem) 화면 */}
                     {isStdCost0005 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0005Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0006] ERP 구매외주 입고정산 단가 조회 (_SPUDelvInBuyingAccQuery) 화면 */}
                     {isStdCost0006 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0006Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0007] ERP 생산 자재 투입 조회 (duksan_SPDSFCMatInputListQuery) 화면 */}
                     {isStdCost0007 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0007Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0008] ERP 생산 실적 조회 (_SPDSFCWorkReportQuery) 화면 */}
                     {isStdCost0008 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0008Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0009] ERP 제품별 계정별 원가 조회 (_SESMZItemListQuery) 화면 */}
                     {isStdCost0009 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0009Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0010] ERP 실제원가(제품별) 조회 (_SESMCProdFGoodCostQuery) 화면 */}
                     {isStdCost0010 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0010Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0011] ERP BOM 조회 (_SPDBOMListQuery / _SPDBOMTreeQuery) 화면 */}
                     {isStdCost0011 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0011Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0012] ERP BOM역전개 조회 (_SPDReversBOMQuery) 화면 */}
                     {isStdCost0012 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0012Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0013] ERP 수입원가 조회 (_SSLImpDelvMasterQuery / SheetQuery / CostDivQuery) 화면 */}
                     {isStdCost0013 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0013Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0014] ERP 원재료 소모원가 조회 (_SESMCProdMatInputQuery) 화면 */}
                     {isStdCost0014 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0014Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0015] ERP 실제원가(제품별 공정별) 조회 (_SESMCProdFGoodCostForProcMngQuery) 화면 */}
                     {isStdCost0015 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0015Screen />
                       </div>
                     )}
 
                     {/* [표준원가 STDCOST_0016] ERP 생산 가동율 조회 (duksan_SPDSFCWorkReportQuery + _SPDSFCWorkReportPharmQueryStatus2) 화면 */}
                     {isStdCost0016 && (
-                      <div className="h-full overflow-hidden bg-gray-50">
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <Stdcost0016Screen />
                       </div>
                     )}
@@ -1037,21 +1106,21 @@ export function ErpWorkspace({
                       "OLAP_TEST",
                       "SIDE_SUB_OLAP_TEST",
                       "PGM_OLAP_TEST"
-                    ].includes(tab.code) &&
+                    ].includes(effCode) &&
                       !isAnyStdCost &&
                       !tab.path?.includes("system-codes") &&
                       !tab.title.includes("시스템 정의 코드") &&
                       !tab.title.includes("손익계산서") &&
                       !tab.title.includes("재무상태표") &&
                       !tab.title.includes("OLAP") && (
-                      <div className="h-full flex flex-col items-center justify-center p-8 bg-gray-50">
-                        <div className="bg-white p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
+                      <div className="h-full flex flex-col items-center justify-center p-4 md:p-8 bg-gray-50">
+                        <div className="bg-white p-6 md:p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
                           <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">
                             <Layers className="size-6" />
                           </div>
                           <h3 className="text-base font-bold text-gray-900">{tab.title}</h3>
                           <p className="text-xs text-gray-500">
-                            코드: <span className="font-mono font-bold text-[#7c4dff]">{tab.code}</span>
+                            코드: <span className="font-mono font-bold text-[#7c4dff]">{effCode}</span>
                           </p>
                           <p className="text-xs text-emerald-600 font-semibold flex items-center justify-center gap-1">
                             <CheckCircle2 className="size-3.5" /> 메뉴 권한 확인 완료
@@ -1065,6 +1134,47 @@ export function ErpWorkspace({
             );
           })}
         </div>
+
+        {/* [스마트폰 전용] 하단 5탭 고정 내비게이션 및 모바일 메뉴 시트 */}
+        {isMobile && (
+          <>
+            <MobileErpBottomNav
+              activeCode={normalizeProgramCode(activeTab?.code, activeTab?.programCode)}
+              activeSheet={mobileSheet}
+              favoritesCount={favoriteScreens.length}
+              onGoHome={() => {
+                setMobileSheet(null);
+                handleOpenScreen("HOME", "Home");
+              }}
+              onToggleSheet={(target) =>
+                setMobileSheet((prev) => (prev === target ? null : target))
+              }
+              onOpenSettings={() => {
+                setMobileSheet(null);
+                setIsSettingsModalOpen(true);
+              }}
+            />
+
+            <MobileErpSheetDrawer
+              sheet={mobileSheet}
+              onClose={() => setMobileSheet(null)}
+              mobileMenuTree={mobileMenuTree}
+              allMenuTree={menuTree}
+              menus={menus}
+              tabs={tabs}
+              activeTabId={activeTabId}
+              favorites={favoriteScreens}
+              recentScreens={recentScreens}
+              userName={userName}
+              onOpenScreen={(code, title, path) => {
+                handleOpenScreen(code, title, path);
+              }}
+              onSelectTab={(id) => handleSelectTab(id)}
+              onCloseTab={(id) => handleCloseTab(id)}
+              onLogout={onLogout}
+            />
+          </>
+        )}
       </div>
 
       {/* Screen Picker Modal (새 탭 열기 - 권한 있는 화면만 표시) */}

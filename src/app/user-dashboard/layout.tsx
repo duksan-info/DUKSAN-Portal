@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { headers } from "next/headers";
 import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { signOutUser } from "@/app/actions/user-auth";
 import { getAccessibleMenus, getAccessibleMenuTree } from "@/app/actions/user-menus";
 import { isDevelopmentDatabase } from "@/lib/db-config";
 import { ErpWorkspace } from "@/components/erp/erp-workspace";
+import { AdaptiveViewportProvider } from "@/components/erp/adaptive";
 
 export const metadata: Metadata = {
   title: "DuksanBI-사용자 포털",
@@ -21,23 +23,31 @@ export default async function UserDashboardLayout({
     redirect("/user-login");
   }
 
+  const headersList = await headers();
+  const ua = headersList.get("user-agent") || "";
+  const initialIsMobile =
+    /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
+
   const [menus, menuTree] = await Promise.all([
     getAccessibleMenus(),
     getAccessibleMenuTree(),
   ]);
 
   return (
-    <ErpWorkspace
-      user={user}
-      userName={user.name}
-      database={user.database}
-      databaseName={user.databaseName}
-      isDevDb={isDevelopmentDatabase(user.database)}
-      menus={menus}
-      menuTree={menuTree}
-      onLogout={signOutUser}
-    >
-      {children}
-    </ErpWorkspace>
+    <AdaptiveViewportProvider initialIsMobile={initialIsMobile}>
+      <ErpWorkspace
+        user={user}
+        userName={user.name}
+        database={user.database}
+        databaseName={user.databaseName}
+        isDevDb={isDevelopmentDatabase(user.database)}
+        menus={menus}
+        menuTree={menuTree}
+        initialIsMobile={initialIsMobile}
+        onLogout={signOutUser}
+      >
+        {children}
+      </ErpWorkspace>
+    </AdaptiveViewportProvider>
   );
 }

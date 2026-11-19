@@ -2,13 +2,19 @@
 
 import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
-import { enrichMenusWithThreeTier, buildThreeTierTreeFromMenus } from "@/lib/menu-tree";
+import {
+  enrichMenusWithThreeTier,
+  buildThreeTierTreeFromMenus,
+  normalizeProgramCode,
+} from "@/lib/menu-tree";
 
 export type AccessibleMenu = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type: string;
+  appType?: string;
   parentId: string | null;
   path: string | null;
   icon: string | null;
@@ -23,13 +29,175 @@ export type AccessibleMenu = {
 export type TreeNode = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type?: "FUNCTION" | "PROCESS" | "PROGRAM";
+  appType?: string;
   path?: string | null;
   icon?: string | null;
   sortOrder?: number;
   children?: TreeNode[];
 };
+
+const mobileSeedCheckedDbs = new Set<string>();
+
+/**
+ * 모바일 전용 대메뉴(AppType = 'Mobile', 예: '모바일')가 존재하지만 아직 하위 프로세스/메뉴가 없을 때
+ * 최초 1회 대표 능동형 조회 프로그램(손익계산서, 표준원가 차이분석, ERP 품목 마스터 조회)을 기본 배치합니다.
+ * 이후 관리자가 '시스템 메뉴 관리'에서 자유롭게 추가/삭제/편집할 수 있습니다.
+ */
+async function ensureMobileStarterMenus(db: ReturnType<typeof getPrisma>, dbKey: string) {
+  if (mobileSeedCheckedDbs.has(dbKey)) return;
+  try {
+    const seedKey = "MOBILE_MENU_STARTER_SEEDED_V1";
+    const alreadySeeded = await db.systemSetting.findUnique({ where: { key: seedKey } });
+    if (alreadySeeded) {
+      mobileSeedCheckedDbs.add(dbKey);
+      return;
+    }
+
+    let mobileFunc = await db.menuFunction.findFirst({
+      where: { appType: "Mobile", isVisible: true },
+      orderBy: { sortOrder: "asc" },
+    });
+
+    if (!mobileFunc) {
+      const byName = await db.menuFunction.findFirst({
+        where: { functionName: "모바일" },
+      });
+      if (byName) {
+        mobileFunc = await db.menuFunction.update({
+          where: { functionId: byName.functionId },
+          data: { appType: "Mobile", isVisible: true },
+        });
+      }
+    }
+
+    if (!mobileFunc) {
+      mobileSeedCheckedDbs.add(dbKey);
+      return;
+    }
+
+    const existingMobMenus = await db.menu.count({
+      where: { functionId: mobileFunc.functionId, isVisible: true },
+    });
+
+    if (existingMobMenus === 0) {
+      const finProcId = "PROC_MOB_FINANCE";
+      const costProcId = "PROC_MOB_STDCOST";
+
+      await db.menuProcess.upsert({
+        where: { processId: finProcId },
+        update: { functionId: mobileFunc.functionId, processName: "경영/재무 현황", processSort: 1 },
+        create: {
+          processId: finProcId,
+          functionId: mobileFunc.functionId,
+          processName: "경영/재무 현황",
+          wordName: "경영/재무 현황",
+          processSort: 1,
+        },
+      });
+
+      await db.menuProcess.upsert({
+        where: { processId: costProcId },
+        update: { functionId: mobileFunc.functionId, processName: "원가/품목 조회", processSort: 2 },
+        create: {
+          processId: costProcId,
+          functionId: mobileFunc.functionId,
+          processName: "원가/품목 조회",
+          wordName: "원가/품목 조회",
+          processSort: 2,
+        },
+      });
+
+      const starterSpecs = [
+        {
+          targetCode: "SIDE_SUB_INCOME_STATEMENT",
+          mobCode: "MOB_SIDE_SUB_INCOME_STATEMENT",
+          fallbackName: "손익계산서",
+          fallbackPath: "/user-dashboard/settlement/income-statement",
+          processId: finProcId,
+          sortOrder: 1,
+        },
+        {
+          targetCode: "STDCOST_0004",
+          mobCode: "MOB_STDCOST_0004",
+          fallbackName: "표준원가 대 실제원가 차이분석",
+          fallbackPath: "/user-dashboard/stdcost/stdcost-0004",
+          processId: costProcId,
+          sortOrder: 1,
+        },
+        {
+          targetCode: "STDCOST_0005",
+          mobCode: "MOB_STDCOST_0005",
+          fallbackName: "ERP 품목 마스터 조회 (duksan_TDAItem)",
+          fallbackPath: "/user-dashboard/stdcost/stdcost-0005",
+          processId: costProcId,
+          sortOrder: 2,
+        },
+      ];
+
+      const allAdminGroups = await db.permissionGroup.findMany({
+        where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN", "GRP_COMMON", "GRP_FINANCE"] } },
+        select: { id: true },
+      });
+
+      for (const spec of starterSpecs) {
+        const srcProg = await db.program.findUnique({ where: { programCode: spec.targetCode } });
+        const srcMenu = await db.menu.findFirst({
+          where: { code: spec.targetCode },
+          include: { groupPermissions: true },
+        });
+
+        const created = await db.menu.upsert({
+          where: { code: spec.mobCode },
+          update: {
+            functionId: mobileFunc.functionId,
+            processId: spec.processId,
+            programId: srcProg?.programId || srcMenu?.programId || null,
+            isVisible: true,
+          },
+          create: {
+            code: spec.mobCode,
+            name: srcProg?.programName || srcMenu?.name || spec.fallbackName,
+            type: "SIDE_SUB",
+            category: srcProg?.category || srcMenu?.category || "common",
+            path: srcProg?.path || srcMenu?.path || spec.fallbackPath,
+            icon: srcProg?.icon || srcMenu?.icon || "BarChart3",
+            sortOrder: spec.sortOrder,
+            functionId: mobileFunc.functionId,
+            processId: spec.processId,
+            programId: srcProg?.programId || srcMenu?.programId || null,
+            isVisible: true,
+          },
+        });
+
+        const groupIds = new Set<string>(allAdminGroups.map((g) => g.id));
+        if (srcMenu?.groupPermissions) {
+          for (const gp of srcMenu.groupPermissions) groupIds.add(gp.groupId);
+        }
+        for (const gid of groupIds) {
+          await db.groupMenuPermission
+            .upsert({
+              where: { groupId_menuId: { groupId: gid, menuId: created.id } },
+              update: {},
+              create: { groupId: gid, menuId: created.id },
+            })
+            .catch(() => {});
+        }
+      }
+    }
+
+    await db.systemSetting.upsert({
+      where: { key: seedKey },
+      update: { value: "true" },
+      create: { key: seedKey, value: "true" },
+    });
+    mobileSeedCheckedDbs.add(dbKey);
+  } catch (err) {
+    console.warn("[UserMenus] ensureMobileStarterMenus skipped:", err);
+  }
+}
 
 /**
  * 3-Tier ERP 메뉴 관리(기능 -> 프로세스 -> 프로그램)에서 정의된 전체 트리를
@@ -40,14 +208,16 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
     const currentUser = (await getCurrentUser("USER")) || (await getCurrentUser("ADMIN")) || (await getCurrentUser());
     if (!currentUser) return [];
 
-    const db = getPrisma(currentUser.database ?? "default");
+    const dbKey = currentUser.database ?? "default";
+    const db = getPrisma(dbKey);
 
-    // 1. OLAP 및 실험실 표준 3-Tier 데이터 동기화 보장
+    // 1. OLAP 및 실험실 표준 3-Tier 데이터 + 모바일 기본 메뉴 동기화 보장
     try {
       const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-      await ensureOlapMenuAndProgram(db, currentUser.database ?? "default");
+      await ensureOlapMenuAndProgram(db, dbKey);
+      await ensureMobileStarterMenus(db, dbKey);
     } catch (e) {
-      console.error("[UserMenus] Failed to ensure OLAP menu/program:", e);
+      console.error("[UserMenus] Failed to ensure OLAP/Mobile menu/program:", e);
     }
 
     const isAdmin = currentUser.role === "ADMIN";
@@ -111,12 +281,14 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
       }),
     ]);
 
-    // 4. 권한에 따른 메뉴(프로그램) 필터링
+    // 4. 권한에 따른 메뉴(프로그램) 필터링 (모바일 다중배치 MOB_ 코드는 원천 프로그램 권한도 함께 인정)
     const isMenuPermitted = (m: (typeof allMenus)[number]) => {
       if (isAdmin) return true;
+      const normCode = normalizeProgramCode(m.code, m.program?.programCode);
       return (
         allowedMenuIdSet.has(m.id) ||
         allowedCodeSet.has(m.code) ||
+        (Boolean(normCode) && allowedCodeSet.has(normCode)) ||
         (Boolean(m.programId) && allowedProgramIdSet.has(m.programId!))
       );
     };
@@ -142,14 +314,16 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
     const currentUser = (await getCurrentUser("USER")) || (await getCurrentUser("ADMIN")) || (await getCurrentUser());
     if (!currentUser) return [];
 
-    const db = getPrisma(currentUser.database ?? "default");
+    const dbKey = currentUser.database ?? "default";
+    const db = getPrisma(dbKey);
 
-    // OLAP 대메뉴 및 OLAP_TEST 프로그램 기본 등록 및 권한 보장
+    // OLAP 대메뉴 및 모바일 기본 프로그램 등록 보장
     try {
       const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-      await ensureOlapMenuAndProgram(db);
+      await ensureOlapMenuAndProgram(db, dbKey);
+      await ensureMobileStarterMenus(db, dbKey);
     } catch (e) {
-      console.error("[UserMenus] Failed to ensure OLAP menu/program:", e);
+      console.error("[UserMenus] Failed to ensure OLAP/Mobile menu/program:", e);
     }
 
     // 관리자(ADMIN)는 전체 활성 프로그램 자동 허용
@@ -164,8 +338,10 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
         .map((m) => ({
           id: m.id,
           code: m.code,
+          programCode: normalizeProgramCode(m.code, m.program?.programCode),
           name: m.name,
           type: m.type,
+          appType: m.function?.appType || "Web",
           parentId: m.parentId,
           path: m.path || (m.program ? m.program.path : null),
           icon: m.icon || (m.program ? m.program.icon : null),
@@ -214,8 +390,10 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
       menuMap.set(m.id, {
         id: m.id,
         code: m.code,
+        programCode: normalizeProgramCode(m.code, m.program?.programCode),
         name: m.name,
         type: m.type,
+        appType: m.function?.appType || "Web",
         parentId: m.parentId,
         path: m.path || (m.program ? m.program.path : null),
         icon: m.icon || (m.program ? m.program.icon : null),
@@ -233,8 +411,10 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
       menuMap.set(m.id, {
         id: m.id,
         code: m.code,
+        programCode: normalizeProgramCode(m.code, m.program?.programCode),
         name: m.name,
         type: m.type,
+        appType: m.function?.appType || "Web",
         parentId: m.parentId,
         path: m.path || (m.program ? m.program.path : null),
         icon: m.icon || (m.program ? m.program.icon : null),

@@ -13,6 +13,7 @@ import {
   Layers,
   Search,
   Star,
+  Smartphone,
 } from "lucide-react";
 import { ErpTab } from "./types";
 
@@ -30,6 +31,7 @@ type ErpTabSheetProps = {
   userName?: string;
   favoriteScreenCodes?: Set<string>;
   onToggleFavorite?: (code: string, title?: string) => void;
+  onSwitchToMobileMode?: () => void;
 };
 
 export function ErpTabSheet({
@@ -45,6 +47,7 @@ export function ErpTabSheet({
   isDevDb,
   favoriteScreenCodes,
   onToggleFavorite,
+  onSwitchToMobileMode,
 }: ErpTabSheetProps) {
   const [contextMenuTabId, setContextMenuTabId] = useState<string | null>(null);
   const [isTabListOpen, setIsTabListOpen] = useState(false);
@@ -466,6 +469,19 @@ export function ErpTabSheet({
             </>
           )}
         </div>
+
+        {/* Mobile View Preview Switcher */}
+        {onSwitchToMobileMode && (
+          <button
+            type="button"
+            onClick={onSwitchToMobileMode}
+            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-gray-100 border border-white/15 transition-colors cursor-pointer"
+            title="스마트폰(모바일 메뉴) 화면 모드로 전환"
+          >
+            <Smartphone className="size-3 text-emerald-300 shrink-0" />
+            <span className="hidden xl:inline">모바일뷰</span>
+          </button>
+        )}
 
         {/* Database Badge */}
         <div

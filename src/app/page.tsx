@@ -14,23 +14,23 @@ export default async function HomePage() {
     <div className="min-h-full bg-slate-950 text-slate-50 selection:bg-teal-500/30">
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-900/40 via-slate-950 to-slate-950 -z-10" />
       
-      <header className="flex items-center justify-between px-8 py-6 max-w-7xl mx-auto">
+      <header className="flex items-center justify-between px-5 sm:px-8 py-4 sm:py-6 max-w-7xl mx-auto">
         <div className="flex items-center gap-2">
-          <Shield className="size-6 text-teal-400" />
-          <span className="text-xl font-bold tracking-tight">DuksanBI {isPort3001 ? "Admin" : "Portal"}</span>
+          <Shield className="size-5 sm:size-6 text-teal-400 shrink-0" />
+          <span className="text-lg sm:text-xl font-bold tracking-tight">DuksanBI {isPort3001 ? "Admin" : "Portal"}</span>
         </div>
         <nav>
           {user ? (
             <Link 
               href={isPort3001 ? "/admin" : "/user-dashboard"} 
-              className="text-sm font-medium hover:text-teal-400 transition-colors"
+              className="text-xs sm:text-sm font-semibold hover:text-teal-400 transition-colors"
             >
               {isPort3001 ? "관리자 대시보드" : "대시보드"}
             </Link>
           ) : (
             <Link 
               href={isPort3001 ? "/login" : "/user-login"} 
-              className="text-sm font-medium hover:text-teal-400 transition-colors"
+              className="text-xs sm:text-sm font-semibold hover:text-teal-400 transition-colors"
             >
               로그인
             </Link>
@@ -38,9 +38,9 @@ export default async function HomePage() {
         </nav>
       </header>
 
-      <main className="max-w-7xl mx-auto px-8 pt-24 pb-32">
+      <main className="max-w-7xl mx-auto px-5 sm:px-8 pt-10 sm:pt-24 pb-16 sm:pb-32 break-keep">
         <div className="text-center max-w-3xl mx-auto">
-          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 text-teal-400 text-sm font-medium mb-8 border border-teal-500/20">
+          <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-teal-500/10 text-teal-400 text-xs sm:text-sm font-medium mb-6 sm:mb-8 border border-teal-500/20">
             <span className="relative flex h-2 w-2">
               <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-teal-400 opacity-75"></span>
               <span className="relative inline-flex rounded-full h-2 w-2 bg-teal-500"></span>
@@ -48,11 +48,11 @@ export default async function HomePage() {
             시스템 정상 운용 중
           </div>
           
-          <h1 className="text-5xl md:text-7xl font-extrabold tracking-tight mb-8 bg-gradient-to-br from-white to-slate-400 bg-clip-text text-transparent">
+          <h1 className="text-3xl sm:text-5xl md:text-7xl font-extrabold tracking-tight mb-5 sm:mb-8 bg-gradient-to-br from-white to-slate-400 bg-clip-text text-transparent leading-tight">
             {isPort3001 ? "관리자 통합 플랫폼" : "차세대 비즈니스 플랫폼"}
           </h1>
           
-          <p className="text-lg md:text-xl text-slate-400 mb-12 leading-relaxed">
+          <p className="text-sm sm:text-lg md:text-xl text-slate-400 mb-8 sm:mb-12 leading-relaxed">
             비즈니스 데이터를 한눈에 파악하고, 강력한 보안과 유연한 데이터베이스 관리로 모든 운영을 안전하게 통제하세요.
           </p>
 

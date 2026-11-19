@@ -2,6 +2,7 @@ export type ErpTab = {
   id: string;
   title: string;
   code: string;
+  programCode?: string | null;
   closable: boolean;
   path?: string;
   badge?: string;
@@ -32,8 +33,10 @@ export type SearchConditions = {
 export type TreeNode = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type?: "FUNCTION" | "PROCESS" | "PROGRAM";
+  appType?: string;
   path?: string | null;
   icon?: string | null;
   sortOrder?: number;
@@ -43,8 +46,10 @@ export type TreeNode = {
 export type AccessibleMenu = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type: string;
+  appType?: string;
   parentId: string | null;
   path: string | null;
   icon: string | null;

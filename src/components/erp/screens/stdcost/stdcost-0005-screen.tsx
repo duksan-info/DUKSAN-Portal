@@ -23,6 +23,13 @@ import {
   type StdCost0005DataResponse,
 } from "@/app/actions/stdcost/stdcost-0005";
 import { importErpTdaItemsToVersion } from "@/app/actions/stdcost/stdcost-0001";
+import {
+  useAdaptiveViewport,
+  AdaptiveFilterBar,
+  AdaptiveSplitView,
+  AdaptiveDataTable,
+  type AdaptiveColumn,
+} from "@/components/erp/adaptive";
 
 const STD_TYPE_BADGE: Record<string, { label: string; className: string }> = {
   FIN: {
@@ -44,6 +51,8 @@ const STD_TYPE_BADGE: Record<string, { label: string; className: string }> = {
 };
 
 export function Stdcost0005Screen() {
+  const { isMobile } = useAdaptiveViewport();
+  const [mobileDetailOpen, setMobileDetailOpen] = useState<boolean>(false);
   const [data, setData] = useState<StdCost0005DataResponse | null>(null);
   const [versionCode, setVersionCode] = useState<string>("");
   const [keyword, setKeyword] = useState<string>("");
@@ -244,8 +253,66 @@ export function Stdcost0005Screen() {
     1
   );
 
+  const mobileItemColumns: AdaptiveColumn<ErpTdaItemDetailDTO>[] = [
+    {
+      key: "itemName",
+      header: "품목명",
+      mobileRole: "title",
+      render: (item) => <span>{item.itemName}</span>,
+    },
+    {
+      key: "itemNo",
+      header: "품목번호 / 규격",
+      mobileRole: "subtitle",
+      render: (item) => (
+        <span className="font-mono">
+          {item.itemNo}
+          {item.spec ? ` · ${item.spec}` : ""}
+        </span>
+      ),
+    },
+    {
+      key: "assetBadge",
+      header: "자산구분",
+      mobileRole: "badge",
+      render: (item) => {
+        const stdTypeMeta = STD_TYPE_BADGE[item.mappedStdItemType] ?? STD_TYPE_BADGE.RAW;
+        return (
+          <span
+            className={`inline-block px-1.5 py-0.5 rounded border text-[9px] font-bold ${stdTypeMeta.className}`}
+          >
+            {item.assetName}
+          </span>
+        );
+      },
+    },
+    {
+      key: "unit",
+      header: "기준단위",
+      mobileRole: "secondary",
+      render: (item) => <span className="font-mono">{item.itemUnit}</span>,
+    },
+    {
+      key: "stdReg",
+      header: "표준원가 연동",
+      mobileRole: "primary",
+      render: (item) =>
+        item.isRegisteredInStdCost ? (
+          <span className="text-emerald-700 font-mono">
+            등록{item.stdUnitPriceKrw !== null ? `(₩${item.stdUnitPriceKrw.toLocaleString()})` : ""}
+          </span>
+        ) : (
+          <span className="text-slate-400">미등록</span>
+        ),
+    },
+  ];
+
   return (
-    <div className="w-full max-w-none min-w-0 min-h-0 flex flex-col gap-1.5 p-2 bg-slate-50/60 h-full overflow-hidden text-[11px]">
+    <div
+      className={`w-full max-w-none min-w-0 min-h-0 flex flex-col gap-1.5 p-2 bg-slate-50/60 ${
+        isMobile ? "min-h-full" : "h-full overflow-hidden"
+      } text-[11px]`}
+    >
       {/* 토스트 알림 */}
       {toastMsg && (
         <div className="fixed bottom-4 right-4 z-50 flex items-center gap-2 bg-slate-900 text-white px-3.5 py-2 rounded-xl shadow-lg border border-slate-700 text-xs font-medium animate-in fade-in slide-in-from-bottom-3">
@@ -254,7 +321,28 @@ export function Stdcost0005Screen() {
         </div>
       )}
 
-      {/* 1. 상단 헤더 + 인라인 요약 KPI + 표준원가 버전 연동 컨트롤 (고밀도 1줄 구성) */}
+      {/* 1~3. 상단 헤더 및 검색 조건 (능동형 AdaptiveFilterBar) */}
+      <AdaptiveFilterBar
+        codeBadge="STDCOST_0005"
+        title="ERP 품목 마스터 조회"
+        summaryChips={[
+          assetFilter === "ALL" ? "전체자산" : assetFilter,
+          keyword ? `"${keyword}"` : "전체품목",
+          `${(data?.totalMatched ?? 0).toLocaleString()}건`,
+        ]}
+        defaultMobileExpanded={!hasSearched}
+        mobilePrimaryAction={
+          <button
+            type="button"
+            onClick={() => handleSearchSubmit()}
+            disabled={isLoading}
+            className="h-8 px-3 rounded-lg bg-slate-900 text-white text-xs font-bold cursor-pointer"
+          >
+            조회
+          </button>
+        }
+        className="flex flex-col gap-1.5 shrink-0"
+      >
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 bg-white px-3 py-1.5 rounded-lg border border-slate-200/80 shadow-2xs">
         <div className="flex flex-wrap items-center gap-2">
           <span className="px-1.5 py-0.5 text-[10px] font-bold tracking-wider uppercase bg-indigo-50 text-indigo-700 border border-indigo-200 rounded">
@@ -495,11 +583,20 @@ export function Stdcost0005Screen() {
           </div>
         </div>
       </form>
+      </AdaptiveFilterBar>
 
-      {/* 4. 메인 영역: 좌측 ERP 품목 고밀도 그리드 (7 cols) + 우측 선택 품목 상세 명세서 (5 cols) */}
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-2.5 flex-1 min-h-0 min-w-0 overflow-hidden">
-        {/* 좌측: ERP 품목 목록 그리드 */}
-        <div className="xl:col-span-7 bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col min-h-0 overflow-hidden">
+      {/* 4. 메인 영역: 능동형 AdaptiveSplitView (데스크톱 좌7:우5 분할 / 스마트폰 목록↔상세 전환) */}
+      <AdaptiveSplitView
+        hasActiveDetail={Boolean(isMobile && mobileDetailOpen && selectedItem)}
+        onBackToMaster={() => setMobileDetailOpen(false)}
+        detailTitle={
+          selectedItem ? `${selectedItem.itemNo} · ${selectedItem.itemName}` : "품목 상세 명세"
+        }
+        desktopGridClassName="grid grid-cols-1 xl:grid-cols-12 gap-2.5 flex-1 min-h-0 min-w-0 overflow-hidden"
+        masterDesktopClassName="xl:col-span-7 flex flex-col min-h-0 overflow-hidden"
+        detailDesktopClassName="xl:col-span-5 flex flex-col min-h-0 overflow-hidden"
+        master={
+        <div className={`bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col ${isMobile ? "" : "h-full min-h-0 overflow-hidden"}`}>
           <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
             <div className="font-bold text-slate-900 flex items-center gap-1.5">
               <Package className="w-3.5 h-3.5 text-indigo-600" />
@@ -538,6 +635,24 @@ export function Stdcost0005Screen() {
             </div>
           </div>
 
+          {isMobile ? (
+            <AdaptiveDataTable
+              data={data?.items ?? []}
+              columns={mobileItemColumns}
+              rowKey={(item) => String(item.itemSeq)}
+              selectedKey={selectedItem ? String(selectedItem.itemSeq) : null}
+              onRowClick={(item) => {
+                setSelectedItem(item);
+                setSinglePriceInput(item.stdUnitPriceKrw ?? 0);
+                setMobileDetailOpen(true);
+              }}
+              emptyState={
+                hasSearched
+                  ? "검색 조건에 해당하는 ERP 품목이 없습니다."
+                  : "상단 [조회] 버튼을 탭하면 ERP 품목 마스터(duksan_TDAItem)를 불러옵니다."
+              }
+            />
+          ) : (
           <div className="overflow-y-auto overflow-x-hidden flex-1 min-h-0">
             <table className="w-full table-fixed border-collapse text-left text-[11px]">
               <thead className="bg-slate-100 border-b border-slate-200 text-slate-700 font-bold sticky top-0 z-10">
@@ -639,10 +754,11 @@ export function Stdcost0005Screen() {
               </tbody>
             </table>
           </div>
+          )}
         </div>
-
-        {/* 우측: 선택된 ERP 품목 상세 명세서 (duksan_TDAItem 전 컬럼 상세) */}
-        <div className="xl:col-span-5 bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col min-h-0 overflow-hidden">
+        }
+        detail={
+        <div className={`bg-white rounded-xl border border-slate-200/80 shadow-2xs flex flex-col ${isMobile ? "" : "h-full min-h-0 overflow-hidden"}`}>
           <div className="px-3 py-1.5 border-b border-slate-100 flex items-center justify-between">
             <div className="font-bold text-slate-900 flex items-center gap-1.5">
               <FileSearch className="w-3.5 h-3.5 text-emerald-600" />
@@ -844,7 +960,8 @@ export function Stdcost0005Screen() {
             </div>
           )}
         </div>
-      </div>
+        }
+      />
     </div>
   );
 }

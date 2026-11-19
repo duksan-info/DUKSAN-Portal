@@ -897,16 +897,35 @@ export async function assignBiProgramToProcess(data: {
     });
     const nextSort = siblings.length > 0 ? siblings[0].sortOrder + 1 : 1;
 
-    // 기존에 동일한 코드로 등록된 메뉴가 있다면 프로세스 및 기능 연결만 갱신
-    const existingByCode = await db.menu.findFirst({
+    const targetFunc = await db.menuFunction.findUnique({
+      where: { functionId: data.functionId },
+      select: { appType: true },
+    });
+    const isMobileFunc = targetFunc?.appType === "Mobile";
+
+    // 미배치(processId == null) 상태인 기존 메뉴 레코드가 있으면 우선 재사용
+    const unassignedMenu = await db.menu.findFirst({
       where: {
+        processId: null,
         OR: [{ code: program.programCode }, { programId: program.programId }],
       },
     });
 
-    if (existingByCode) {
+    // 동일 기능(functionId) 내부에서의 이동이거나, 미배치 레코드인 경우 업데이트
+    const sameFuncExisting = !unassignedMenu
+      ? await db.menu.findFirst({
+          where: {
+            functionId: data.functionId,
+            OR: [{ code: program.programCode }, { programId: program.programId }],
+          },
+        })
+      : null;
+
+    const reusableMenu = unassignedMenu || sameFuncExisting;
+
+    if (reusableMenu) {
       await db.menu.update({
-        where: { id: existingByCode.id },
+        where: { id: reusableMenu.id },
         data: {
           functionId: data.functionId,
           processId: data.processId,
@@ -914,13 +933,12 @@ export async function assignBiProgramToProcess(data: {
           name: program.programName,
           category: program.category,
           path: program.path,
-          icon: program.icon || existingByCode.icon || "AppWindow",
+          icon: program.icon || reusableMenu.icon || "AppWindow",
           sortOrder: nextSort,
           isVisible: true,
         },
       });
 
-      // 권한 그룹 연결 보장
       try {
         const groups = await db.permissionGroup.findMany({
           where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
@@ -928,9 +946,9 @@ export async function assignBiProgramToProcess(data: {
         });
         for (const g of groups) {
           await db.groupMenuPermission.upsert({
-            where: { groupId_menuId: { groupId: g.id, menuId: existingByCode.id } },
+            where: { groupId_menuId: { groupId: g.id, menuId: reusableMenu.id } },
             update: {},
-            create: { groupId: g.id, menuId: existingByCode.id },
+            create: { groupId: g.id, menuId: reusableMenu.id },
           }).catch(() => {});
         }
       } catch {}
@@ -940,8 +958,21 @@ export async function assignBiProgramToProcess(data: {
       return { success: true };
     }
 
-    // 신규 메뉴 항목 생성
-    const menuCode = program.programCode || `MNU_${Date.now().toString(36)}`;
+    // 다른 기능(예: PC Web 메뉴 ↔ 모바일 Mobile 메뉴)에 이미 배치되어 있다면
+    // 기존 PC 메뉴 배치를 뺏지 않고 다중 배치(Multi-Placement) 레코드를 별도 생성
+    const baseCode = program.programCode || `MNU_${Date.now().toString(36)}`;
+    let menuCode = isMobileFunc ? `MOB_${baseCode}` : baseCode;
+    const codeCollision = await db.menu.findUnique({ where: { code: menuCode } });
+    if (codeCollision) {
+      menuCode = `${isMobileFunc ? "MOB_" : ""}${baseCode}__${Date.now().toString(36).toUpperCase()}`;
+    }
+
+    const primaryMenu = await db.menu.findFirst({
+      where: {
+        OR: [{ code: program.programCode }, { programId: program.programId }],
+      },
+      include: { groupPermissions: true },
+    });
 
     const newMenu = await db.menu.create({
       data: {
@@ -959,17 +990,23 @@ export async function assignBiProgramToProcess(data: {
       },
     });
 
-    // 모든 권한 그룹에 신규 메뉴 기본 권한 부여
+    // 원본 프로그램에 부여되어 있던 그룹 권한 및 시스템 관리자 권한을 함께 승계
     try {
-      const groups = await db.permissionGroup.findMany({
+      const adminGroups = await db.permissionGroup.findMany({
         where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
         select: { id: true },
       });
-      for (const g of groups) {
+      const groupIdSet = new Set<string>(adminGroups.map((g) => g.id));
+      if (primaryMenu?.groupPermissions) {
+        for (const gp of primaryMenu.groupPermissions) {
+          groupIdSet.add(gp.groupId);
+        }
+      }
+      for (const gid of groupIdSet) {
         await db.groupMenuPermission.upsert({
-          where: { groupId_menuId: { groupId: g.id, menuId: newMenu.id } },
+          where: { groupId_menuId: { groupId: gid, menuId: newMenu.id } },
           update: {},
-          create: { groupId: g.id, menuId: newMenu.id },
+          create: { groupId: gid, menuId: newMenu.id },
         }).catch(() => {});
       }
     } catch {}
@@ -1031,8 +1068,12 @@ export async function detachBiProgramFromProcess(
       },
     });
 
-    // 3. 만약 신규 동적 생성 메뉴(MNU_ 등)라면 레코드 완전 삭제 시도
-    if (targetMenu.code.startsWith("MNU_")) {
+    // 3. 만약 신규 동적 생성 메뉴(MNU_, MOB_, 다중배치 __ 등)라면 레코드 완전 삭제 시도
+    if (
+      targetMenu.code.startsWith("MNU_") ||
+      targetMenu.code.startsWith("MOB_") ||
+      targetMenu.code.includes("__")
+    ) {
       await db.menu.delete({
         where: { id: realId },
       }).catch(() => {});

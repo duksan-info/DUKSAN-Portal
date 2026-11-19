@@ -13,6 +13,7 @@ export type MenuProcessStep = {
 export type EnrichedMenuItem = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type: string;
   category?: string | null;
@@ -29,6 +30,7 @@ export type EnrichedMenuItem = {
   resolvedFunctionCode?: string;
   resolvedFunctionName?: string;
   resolvedFunctionSort?: number;
+  resolvedAppType?: string;
   resolvedProcesses?: MenuProcessStep[];
   processBreadcrumb?: string;
 };
@@ -36,8 +38,10 @@ export type EnrichedMenuItem = {
 export type ThreeTierTreeNode = {
   id: string;
   code: string;
+  programCode?: string | null;
   name: string;
   type: "FUNCTION" | "PROCESS" | "PROGRAM";
+  appType?: string;
   path?: string | null;
   icon?: string | null;
   sortOrder: number;
@@ -46,6 +50,16 @@ export type ThreeTierTreeNode = {
   functionName?: string;
   processBreadcrumb?: string;
 };
+
+/**
+ * 모바일 메뉴 다중 배치 코드(예: MOB_STDCOST_0004, STDCOST_0004__PROC1)를
+ * 원천 프로그램 코드(STDCOST_0004)로 정규화합니다.
+ */
+export function normalizeProgramCode(code?: string | null, programCode?: string | null): string {
+  if (programCode && programCode.trim()) return programCode.trim();
+  if (!code) return "";
+  return code.trim().replace(/^MOB_/, "").replace(/__.*$/, "");
+}
 
 const LEGACY_PARENT_NAMES: Record<string, string> = {
   SIDE_SETTLEMENT: "결산관리",
@@ -128,13 +142,14 @@ export function enrichMenusWithThreeTier<
     processId?: string | null;
     programId?: string | null;
     isVisible?: boolean;
-    program?: { path?: string | null; icon?: string | null } | null;
+    program?: { programCode?: string | null; path?: string | null; icon?: string | null } | null;
   },
   TFunc extends {
     functionId: string;
     functionCode: string;
     functionName: string;
     sortOrder: number;
+    appType?: string;
   },
   TProc extends {
     processId: string;
@@ -204,6 +219,7 @@ export function enrichMenusWithThreeTier<
     const baseItem: EnrichedMenuItem = {
       id: m.id,
       code: m.code,
+      programCode: normalizeProgramCode(m.code, m.program?.programCode),
       name: m.name,
       type: m.type,
       category: m.category ?? null,
@@ -254,6 +270,7 @@ export function enrichMenusWithThreeTier<
     const resolvedFunctionCode = directFunc?.functionCode || fallbackFunc.code;
     const resolvedFunctionName = directFunc?.functionName || fallbackFunc.name;
     const resolvedFunctionSort = directFunc?.sortOrder ?? fallbackFunc.sortOrder;
+    const resolvedAppType = directFunc?.appType || "Web";
 
     // 3. 프로세스가 지정되지 않은 메뉴에 대한 기본 프로세스 단계 보완
     if (processSteps.length === 0) {
@@ -291,6 +308,7 @@ export function enrichMenusWithThreeTier<
       resolvedFunctionCode,
       resolvedFunctionName,
       resolvedFunctionSort,
+      resolvedAppType,
       resolvedProcesses: processSteps,
       processBreadcrumb,
     };
@@ -321,6 +339,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
     code: string;
     name: string;
     sortOrder: number;
+    appType: string;
     processes: Map<string, InternalProcNode>;
     directPrograms: EnrichedMenuItem[];
   };
@@ -335,6 +354,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
     const fnCode = m.resolvedFunctionCode || fnId;
     const fnName = m.resolvedFunctionName || fallback.name;
     const fnSort = m.resolvedFunctionSort ?? fallback.sortOrder;
+    const fnAppType = m.resolvedAppType || "Web";
 
     if (!funcMap.has(fnId)) {
       funcMap.set(fnId, {
@@ -342,6 +362,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
         code: fnCode,
         name: fnName,
         sortOrder: fnSort,
+        appType: fnAppType,
         processes: new Map(),
         directPrograms: [],
       });
@@ -390,6 +411,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
   const convertProcNode = (
     proc: InternalProcNode,
     fnName: string,
+    fnAppType: string,
     parentTrail: string[]
   ): ThreeTierTreeNode | null => {
     const currentTrail = [...parentTrail, proc.name];
@@ -401,7 +423,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
     );
 
     for (const sp of sortedSubProcs) {
-      const converted = convertProcNode(sp, fnName, currentTrail);
+      const converted = convertProcNode(sp, fnName, fnAppType, currentTrail);
       if (converted) {
         childProcNodes.push(converted);
       }
@@ -414,8 +436,10 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
     const programNodes: ThreeTierTreeNode[] = sortedPrograms.map((m) => ({
       id: m.id,
       code: m.code,
+      programCode: m.programCode ?? normalizeProgramCode(m.code),
       name: m.name,
       type: "PROGRAM",
+      appType: fnAppType,
       path: m.path ?? null,
       icon: m.icon ?? "FileText",
       sortOrder: m.sortOrder,
@@ -437,6 +461,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
       code: proc.code,
       name: proc.name,
       type: "PROCESS",
+      appType: fnAppType,
       sortOrder: proc.sortOrder,
       children,
       leafMenuIds,
@@ -458,7 +483,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
     );
 
     for (const rp of sortedRootProcs) {
-      const converted = convertProcNode(rp, fn.name, []);
+      const converted = convertProcNode(rp, fn.name, fn.appType, []);
       if (converted) {
         procNodes.push(converted);
       }
@@ -469,8 +494,10 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
       .map((m) => ({
         id: m.id,
         code: m.code,
+        programCode: m.programCode ?? normalizeProgramCode(m.code),
         name: m.name,
         type: "PROGRAM",
+        appType: fn.appType,
         path: m.path ?? null,
         icon: m.icon ?? "FileText",
         sortOrder: m.sortOrder,
@@ -492,6 +519,7 @@ export function buildThreeTierTreeFromMenus(allMenus: EnrichedMenuItem[]): Three
       code: fn.code,
       name: fn.name,
       type: "FUNCTION",
+      appType: fn.appType,
       sortOrder: fn.sortOrder,
       children,
       leafMenuIds,

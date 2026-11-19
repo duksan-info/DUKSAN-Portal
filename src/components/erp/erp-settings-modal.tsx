@@ -292,20 +292,20 @@ export function ErpSettingsModal({
   return (
     <div
       data-erp-settings-shell="true"
-      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-4 select-none"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 backdrop-blur-xs p-2 md:p-4 select-none"
     >
-      {/* 윈도우 스타일 모달 팝업 컨테이너 */}
-      <div className="relative w-full max-w-[730px] min-h-[530px] max-h-[90dvh] bg-white rounded-xs shadow-2xl border border-gray-400 flex overflow-hidden animate-in fade-in zoom-in-95 duration-150">
+      {/* 윈도우 스타일 모달 팝업 컨테이너 (모바일에서는 상하 스택, 데스크톱에서는 좌우 분할) */}
+      <div className="relative w-full max-w-[730px] md:min-h-[530px] max-h-[92dvh] bg-white rounded-lg md:rounded-xs shadow-2xl border border-gray-400 flex flex-col md:flex-row overflow-hidden animate-in fade-in zoom-in-95 duration-150">
         {/* ======================================================== */}
-        {/* LEFT COLUMN: 딥 퍼플 ERP 메뉴 (폭 180px)                    */}
+        {/* LEFT COLUMN (데스크톱 180px / 모바일 상단 가로 탭 바)        */}
         {/* ======================================================== */}
-        <div className="w-[180px] bg-[#534685] flex flex-col justify-between py-2 shrink-0 border-r border-[#43376e]">
-          <div className="flex flex-col">
+        <div className="w-full md:w-[180px] bg-[#534685] flex md:flex-col justify-between py-1.5 md:py-2 pr-10 md:pr-0 shrink-0 border-b md:border-b-0 md:border-r border-[#43376e]">
+          <div className="flex flex-row md:flex-col overflow-x-auto no-scrollbar w-full">
             {/* 1. 환경설정 */}
             <button
               type="button"
               onClick={() => handleMenuClick("ENV")}
-              className={`w-full text-left px-4 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer ${
+              className={`shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-3 text-xs md:text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer whitespace-nowrap ${
                 activeMenu === "ENV"
                   ? "bg-[#453773] text-white font-bold"
                   : "text-purple-100 hover:bg-[#4b3c7d] hover:text-white"
@@ -313,7 +313,7 @@ export function ErpSettingsModal({
             >
               <span>환경설정</span>
               {activeMenu === "ENV" && (
-                <div className="w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
+                <div className="hidden md:block w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
               )}
             </button>
 
@@ -321,7 +321,7 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("PASSWORD")}
-              className={`w-full text-left px-4 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer ${
+              className={`shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-3 text-xs md:text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer whitespace-nowrap ${
                 activeMenu === "PASSWORD"
                   ? "bg-[#453773] text-white font-bold"
                   : "text-purple-100 hover:bg-[#4b3c7d] hover:text-white"
@@ -329,7 +329,7 @@ export function ErpSettingsModal({
             >
               <span>비밀번호 관리</span>
               {activeMenu === "PASSWORD" && (
-                <div className="w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
+                <div className="hidden md:block w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
               )}
             </button>
 
@@ -337,7 +337,7 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("BASIC_INFO")}
-              className={`w-full text-left px-4 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer ${
+              className={`shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-3 text-xs md:text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer whitespace-nowrap ${
                 activeMenu === "BASIC_INFO"
                   ? "bg-[#453773] text-white font-bold"
                   : "text-purple-100 hover:bg-[#4b3c7d] hover:text-white"
@@ -345,7 +345,7 @@ export function ErpSettingsModal({
             >
               <span>기본정보</span>
               {activeMenu === "BASIC_INFO" && (
-                <div className="w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
+                <div className="hidden md:block w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
               )}
             </button>
 
@@ -353,7 +353,7 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("VERSION")}
-              className={`w-full text-left px-4 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer ${
+              className={`shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-3 text-xs md:text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer whitespace-nowrap ${
                 activeMenu === "VERSION"
                   ? "bg-[#453773] text-white font-bold"
                   : "text-purple-100 hover:bg-[#4b3c7d] hover:text-white"
@@ -361,7 +361,7 @@ export function ErpSettingsModal({
             >
               <span>버전정보</span>
               {activeMenu === "VERSION" && (
-                <div className="w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
+                <div className="hidden md:block w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
               )}
             </button>
 
@@ -369,7 +369,7 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("UI_SETTING")}
-              className={`w-full text-left px-4 py-3 text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer ${
+              className={`shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-3 text-xs md:text-[13px] font-medium transition-colors relative flex items-center justify-between cursor-pointer whitespace-nowrap ${
                 activeMenu === "UI_SETTING"
                   ? "bg-[#453773] text-white font-bold"
                   : "text-purple-100 hover:bg-[#4b3c7d] hover:text-white"
@@ -377,18 +377,18 @@ export function ErpSettingsModal({
             >
               <span>화면항목셋팅</span>
               {activeMenu === "UI_SETTING" && (
-                <div className="w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
+                <div className="hidden md:block w-0 h-0 border-y-[5px] border-y-transparent border-r-[6px] border-r-white absolute right-0 top-1/2 -translate-y-1/2" />
               )}
             </button>
 
             {/* 구분선 */}
-            <div className="my-1 border-t border-[#483a77]" />
+            <div className="hidden md:block my-1 border-t border-[#483a77]" />
 
             {/* 6. 전체화면닫기 */}
             <button
               type="button"
               onClick={() => handleMenuClick("CLOSE_ALL")}
-              className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer"
+              className="hidden md:block w-full text-left px-4 py-2.5 text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer"
             >
               <span>전체화면닫기</span>
             </button>
@@ -397,7 +397,7 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("LOGOUT")}
-              className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer"
+              className="shrink-0 md:w-full text-left px-3 md:px-4 py-2 md:py-2.5 text-xs md:text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer whitespace-nowrap"
             >
               <span>로그아웃</span>
             </button>
@@ -406,13 +406,13 @@ export function ErpSettingsModal({
             <button
               type="button"
               onClick={() => handleMenuClick("EXIT")}
-              className="w-full text-left px-4 py-2.5 text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer"
+              className="hidden md:block w-full text-left px-4 py-2.5 text-[13px] font-medium text-purple-100 hover:bg-[#4b3c7d] hover:text-white transition-colors cursor-pointer"
             >
               <span>ERP프로그램종료</span>
             </button>
           </div>
 
-          <div className="px-4 text-[10px] text-purple-300 font-mono text-center">
+          <div className="hidden md:block px-4 text-[10px] text-purple-300 font-mono text-center">
             DuksanBI
           </div>
         </div>
@@ -420,14 +420,14 @@ export function ErpSettingsModal({
         {/* ======================================================== */}
         {/* RIGHT COLUMN: 상세 설정 및 작업 영역                        */}
         {/* ======================================================== */}
-        <div className="flex-1 bg-white flex flex-col justify-between p-6 relative overflow-y-auto">
+        <div className="flex-1 bg-white flex flex-col justify-between p-4 md:p-6 relative overflow-y-auto">
           {/* Top-Right Close Button (X) */}
           <button
             onClick={handleModalClose}
-            className="absolute top-4 right-4 p-1 text-gray-400 hover:text-gray-800 transition-colors cursor-pointer"
+            className="fixed md:absolute top-3.5 right-3.5 md:top-4 md:right-4 p-1 text-white md:text-gray-400 hover:text-gray-800 transition-colors cursor-pointer z-30"
             title="닫기"
           >
-            <X className="size-6 stroke-[1.8]" />
+            <X className="size-5 md:size-6 stroke-[2]" />
           </button>
 
           {/* Toast Notification Alert */}

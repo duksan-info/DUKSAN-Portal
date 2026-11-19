@@ -32,6 +32,8 @@ import {
   Building2
 } from "lucide-react";
 import { showConfirm } from "@/components/ui/confirm-modal";
+import { useAdaptiveViewport } from "@/components/erp/adaptive";
+import type { TreeNode } from "@/components/erp/types";
 
 type Notice = {
   id: number;
@@ -339,14 +341,17 @@ export function HomeScreen({
   userName = "사용자",
   recentScreens,
   onClearRecentScreens,
-  menus = []
+  menus = [],
+  mobileMenuTree = [],
 }: { 
-  onOpenTab: (code: string, title: string) => void;
+  onOpenTab: (code: string, title: string, path?: string | null) => void;
   userName?: string;
   recentScreens?: Array<{ code: string; title: string; visitedAt?: string; path?: string | null }>;
   onClearRecentScreens?: () => void;
   menus?: Array<{ code: string; name: string; [key: string]: any }>;
+  mobileMenuTree?: TreeNode[];
 }) {
+  const { isMobile } = useAdaptiveViewport();
   // 최근 사용한 프로그램 상태 연동 및 로컬 스토리지 동기화
   const [localRecent, setLocalRecent] = useState<Array<{ code: string; title: string; visitedAt?: string; path?: string | null }>>([]);
 
@@ -543,8 +548,92 @@ export function HomeScreen({
 
   const displayCards = [...recentCards, ...additionalCards];
 
+  // 모바일 전용 메뉴 리프 프로그램 추출 (AppType = Mobile / Common)
+  const flattenedMobilePrograms = (() => {
+    const items: Array<{ code: string; name: string; path?: string | null; groupLabel: string; appType?: string }> = [];
+    const walk = (nodes: TreeNode[], trail: string[], rootAppType?: string) => {
+      for (const n of nodes) {
+        const effAppType = rootAppType || n.appType;
+        if (n.children && n.children.length > 0) {
+          walk(n.children, [...trail, n.name], effAppType);
+        } else if (n.type === "PROGRAM" || !n.children || n.children.length === 0) {
+          items.push({
+            code: n.code,
+            name: n.name,
+            path: n.path,
+            groupLabel: trail.join(" > ") || "모바일 메뉴",
+            appType: effAppType,
+          });
+        }
+      }
+    };
+    walk(mobileMenuTree, []);
+    return items;
+  })();
+
   return (
-    <div className="flex flex-col h-full bg-[#f8fafc] text-[#1e293b] select-none text-[13px] font-sans overflow-y-auto p-6 space-y-6">
+    <div className="flex flex-col h-full bg-[#f8fafc] text-[#1e293b] select-none text-[13px] font-sans overflow-y-auto p-3.5 md:p-6 space-y-4 md:space-y-6">
+      {/* [스마트폰 전용] 모바일 시스템 메뉴 빠른 실행 카드 (AppType: Mobile / Common) */}
+      {isMobile && (
+        <div className="space-y-3">
+          <div className="rounded-2xl bg-gradient-to-r from-[#242f3e] to-[#3b2d6b] p-4 text-white shadow-sm">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <p className="text-[11px] text-purple-200 font-semibold">DuksanBI Mobile Workspace</p>
+                <h2 className="text-base font-extrabold mt-0.5">{userName}님, 환영합니다</h2>
+              </div>
+              <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold">
+                모바일 메뉴 {flattenedMobilePrograms.length}개
+              </span>
+            </div>
+          </div>
+
+          <div className="space-y-2">
+            <div className="flex items-center justify-between px-0.5">
+              <h3 className="text-xs font-extrabold text-slate-800 flex items-center gap-1.5">
+                <Sparkles className="size-3.5 text-purple-600" />
+                모바일 전용 실행 메뉴
+              </h3>
+              <span className="text-[10px] text-slate-400">AppType: Mobile / Common</span>
+            </div>
+
+            {flattenedMobilePrograms.length === 0 ? (
+              <div className="rounded-xl border border-slate-200 bg-white p-4 text-center text-xs text-slate-500">
+                등록된 모바일 메뉴가 없습니다. 하단 <strong>[모바일메뉴]</strong> 탭에서 전체 메뉴를 확인하거나 관리자 콘솔에서 AppType을 Mobile로 지정해 주세요.
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-2">
+                {flattenedMobilePrograms.map((pgm) => (
+                  <button
+                    key={pgm.code}
+                    type="button"
+                    onClick={() => onOpenTab(pgm.code, pgm.name, pgm.path)}
+                    className="w-full rounded-xl border border-slate-200 bg-white p-3.5 shadow-2xs active:scale-[0.99] transition flex items-center justify-between gap-3 text-left cursor-pointer"
+                  >
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center gap-1.5 mb-0.5">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[9px] font-bold ${
+                            pgm.appType === "Mobile"
+                              ? "bg-rose-50 text-rose-700 border border-rose-200"
+                              : "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                          }`}
+                        >
+                          {pgm.appType === "Mobile" ? "모바일" : "공통"}
+                        </span>
+                        <span className="text-[10px] text-slate-500 truncate">{pgm.groupLabel}</span>
+                      </div>
+                      <div className="text-xs font-bold text-slate-900 truncate">{pgm.name}</div>
+                    </div>
+                    <ChevronRight className="size-4 text-slate-400 shrink-0" />
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+
       {/* 2. 최근 사용한 프로그램 (Recent Programs) - 2번 기준 적용 및 대폭 확장(8~12개) */}
       <div className="space-y-3">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

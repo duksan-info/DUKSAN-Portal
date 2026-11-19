@@ -1426,6 +1426,17 @@ export function MenuProgramAssignmentTab() {
                         </button>
                         <Folder className="size-4 text-purple-600 shrink-0" />
                         <span className="truncate">{fn.functionName}</span>
+                        <span
+                          className={`px-1.5 py-0.2 rounded text-[9px] font-bold border shrink-0 ${
+                            fn.appType === "Mobile"
+                              ? "bg-rose-50 text-rose-700 border-rose-200"
+                              : fn.appType === "Common"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : "bg-slate-100 text-slate-600 border-slate-200"
+                          }`}
+                        >
+                          {fn.appType === "Mobile" ? "Mobile" : fn.appType === "Common" ? "공통" : "Web"}
+                        </span>
                         <span className="text-[10px] font-mono text-[var(--muted)] font-normal">
                           ({fnPrograms.length}개 화면)
                         </span>
