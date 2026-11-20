@@ -229,6 +229,18 @@ export function getDatabaseUrl(databaseKey: string = "default"): string {
  * .env에서 설정된 첫 번째 DB가 Live DB이며, 그 외(db2, db3 등)는 모두 개발 DB로 판정합니다.
  */
 export function isDevelopmentDatabase(databaseKey: string = "default"): boolean {
+  if (
+    process.env.APP_ENV === "development" ||
+    process.env.NEXT_PUBLIC_APP_ENV === "development"
+  ) {
+    return true;
+  }
+
+  const targetUrl = getDatabaseUrl(databaseKey);
+  const extractedDbName = (extractDatabaseNameFromUrl(targetUrl) || "").toUpperCase();
+  if (extractedDbName.includes("TEST") || extractedDbName.includes("DEV")) {
+    return true;
+  }
   const options = getDatabaseOptions();
   if (options.length === 0) return false;
 

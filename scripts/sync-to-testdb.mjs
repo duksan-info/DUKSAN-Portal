@@ -35,7 +35,7 @@ async function main() {
 
   console.log('1. Connected to both databases.');
 
-  // Tables to synchronize
+  // Tables to synchronize (DuksanBI 자체 관리 테이블 22종 전체)
   const tables = [
     'DuksanBI_MenuFunction',
     'DuksanBI_MenuProcess',
@@ -49,7 +49,16 @@ async function main() {
     'DuksanBI_RevenueChannel',
     'DuksanBI_SystemSetting',
     'DuksanBI_MonthlyIncomeStatement',
-    'DuksanBI_MonthlyFinancialPosition'
+    'DuksanBI_MonthlyFinancialPosition',
+    'DuksanBI_StdCostVersion',
+    'DuksanBI_StdMaterialPrice',
+    'DuksanBI_StdCostCenterRate',
+    'DuksanBI_StdBomRouting',
+    'DuksanBI_StdCostRollupResult',
+    'DuksanBI_StdVsActualVariance',
+    'DuksanBI_StdBatchJobLog',
+    'DuksanBI_SysCodeMajor',
+    'DuksanBI_SysCodeMinor'
   ];
 
   for (const table of tables) {
