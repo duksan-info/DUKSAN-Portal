@@ -229,16 +229,24 @@ export function getDatabaseUrl(databaseKey: string = "default"): string {
  * .env에서 설정된 첫 번째 DB가 Live DB이며, 그 외(db2, db3 등)는 모두 개발 DB로 판정합니다.
  */
 export function isDevelopmentDatabase(databaseKey: string = "default"): boolean {
-  if (
-    process.env.APP_ENV === "development" ||
-    process.env.NEXT_PUBLIC_APP_ENV === "development"
-  ) {
+  const targetUrl = getDatabaseUrl(databaseKey);
+  const extractedDbName = (extractDatabaseNameFromUrl(targetUrl) || "").toUpperCase();
+
+  // 실제 연결된 DB 이름에 TEST 또는 DEV가 포함되면 개발 DB (예: DUKSANTEST1)
+  if (extractedDbName.includes("TEST") || extractedDbName.includes("DEV")) {
     return true;
   }
 
-  const targetUrl = getDatabaseUrl(databaseKey);
-  const extractedDbName = (extractDatabaseNameFromUrl(targetUrl) || "").toUpperCase();
-  if (extractedDbName.includes("TEST") || extractedDbName.includes("DEV")) {
+  // 실제 연결된 DB 이름이 운영 DB(DUKSAN)인 경우 개발서버에서 접속하더라도 LIVE DB로 정확히 구분
+  if (extractedDbName === "DUKSAN") {
+    return false;
+  }
+
+  const label = getDatabaseDisplayName(databaseKey).toUpperCase();
+  if (label.includes("LIVE") || label.includes("운영")) {
+    return false;
+  }
+  if (label.includes("TEST") || label.includes("DEV") || label.includes("개발")) {
     return true;
   }
   const options = getDatabaseOptions();

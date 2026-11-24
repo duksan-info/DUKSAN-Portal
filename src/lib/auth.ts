@@ -257,7 +257,7 @@ export async function getCurrentUser(preferredRole?: "ADMIN" | "USER"): Promise<
 
   const returnUserWithDbName = (u: AuthUser | null) => {
     if (u) {
-      u.databaseName = u.databaseName || getDatabaseDisplayName(u.database);
+      u.databaseName = getDatabaseDisplayName(u.database);
     }
     return u;
   };

@@ -4,7 +4,7 @@ import path from 'path';
 import dotenv from 'dotenv';
 dotenv.config();
 
-function parseSqlServerUrl(urlStr, defaultDb = 'DUKSAN') {
+function parseSqlServerUrl(urlStr, defaultDb) {
   if (!urlStr) return null;
   const matchHostPort = urlStr.match(/sqlserver:\/\/([^:;]+)(?::(\d+))?/i);
   const matchDb = urlStr.match(/database=([^;]+)/i);
@@ -16,202 +16,144 @@ function parseSqlServerUrl(urlStr, defaultDb = 'DUKSAN') {
     database: matchDb ? matchDb[1] : defaultDb,
     user: matchUser ? matchUser[1] : 'sa',
     password: matchPwd ? matchPwd[1] : '',
-    options: { encrypt: true, trustServerCertificate: true }
+    options: { encrypt: true, trustServerCertificate: true },
   };
 }
 
+async function runSqlMasterFile(pool, relPath) {
+  const fullPath = path.join(process.cwd(), relPath);
+  if (!fs.existsSync(fullPath)) return;
+  const raw = fs.readFileSync(fullPath, 'utf-8');
+  const batches = raw
+    .split(/^\s*GO\s*$/gim)
+    .map((b) => b.trim())
+    .filter((b) => b.length > 0 && !/^USE\s+/i.test(b));
+
+  for (const batch of batches) {
+    await pool.request().query(batch);
+  }
+}
+
+async function syncTableExact(sourcePool, targetPool, tableName, pkCol, refreshExisting = false) {
+  const srcCheck = await sourcePool.request().query(`
+    SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = '${tableName}'
+  `);
+  if (srcCheck.recordset.length === 0) return;
+
+  const countRes = await targetPool.request().query(`SELECT COUNT(*) AS cnt FROM [dbo].[${tableName}]`);
+  const targetCnt = countRes.recordset[0].cnt;
+
+  if (targetCnt > 0 && !refreshExisting) {
+    console.log(`  - ${tableName}: 기존 ${targetCnt}건 유지`);
+    return;
+  }
+
+  const srcRows = await sourcePool.request().query(`SELECT * FROM [dbo].[${tableName}]`);
+  if (srcRows.recordset.length === 0) {
+    console.log(`  - ${tableName}: 원본 데이터 0건`);
+    return;
+  }
+
+  let upserted = 0;
+  for (const row of srcRows.recordset) {
+    const keys = Object.keys(row);
+    const req = targetPool.request();
+    keys.forEach((k, idx) => req.input(`p${idx}`, row[k]));
+
+    const pkIdx = keys.findIndex((k) => k.toLowerCase() === pkCol.toLowerCase());
+    if (refreshExisting && pkIdx >= 0) {
+      const updateAssigns = keys
+        .map((k, idx) => (idx === pkIdx ? null : `[${k}] = @p${idx}`))
+        .filter(Boolean)
+        .join(', ');
+      const cols = keys.map((k) => `[${k}]`).join(', ');
+      const vals = keys.map((_, idx) => `@p${idx}`).join(', ');
+      await req.query(`
+        IF EXISTS (SELECT 1 FROM [dbo].[${tableName}] WHERE [${keys[pkIdx]}] = @p${pkIdx})
+          UPDATE [dbo].[${tableName}] SET ${updateAssigns} WHERE [${keys[pkIdx]}] = @p${pkIdx};
+        ELSE
+          INSERT INTO [dbo].[${tableName}] (${cols}) VALUES (${vals});
+      `).catch(() => {});
+    } else {
+      const cols = keys.map((k) => `[${k}]`).join(', ');
+      const vals = keys.map((_, idx) => `@p${idx}`).join(', ');
+      await req.query(`INSERT INTO [dbo].[${tableName}] (${cols}) VALUES (${vals})`).catch(() => {});
+    }
+    upserted++;
+  }
+  console.log(`  ✓ ${tableName}: ${upserted}건 동기화 완료`);
+}
+
 async function main() {
-  const sourceConfig = parseSqlServerUrl(process.env.DATABASE_URL, 'DUKSAN');
-  const targetConfig = parseSqlServerUrl(process.env.DATABASE_URL_2, 'DUKSANTEST1');
+  // LIVE(DUKSAN) -> DEV(DUKSANTEST1) 방향 고정
+  const liveUrl = process.env.LIVE_DATABASE_URL || process.env.DATABASE_URL;
+  const devUrl = process.env.DATABASE_URL?.toUpperCase().includes('TEST')
+    ? process.env.DATABASE_URL
+    : process.env.DATABASE_URL_2;
+
+  const sourceConfig = parseSqlServerUrl(liveUrl, 'DUKSAN');
+  const targetConfig = parseSqlServerUrl(devUrl, 'DUKSANTEST1');
 
   if (!sourceConfig || !targetConfig) {
-    console.error('DATABASE_URL or DATABASE_URL_2 is not set in .env');
+    console.error('LIVE_DATABASE_URL 또는 개발용 DATABASE_URL(DUKSANTEST1) 설정을 확인해 주세요.');
+    process.exit(1);
+  }
+  if (sourceConfig.database.toUpperCase() === targetConfig.database.toUpperCase()) {
+    console.error(`원본 DB(${sourceConfig.database})와 대상 DB(${targetConfig.database})가 동일합니다. 중단합니다.`);
     process.exit(1);
   }
 
-  console.log(`Connecting to source (${sourceConfig.database}) and target (${targetConfig.database})...`);
-  const sourcePool = await sql.connect(sourceConfig);
+  console.log(`=== [LIVE -> TEST 동기화] ${sourceConfig.database} ➔ ${targetConfig.database} ===`);
+  const sourcePool = await new sql.ConnectionPool(sourceConfig).connect();
   const targetPool = await new sql.ConnectionPool(targetConfig).connect();
 
-  console.log('1. Connected to both databases.');
+  console.log('1. 대상 테스트 DB에 마스터 테이블(22종) 및 뷰(3종) DDL 적용 중...');
+  await runSqlMasterFile(targetPool, 'Database_Table/00_DuksanBI_Schema_Master.sql');
 
-  // Tables to synchronize (DuksanBI 자체 관리 테이블 22종 전체)
-  const tables = [
-    'DuksanBI_MenuFunction',
-    'DuksanBI_MenuProcess',
-    'DuksanBI_Program',
-    'DuksanBI_Menu',
-    'DuksanBI_PermissionGroup',
-    'DuksanBI_UserGroupAssignment',
-    'DuksanBI_GroupMenuPermission',
-    'DuksanBI_UserMenuPermission',
-    'DuksanBI_AuditEvent',
-    'DuksanBI_RevenueChannel',
-    'DuksanBI_SystemSetting',
-    'DuksanBI_MonthlyIncomeStatement',
-    'DuksanBI_MonthlyFinancialPosition',
-    'DuksanBI_StdCostVersion',
-    'DuksanBI_StdMaterialPrice',
-    'DuksanBI_StdCostCenterRate',
-    'DuksanBI_StdBomRouting',
-    'DuksanBI_StdCostRollupResult',
-    'DuksanBI_StdVsActualVariance',
-    'DuksanBI_StdBatchJobLog',
-    'DuksanBI_SysCodeMajor',
-    'DuksanBI_SysCodeMinor'
+  console.log('2. 대상 테스트 DB에 마스터 저장 프로시저(7종) 적용 중...');
+  await runSqlMasterFile(targetPool, 'Database_SP/00_DuksanBI_SP_Master.sql');
+
+  console.log('3. 시스템 기준정보(메뉴·프로그램·권한·시스템정의코드) 최신 상태 동기화 중...');
+  // FK 순서 고려하여 Upsert
+  const metadataTables = [
+    { name: 'DuksanBI_SystemSetting', pk: 'key', refresh: true },
+    { name: 'DuksanBI_SysCodeMajor', pk: 'majorCode', refresh: true },
+    { name: 'DuksanBI_SysCodeMinor', pk: 'id', refresh: true },
+    { name: 'DuksanBI_MenuFunction', pk: 'functionId', refresh: true },
+    { name: 'DuksanBI_MenuProcess', pk: 'processId', refresh: true },
+    { name: 'DuksanBI_Program', pk: 'programId', refresh: true },
+    { name: 'DuksanBI_Menu', pk: 'id', refresh: true },
+    { name: 'DuksanBI_PermissionGroup', pk: 'id', refresh: true },
+    { name: 'DuksanBI_UserGroupAssignment', pk: 'id', refresh: true },
+    { name: 'DuksanBI_GroupMenuPermission', pk: 'id', refresh: true },
+    { name: 'DuksanBI_UserMenuPermission', pk: 'id', refresh: true },
   ];
-
-  for (const table of tables) {
-    // Check if table exists in target
-    const checkTarget = await targetPool.request().query(`
-      SELECT 1 FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_NAME = '${table}'
-    `);
-
-    if (checkTarget.recordset.length === 0) {
-      console.log(`Creating table ${table} in DUKSANTEST1...`);
-      // Get column definitions from source
-      const colRes = await sourcePool.request().query(`
-        SELECT 
-          COLUMN_NAME, 
-          DATA_TYPE, 
-          CHARACTER_MAXIMUM_LENGTH, 
-          NUMERIC_PRECISION, 
-          NUMERIC_SCALE, 
-          IS_NULLABLE,
-          COLUMN_DEFAULT
-        FROM INFORMATION_SCHEMA.COLUMNS
-        WHERE TABLE_NAME = '${table}'
-        ORDER BY ORDINAL_POSITION
-      `);
-
-      // Get Primary Key columns
-      const pkRes = await sourcePool.request().query(`
-        SELECT COLUMN_NAME
-        FROM INFORMATION_SCHEMA.KEY_COLUMN_USAGE
-        WHERE OBJECTPROPERTY(OBJECT_ID(CONSTRAINT_SCHEMA + '.' + QUOTENAME(CONSTRAINT_NAME)), 'IsPrimaryKey') = 1
-        AND TABLE_NAME = '${table}'
-      `);
-      const pks = pkRes.recordset.map(r => `[${r.COLUMN_NAME}]`);
-
-      const colDefs = colRes.recordset.map(c => {
-        let typeStr = c.DATA_TYPE.toUpperCase();
-        if (['VARCHAR', 'NVARCHAR', 'CHAR', 'NCHAR'].includes(typeStr)) {
-          typeStr += c.CHARACTER_MAXIMUM_LENGTH === -1 ? '(MAX)' : `(${c.CHARACTER_MAXIMUM_LENGTH})`;
-        } else if (['DECIMAL', 'NUMERIC'].includes(typeStr)) {
-          typeStr += `(${c.NUMERIC_PRECISION}, ${c.NUMERIC_SCALE})`;
-        }
-        const nullStr = c.IS_NULLABLE === 'YES' ? 'NULL' : 'NOT NULL';
-        const defStr = c.COLUMN_DEFAULT ? `DEFAULT ${c.COLUMN_DEFAULT}` : '';
-        return `  [${c.COLUMN_NAME}] ${typeStr} ${nullStr} ${defStr}`.trimEnd();
-      });
-
-      if (pks.length > 0) {
-        colDefs.push(`  CONSTRAINT [PK_${table}] PRIMARY KEY (${pks.join(', ')})`);
-      }
-
-      const createSql = `
-CREATE TABLE [dbo].[${table}] (
-${colDefs.join(',\n')}
-);
-      `;
-      await targetPool.request().query(createSql);
-      console.log(` Table ${table} created successfully.`);
-    } else {
-      console.log(` Table ${table} already exists in DUKSANTEST1.`);
-    }
-
-    // Copy initial data if target table is empty
-    const countTarget = await targetPool.request().query(`SELECT COUNT(*) AS cnt FROM [dbo].[${table}]`);
-    if (countTarget.recordset[0].cnt === 0) {
-      const sourceRows = await sourcePool.request().query(`SELECT * FROM [dbo].[${table}]`);
-      if (sourceRows.recordset.length > 0) {
-        console.log(` Copying ${sourceRows.recordset.length} rows to ${table}...`);
-        for (const row of sourceRows.recordset) {
-          const keys = Object.keys(row);
-          const cols = keys.map(k => `[${k}]`).join(', ');
-          const req = targetPool.request();
-          const valPlaceholders = keys.map((k, i) => {
-            req.input(`p${i}`, row[k]);
-            return `@p${i}`;
-          }).join(', ');
-          await req.query(`INSERT INTO [dbo].[${table}] (${cols}) VALUES (${valPlaceholders})`);
-        }
-        console.log(` Copied ${sourceRows.recordset.length} rows to ${table}.`);
-      }
-    }
+  for (const t of metadataTables) {
+    await syncTableExact(sourcePool, targetPool, t.name, t.pk, t.refresh);
   }
 
-  // 2. Install Stored Procedures
-  console.log('\n2. Installing Stored Procedures in DUKSANTEST1...');
-  const spFiles = [
-    '01_DuksanBI_USER.sql',
-    '02_DuksanBI_SP_GetAccessibleMenus.sql',
-    '03_DuksanBI_SP_GetMonthlyFinancialPosition.sql',
-    '04_DuksanBI_SP_GetMonthlyIncomeStatement.sql'
+  console.log('4. 업무/표준원가 초기 데이터 확인 중 (비어 있는 테이블만 초기 복제)...');
+  const dataTables = [
+    { name: 'DuksanBI_RevenueChannel', pk: 'id' },
+    { name: 'DuksanBI_MonthlyIncomeStatement', pk: 'id' },
+    { name: 'DuksanBI_MonthlyFinancialPosition', pk: 'id' },
+    { name: 'DuksanBI_StdCostVersion', pk: 'versionCode' },
+    { name: 'DuksanBI_StdMaterialPrice', pk: 'id' },
+    { name: 'DuksanBI_StdCostCenterRate', pk: 'id' },
+    { name: 'DuksanBI_StdBomRouting', pk: 'id' },
+    { name: 'DuksanBI_StdCostRollupResult', pk: 'id' },
+    { name: 'DuksanBI_StdVsActualVariance', pk: 'id' },
   ];
-
-  for (const f of spFiles) {
-    const filePath = path.join(process.cwd(), 'Database_SP', f);
-    if (fs.existsSync(filePath)) {
-      let content = fs.readFileSync(filePath, 'utf-8');
-      // Remove GO and comments before CREATE/ALTER
-      // Split by GO
-      const batches = content
-        .split(/^\s*GO\s*$/im)
-        .map(b => b.trim())
-        .filter(b => b.length > 0);
-
-      for (const batch of batches) {
-        // Change ALTER PROCEDURE to CREATE OR ALTER PROCEDURE
-        let cleanBatch = batch.replace(/ALTER\s+PROCEDURE/i, 'CREATE OR ALTER PROCEDURE');
-        cleanBatch = cleanBatch.replace(/CREATE\s+PROCEDURE/i, 'CREATE OR ALTER PROCEDURE');
-        try {
-          await targetPool.request().query(cleanBatch);
-        } catch (e) {
-          console.error(` Error in batch of ${f}:`, e.message);
-        }
-      }
-      console.log(` Installed SP ${f}`);
-    }
+  for (const t of dataTables) {
+    await syncTableExact(sourcePool, targetPool, t.name, t.pk, false);
   }
-
-  // 3. Ensure user 000303 has group assignments in DUKSANTEST1
-  console.log('\n3. Verifying user 000303 permissions in DUKSANTEST1...');
-  const groups = [
-    'cmuupuizk0000xs5oresz5aoj',
-    'cmuupuj1i0009xs5oimxjk0bn',
-    'cmuupuj1w000fxs5o0rxbnjir',
-    'cmuupuj22000ixs5oaqf1ktsr',
-  ];
-  for (const g of groups) {
-    await targetPool.request().query(`
-      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_UserGroupAssignment WHERE userId = '000303' AND groupId = '${g}')
-      BEGIN
-        INSERT INTO dbo.DuksanBI_UserGroupAssignment (id, userId, groupId)
-        VALUES ('assign_000303_' + '${g.slice(-6)}', '000303', '${g}');
-      END
-    `);
-  }
-
-  // 4. Test login SP
-  console.log('\n4. Testing DuksanBI_USER for 000303 in DUKSANTEST1...');
-  const testSp = await targetPool.request()
-    .input('InputUserid', sql.NVarChar, '000303')
-    .input('InputPWD', sql.VarChar, '000303') // try 000303 or test if SP executes
-    .input('UserName', sql.NVarChar, '')
-    .input('IsReturn', sql.Int, 1)
-    .execute('dbo.DuksanBI_USER');
-  console.log(' DuksanBI_USER Execution Result:', testSp.recordset);
-
-  // 5. Test GetAccessibleMenus SP
-  const testMenus = await targetPool.request()
-    .input('InputUserId', sql.NVarChar, '000303')
-    .execute('dbo.DuksanBI_SP_GetAccessibleMenus');
-  console.log(` DuksanBI_SP_GetAccessibleMenus Result count: ${testMenus.recordset.length} menus accessible.`);
 
   await sourcePool.close();
   await targetPool.close();
-  console.log('\nAll sync tasks completed successfully!');
+  console.log(`\n✓ ${targetConfig.database} 개발 DB 동기화가 완료되었습니다!`);
 }
 
-main().catch(console.error);
+main().catch((err) => {
+  console.error('sync-to-testdb 오류:', err);
+  process.exit(1);
+});

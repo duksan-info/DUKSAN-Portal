@@ -18,6 +18,8 @@
     "prod:status": "pm2 status",
     "prod:logs": "pm2 logs",
     "db:sync-test": "node scripts/sync-to-testdb.mjs",
+    "db:promote-live": "node scripts/promote-to-livedb.mjs",
+    "release:live": "powershell -ExecutionPolicy Bypass -File ./deploy/03_release_to_live.ps1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
@@ -25,8 +27,7 @@
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",
     "db:seed": "prisma db seed",
-    "db:studio": "prisma studio",
-    "db:studio:2": "scripts\\studio-db2.cmd"
+    "db:studio": "prisma studio"
   },
   "dependencies": {
     "@prisma/adapter-mssql": "^7.10.0",
