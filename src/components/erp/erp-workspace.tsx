@@ -29,7 +29,7 @@ import {
   Stdcost0015Screen,
   Stdcost0016Screen,
 } from "./screens/stdcost";
-import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star } from "lucide-react";
+import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
 import {
   ErpSettingsModal,
   applyThemeToDocument,
@@ -76,7 +76,7 @@ export function ErpWorkspace({
   children
 }: ErpWorkspaceProps) {
   // 능동형 뷰포트 감지 (데스크톱 >= 768px vs 스마트폰 < 768px 및 수동 전환)
-  const { isMobile, setViewMode } = useAdaptiveViewport();
+  const { isMobile, isNarrowScreen, setViewMode } = useAdaptiveViewport();
   const [mobileSheet, setMobileSheet] = useState<MobileSheetType>(null);
 
   // AppType 기반 메뉴 분리:
@@ -748,6 +748,7 @@ export function ErpWorkspace({
             favoriteScreenCodes={favoriteScreenCodes}
             onToggleFavorite={handleToggleFavorite}
             onSwitchToMobileMode={() => setViewMode("mobile")}
+            isForcedDesktopOnMobile={isNarrowScreen && !isMobile}
           />
         )}
 
@@ -1291,6 +1292,19 @@ export function ErpWorkspace({
         onCloseAllTabs={handleCloseAllTabs}
         availablePrograms={menus.map(m => ({ code: m.code, name: m.name }))}
       />
+
+      {/* 모바일 화면에서 PC모드로 전환한 경우 우측 하단 빠른 복귀 플로팅 버튼 표시 */}
+      {isNarrowScreen && !isMobile && (
+        <button
+          type="button"
+          onClick={() => setViewMode("mobile")}
+          className="fixed bottom-8 right-3 z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-extrabold shadow-lg border border-emerald-300 transition-all cursor-pointer"
+          title="모바일 화면으로 돌아가기"
+        >
+          <Smartphone className="size-3.5 shrink-0" />
+          <span>모바일 화면</span>
+        </button>
+      )}
 
       {/* 5. 플로팅 토스트 알림 (즐겨찾기 추가/해제 피드백) */}
       {toastMessage && (

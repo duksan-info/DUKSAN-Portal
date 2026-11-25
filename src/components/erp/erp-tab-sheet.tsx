@@ -32,6 +32,7 @@ type ErpTabSheetProps = {
   favoriteScreenCodes?: Set<string>;
   onToggleFavorite?: (code: string, title?: string) => void;
   onSwitchToMobileMode?: () => void;
+  isForcedDesktopOnMobile?: boolean;
 };
 
 export function ErpTabSheet({
@@ -48,6 +49,7 @@ export function ErpTabSheet({
   favoriteScreenCodes,
   onToggleFavorite,
   onSwitchToMobileMode,
+  isForcedDesktopOnMobile = false,
 }: ErpTabSheetProps) {
   const [contextMenuTabId, setContextMenuTabId] = useState<string | null>(null);
   const [isTabListOpen, setIsTabListOpen] = useState(false);
@@ -470,16 +472,26 @@ export function ErpTabSheet({
           )}
         </div>
 
-        {/* Mobile View Preview Switcher */}
+        {/* Mobile View Switcher (모바일에서 PC모드 전환 시에도 항상 노출하여 즉시 복귀 가능) */}
         {onSwitchToMobileMode && (
           <button
             type="button"
             onClick={onSwitchToMobileMode}
-            className="hidden md:inline-flex items-center gap-1 px-2 py-0.5 rounded bg-white/10 hover:bg-white/20 text-[11px] font-semibold text-gray-100 border border-white/15 transition-colors cursor-pointer"
+            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border transition-colors cursor-pointer shrink-0 ${
+              isForcedDesktopOnMobile
+                ? "bg-emerald-400 hover:bg-emerald-300 text-slate-950 border-emerald-200 shadow-xs"
+                : "bg-white/10 hover:bg-white/20 text-gray-100 border-white/15 font-semibold"
+            }`}
             title="스마트폰(모바일 메뉴) 화면 모드로 전환"
           >
-            <Smartphone className="size-3 text-emerald-300 shrink-0" />
-            <span className="hidden xl:inline">모바일뷰</span>
+            <Smartphone
+              className={`size-3 shrink-0 ${
+                isForcedDesktopOnMobile ? "text-slate-950" : "text-emerald-300"
+              }`}
+            />
+            <span className={isForcedDesktopOnMobile ? "inline" : "hidden xl:inline"}>
+              {isForcedDesktopOnMobile ? "모바일" : "모바일뷰"}
+            </span>
           </button>
         )}
 
@@ -523,7 +535,20 @@ export function ErpTabSheet({
                 className="fixed inset-0 z-40 bg-transparent"
                 onClick={() => setContextMenuTabId(null)}
               />
-              <div className="absolute right-0 top-7 w-40 bg-white text-gray-800 rounded-md shadow-xl border border-gray-200 py-1 text-xs z-50 animate-in fade-in zoom-in-95">
+              <div className="absolute right-0 top-7 w-44 bg-white text-gray-800 rounded-md shadow-xl border border-gray-200 py-1 text-xs z-50 animate-in fade-in zoom-in-95">
+                {onSwitchToMobileMode && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      onSwitchToMobileMode();
+                      setContextMenuTabId(null);
+                    }}
+                    className="w-full text-left px-3 py-1.5 hover:bg-emerald-50 flex items-center gap-2 font-semibold text-emerald-700 border-b border-gray-100 cursor-pointer"
+                  >
+                    <Smartphone className="size-3.5 text-emerald-600 shrink-0" />
+                    <span>모바일 화면으로 전환</span>
+                  </button>
+                )}
                 {onToggleFavorite &&
                   contextMenuTabId &&
                   (() => {
