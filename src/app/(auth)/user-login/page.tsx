@@ -3,6 +3,7 @@ import { ArrowLeft, Shield } from "lucide-react";
 import { signInUser } from "@/app/actions/user-auth";
 import { getDatabaseOptions } from "@/lib/db-config";
 import { Metadata } from "next";
+import { ResetWorkspaceSession } from "./reset-workspace-session";
 
 export const metadata: Metadata = {
   title: "DuksanBI-사용자 로그인",
@@ -29,6 +30,7 @@ export default async function UserLoginPage({ searchParams }: Props) {
 
   return (
     <div className="min-h-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 px-3.5 py-2 sm:p-4 overflow-y-auto">
+      <ResetWorkspaceSession />
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_top,_var(--tw-gradient-stops))] from-teal-900/20 via-slate-950 to-slate-950 -z-10" />
 
       <div className="w-full max-w-md my-auto">

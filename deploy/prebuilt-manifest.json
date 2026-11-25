@@ -1,0 +1,26 @@
+{
+  "version": 1,
+  "builtAt": "2026-11-25T08:53:06.281Z",
+  "sourceHash": "e3644001e968467fb32be1aaa1a3f696e20e4ff8da2f1aa7d34e730e76099028",
+  "lockHash": "8cd68b1d8411c85d2b8da2a40061e0a38d2f83e67a1045550c45031fd48a19f5",
+  "userBuildId": "LbGbqv3gAp540irWv1uuh",
+  "adminBuildId": "Sqg83lrNp3QMCoh2CXxFL",
+  "junctions": [
+    {
+      "link": ".next/node_modules/@prisma/adapter-mssql-91ac7eb2eeebf69b",
+      "target": "node_modules/@prisma/adapter-mssql"
+    },
+    {
+      "link": ".next/node_modules/@prisma/client-2c3a283f134fdcb6",
+      "target": "node_modules/@prisma/client"
+    },
+    {
+      "link": ".next-admin/node_modules/@prisma/adapter-mssql-91ac7eb2eeebf69b",
+      "target": "node_modules/@prisma/adapter-mssql"
+    },
+    {
+      "link": ".next-admin/node_modules/@prisma/client-2c3a283f134fdcb6",
+      "target": "node_modules/@prisma/client"
+    }
+  ]
+}

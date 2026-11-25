@@ -107,105 +107,95 @@ export function ErpWorkspace({
     return set;
   }, [menus]);
 
-  // 권한에 따른 초기 탭 구성
-  const initialTabs = useMemo<ErpTab[]>(() => {
-    const list: ErpTab[] = [];
-
-    // 프로그램명 수정 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("PRG_SYS_001")) {
-      list.push({
-        id: "tab-prg-sys",
-        title: "프로그램명 수정(사이트)-법인별",
-        code: "PRG_SYS_001",
-        closable: true,
-      });
-    }
-
-    // 공지사항 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("P_NOTICE_01")) {
-      list.push({
-        id: "tab-notice",
-        title: "공지사항_duksan",
-        code: "P_NOTICE_01",
-        closable: true,
-      });
-    }
-
-    // 손익계산서 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT") || permittedCodeSet.has("P_FIN_INC_01")) {
-      list.push({
-        id: "tab-income",
-        title: "손익계산서 조회",
-        code: "SIDE_SUB_INCOME_STATEMENT",
-        closable: true,
-      });
-    }
-
-    // 손익계산서 입력 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("SIDE_SUB_INCOME_STATEMENT_INPUT") || permittedCodeSet.has("P_FIN_INC_02")) {
-      list.push({
-        id: "tab-income-input",
-        title: "손익계산서 입력",
-        code: "SIDE_SUB_INCOME_STATEMENT_INPUT",
-        closable: true,
-      });
-    }
-
-    // 재무상태표 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("SIDE_SUB_BALANCE_SHEET") || permittedCodeSet.has("P_FIN_POS_01")) {
-      list.push({
-        id: "tab-balance",
-        title: "재무상태표 조회",
-        code: "SIDE_SUB_BALANCE_SHEET",
-        closable: true,
-      });
-    }
-
-    // 재무상태표 입력 권한이 있으면 탭 추가
-    if (permittedCodeSet.has("SIDE_SUB_FINANCIAL_POSITION_INPUT") || permittedCodeSet.has("P_FIN_POS_02")) {
-      list.push({
-        id: "tab-balance-input",
-        title: "재무상태표 입력",
-        code: "SIDE_SUB_FINANCIAL_POSITION_INPUT",
-        closable: true,
-      });
-    }
-
-    // 만약 부여된 메뉴가 있다면 그 중 첫 번째 메뉴도 탭으로 포함
-    if (list.length === 0 && menus.length > 0) {
-      const firstMenu = menus.find(m => m.type.includes("SUB")) || menus[0];
-      list.push({
-        id: `tab-${firstMenu.code}`,
-        title: firstMenu.name,
-        code: firstMenu.code,
-        closable: true,
-      });
-    }
-
-    // 홈 탭 (기본 유지)
-    list.push({
-      id: "tab-home",
-      title: "Home",
-      code: "HOME",
-      closable: false,
-    });
-
-    return list;
-  }, [permittedCodeSet, menus]);
+  // 로그인 직후 초기 탭 구성: 항상 Home 화면만 첫 번째 기본 탭으로 시작
+  const initialTabs = useMemo<ErpTab[]>(
+    () => [
+      {
+        id: "tab-home",
+        title: "Home",
+        code: "HOME",
+        closable: false,
+      },
+    ],
+    []
+  );
 
   const [tabs, setTabs] = useState<ErpTab[]>(initialTabs);
-  const [activeTabId, setActiveTabId] = useState<string>(
-    initialIsMobile ? "tab-home" : initialTabs[0]?.id || "tab-home"
-  );
+  const [activeTabId, setActiveTabId] = useState<string>("tab-home");
+  const [isTabsHydrated, setIsTabsHydrated] = useState(false);
   const [isScreenPickerOpen, setIsScreenPickerOpen] = useState(false);
 
-  // 모바일 뷰포트로 최초 진입 시 PC 전용 첫 탭 대신 모바일 홈(HOME)부터 시작
+  const userKey = user?.id || user?.userId || userName;
+  const tabsStorageKey = useMemo(
+    () => `erp_tabs:${database}:${userKey}`,
+    [database, userKey]
+  );
+  const activeTabStorageKey = useMemo(
+    () => `erp_active_tab:${database}:${userKey}`,
+    [database, userKey]
+  );
+
+  // 관리자 화면(admin_tabs)과 동일하게 열려 있던 탭 목록은 localStorage에 영구 보존하고,
+  // 새로고침(F5) 시에는 직전 활성 탭(sessionStorage)까지 그대로 복원 (재로그인 시에는 Home 탭 활성화)
   useEffect(() => {
-    if (typeof window === "undefined") return;
-    if (window.innerWidth > 0 && window.innerWidth < 768) {
-      setActiveTabId((prev) => (prev === initialTabs[0]?.id ? "tab-home" : prev));
-    }
-  }, [initialTabs]);
+    try {
+      const savedTabsRaw = localStorage.getItem(tabsStorageKey);
+      const savedActiveId = sessionStorage.getItem(activeTabStorageKey);
+
+      const restoredTabs: ErpTab[] = [
+        {
+          id: "tab-home",
+          title: "Home",
+          code: "HOME",
+          closable: false,
+        },
+      ];
+      const seenCodes = new Set<string>(["HOME"]);
+
+      if (savedTabsRaw) {
+        const parsedTabs = JSON.parse(savedTabsRaw) as ErpTab[];
+        if (Array.isArray(parsedTabs)) {
+          for (const t of parsedTabs) {
+            if (!t || !t.code || seenCodes.has(t.code)) continue;
+            const norm = normalizeProgramCode(t.code, t.programCode);
+            if (permittedCodeSet.has(t.code) || (norm && permittedCodeSet.has(norm))) {
+              restoredTabs.push({
+                ...t,
+                closable: t.code !== "HOME",
+              });
+              seenCodes.add(t.code);
+            }
+          }
+        }
+      }
+
+      setTabs(restoredTabs);
+      if (savedActiveId && restoredTabs.some((t) => t.id === savedActiveId)) {
+        setActiveTabId(savedActiveId);
+      } else {
+        setActiveTabId("tab-home");
+      }
+    } catch {}
+    setIsTabsHydrated(true);
+  }, [tabsStorageKey, activeTabStorageKey, permittedCodeSet]);
+
+  // 탭 열기/닫기 시 localStorage에 영구 저장, 탭 전환 시 sessionStorage에 현재 활성 탭 저장
+  useEffect(() => {
+    if (!isTabsHydrated) return;
+    try {
+      localStorage.setItem(tabsStorageKey, JSON.stringify(tabs));
+      sessionStorage.setItem(activeTabStorageKey, activeTabId);
+    } catch {}
+  }, [isTabsHydrated, tabsStorageKey, activeTabStorageKey, tabs, activeTabId]);
+
+  // 로그아웃 시 열린 탭 목록(localStorage)은 관리자 화면처럼 그대로 보존하고,
+  // 다음 로그인 시 첫 화면만 Home으로 시작하도록 활성 탭 기록(sessionStorage)만 초기화
+  const handleLogout = () => {
+    try {
+      sessionStorage.removeItem(activeTabStorageKey);
+    } catch {}
+    onLogout?.();
+  };
   const [pickerSearch, setPickerSearch] = useState("");
   const [isSettingsModalOpen, setIsSettingsModalOpen] = useState(false);
   const [currentSkin, setCurrentSkin] = useState<SkinThemeKey>("genuine");
@@ -460,11 +450,22 @@ export function ErpWorkspace({
     setActiveTabId(homeTab.id);
   };
 
-  // 다른 탭 닫기
+  // 다른 탭 닫기 (Home 탭은 항상 유지)
   const handleCloseOtherTabs = (tabId: string) => {
     const target = tabs.find(t => t.id === tabId);
     if (!target) return;
-    setTabs([target]);
+    if (target.code === "HOME") {
+      setTabs([target]);
+      setActiveTabId(target.id);
+      return;
+    }
+    const homeTab = tabs.find(t => t.code === "HOME") || {
+      id: "tab-home",
+      title: "Home",
+      code: "HOME",
+      closable: false,
+    };
+    setTabs([homeTab, target]);
     setActiveTabId(target.id);
   };
 
@@ -695,7 +696,7 @@ export function ErpWorkspace({
           onRemoveRecentScreen={handleRemoveRecentScreen}
           onClearRecentScreens={handleClearRecentScreens}
           onClearFavoriteScreens={handleClearFavoriteScreens}
-          onLogout={onLogout}
+          onLogout={handleLogout}
           menus={desktopMenus}
           menuTree={desktopMenuTree}
           onOpenSettings={() => setIsSettingsModalOpen(true)}
@@ -1177,7 +1178,7 @@ export function ErpWorkspace({
               }}
               onSelectTab={(id) => handleSelectTab(id)}
               onCloseTab={(id) => handleCloseTab(id)}
-              onLogout={onLogout}
+              onLogout={handleLogout}
             />
           </>
         )}
@@ -1276,7 +1277,7 @@ export function ErpWorkspace({
         userName={userName}
         database={database}
         databaseName={databaseName || user?.databaseName}
-        onLogout={onLogout}
+        onLogout={handleLogout}
         onCloseAllTabs={handleCloseAllTabs}
         availablePrograms={menus.map(m => ({ code: m.code, name: m.name }))}
       />

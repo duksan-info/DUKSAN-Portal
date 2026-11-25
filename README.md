@@ -87,17 +87,18 @@ powershell -ExecutionPolicy Bypass -File .\deploy\03_release_to_live.ps1 -Messag
 ```
 > **자동 수행 내역 (`deploy/03_release_to_live.ps1`):**
 > 1. `npm run typecheck`: TypeScript 컴파일 및 타입 무결성 검사 (오류 발생 시 즉시 중단)
-> 2. `git commit`: 미커밋 변경사항 확인 및 `release(vYYYY.MM.dd-HHmm): <메시지>` 자동 커밋
-> 3. `npm run db:promote-live`: `DUKSANTEST1`에서 검증된 **신규 테이블/뷰 DDL, SP 7종+, 시스템 정의 코드, 프로그램 등록, 메뉴 트리, 권한 그룹**만 `LIVE(DUKSAN)`에 안전하게 Upsert 반영 (**LIVE의 재무·원가·감사로그 등 현업 업무 데이터는 절대 덮어쓰거나 삭제하지 않음**)
-> 4. `git tag & push`: 릴리즈 버전 태그(`vYYYY.MM.dd-HHmm`)를 생성하고 `origin/main`에 태그와 함께 Push
+> 2. `npm run build:pack`: 개발 PC의 고성능 멀티코어로 프로덕션 선(先)빌드 후 런타임 산출물만 압축 패키징 (`deploy/prebuilt-dist.tar.gz`)
+> 3. `git commit`: 미커밋 변경사항 및 선빌드 패키지 자동 커밋 (`release(vYYYY.MM.dd-HHmm): <메시지>`)
+> 4. `npm run db:promote-live`: `DUKSANTEST1`에서 검증된 **신규 테이블/뷰 DDL, SP 7종+, 시스템 정의 코드, 프로그램 등록, 메뉴 트리, 권한 그룹**만 `LIVE(DUKSAN)`에 안전하게 Upsert 반영 (**LIVE의 재무·원가·감사로그 등 현업 업무 데이터는 절대 덮어쓰거나 삭제하지 않음**)
+> 5. `git tag & push`: 릴리즈 버전 태그(`vYYYY.MM.dd-HHmm`)를 생성하고 `origin/main`에 태그와 함께 Push
 
-#### Step 5. 별도 Windows 운영서버 웹 애플리케이션 업데이트
-릴리즈 완료 후 Windows 운영서버의 PowerShell에서 배포 스크립트를 실행하면 웹 서버 반영이 완료됩니다.
+#### Step 5. 별도 Windows 운영서버 웹 애플리케이션 고속 업데이트 (3~5초)
+릴리즈 완료 후 Windows 운영서버의 PowerShell에서 배포 스크립트를 실행하면 **운영서버 빌드 부하 없이** 즉시 반영됩니다.
 ```powershell
 cd C:\DuksanBI
 powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 ```
-> `git pull origin main` → `npm ci` → `prisma generate` → `npm run build`가 **100% 성공한 경우에만** PM2 서비스를 재시작하므로, 빌드 실패 시에도 기존 운영 서비스는 중단되지 않습니다.
+> 선빌드 패키지(`deploy/prebuilt-dist.tar.gz`) 해시를 검증한 뒤, 서비스가 켜진 상태에서 스테이징 폴더에 먼저 압축을 풀고 **마지막 1초 내외의 폴더 교체(`swap`) 및 PM2 재시작**만 수행합니다.
 
 ---
 
