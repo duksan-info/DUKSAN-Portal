@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { saveBulkFinancialPositions, type FinancialPositionInput } from "@/app/actions/financial-position";
+import { saveBulkFinancialPositions, type FinancialPositionInput } from "@/app/actions/finance/financial-position";
 import { Save, Loader2, Calculator, Calendar, Download } from "lucide-react";
 
 type MonthData = FinancialPositionInput;
@@ -55,7 +55,7 @@ export function FinancialPositionForm() {
         }
       } catch {}
 
-      const { getFinancialPositionsByYear } = await import("@/app/actions/financial-position");
+      const { getFinancialPositionsByYear } = await import("@/app/actions/finance/financial-position");
       const res = await getFinancialPositionsByYear(selectedYear);
       
       const newItems = generateEmptyYear(selectedYear);

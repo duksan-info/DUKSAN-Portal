@@ -1,8 +1,8 @@
 "use client";
 
 import { useState, useEffect, useTransition } from "react";
-import { saveBulkIncomeStatements, type IncomeStatementInput } from "@/app/actions/income-statement";
-import { getIncomeStatementsByYear } from "@/app/actions/get-income-statements";
+import { saveBulkIncomeStatements, type IncomeStatementInput } from "@/app/actions/finance/income-statement";
+import { getIncomeStatementsByYear } from "@/app/actions/finance/get-income-statements";
 import { Save, Loader2, Calculator, Calendar, Download } from "lucide-react";
 import { showConfirm } from "@/components/ui/confirm-modal";
 

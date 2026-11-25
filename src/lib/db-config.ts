@@ -271,7 +271,7 @@ export function isDevelopmentDatabase(databaseKey: string = "default"): boolean 
 
 /**
  * 데이터베이스 연결 문자열(SQL Server 등)에서 접속 호스트 및 DB 정보를 간결하게 추출합니다.
- * 예: "sqlserver://220.88.54.76:21433;database=DUKSAN;..." -> "220.88.54.76:21433/DUKSAN"
+ * 예: "sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;..." -> "<DB_HOST>:<DB_PORT>/DUKSAN"
  */
 export function parseDatabaseConnectionSummary(url?: string): string {
   if (!url || !url.trim()) return "미설정 DB";

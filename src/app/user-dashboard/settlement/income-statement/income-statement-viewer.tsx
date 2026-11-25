@@ -1,7 +1,7 @@
 "use client";
 
 import { useState, useEffect, useMemo } from "react";
-import { getIncomeStatementsByYear, getAllIncomeStatements } from "@/app/actions/get-income-statements";
+import { getIncomeStatementsByYear, getAllIncomeStatements } from "@/app/actions/finance/get-income-statements";
 import { 
   BarChart, 
   Bar, 

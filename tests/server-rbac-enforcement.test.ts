@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   buildPermittedMenuSet,
@@ -138,17 +138,30 @@ describe("Server-Side RBAC & System Codes Isolation (서버 메뉴 권한 및 �
       expect(rbacSrc).not.toMatch(/^\s*["']use server["']/m);
       expect(rbacSrc).toContain("port === 3000");
       expect(rbacSrc).toContain('getCurrentUser("ADMIN")');
+
+      // db-config.ts 주석 및 코드에 실제 공인 IP가 하드코딩되지 않아야 함
+      const dbConfigSrc = readRel("src/lib/db-config.ts");
+      expect(dbConfigSrc).not.toMatch(/\b(?!127\.0\.0\.1\b)(?:\d{1,3}\.){3}\d{1,3}\b/);
     });
   });
 
-  describe("3. 재무·실험실·시스템 액션 및 직접 URL 라우트 RBAC 적용 검증", () => {
+  describe("3. 재무·실험실·시스템 액션 단일화 및 직접 URL 라우트 RBAC 적용 검증", () => {
+    it("루트 중복 복사본 액션 파일들이 제거되고 모듈 표준 경로(actions/finance/*, user-auth.ts)로 단일화되어야 한다", () => {
+      const removedDuplicates = [
+        "src/app/actions/get-income-statements.ts",
+        "src/app/actions/income-statement.ts",
+        "src/app/actions/financial-position.ts",
+        "src/app/actions/logout.ts",
+      ];
+      for (const rel of removedDuplicates) {
+        expect(existsSync(join(ROOT, rel))).toBe(false);
+      }
+    });
+
     it("손익계산서·재무상태표·OLAP·프로그램명 수정 Server Actions가 모두 메뉴 권한을 검증해야 한다", () => {
       const filesToCheck = [
-        "src/app/actions/get-income-statements.ts",
         "src/app/actions/finance/get-income-statements.ts",
-        "src/app/actions/income-statement.ts",
         "src/app/actions/finance/income-statement.ts",
-        "src/app/actions/financial-position.ts",
         "src/app/actions/finance/financial-position.ts",
       ];
 

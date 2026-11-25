@@ -372,7 +372,7 @@ export function ProgramsScreen({
               className="inline-flex items-center gap-1 rounded-md px-2.5 py-1 text-[var(--muted)] hover:text-[var(--foreground)] transition-colors cursor-pointer text-[11px]"
             >
               <FolderTree className="size-3" />
-              2. 메뉴 트리 구성
+              2. 시스템 메뉴 관리
             </button>
             <button
               onClick={() => navigateAdminTab("/admin/system-codes", "ADM_SYS_CODES", "시스템 정의 코드")}

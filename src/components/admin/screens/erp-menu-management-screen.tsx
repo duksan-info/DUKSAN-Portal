@@ -58,15 +58,15 @@ const APP_TYPE_OPTIONS = [
 
 export function ErpMenuManagementScreen({
   initialTab = "FUNCTION",
-  onSwitchToWebMenu,
+  refreshKey,
 }: {
   initialTab?: "FUNCTION" | "PROCESS" | "PROGRAM";
-  onSwitchToWebMenu?: () => void;
+  refreshKey?: number;
 }) {
   const [activeTab, setActiveTab] = useState<"FUNCTION" | "PROCESS" | "PROGRAM">(initialTab);
 
   return (
-    <div className="space-y-4">
+    <div key={refreshKey} className="space-y-4">
       {/* DuksanBI ERP 스타일 상단 탭 바 */}
       <div className="flex items-center justify-between border-b border-[var(--line)] bg-[var(--surface-soft)]/60 px-2 pt-2 rounded-t-xl">
         <div className="flex items-center gap-1 overflow-x-auto">
@@ -104,14 +104,9 @@ export function ErpMenuManagementScreen({
           </button>
         </div>
 
-        {onSwitchToWebMenu && (
-          <button
-            onClick={onSwitchToWebMenu}
-            className="text-xs text-[var(--brand)] hover:underline font-semibold pb-1.5 px-3 cursor-pointer"
-          >
-            🌐 웹 BI 레거시 트리 보기
-          </button>
-        )}
+        <div className="text-[11px] text-[var(--muted)] font-medium pb-1.5 pr-2">
+          ERP 메뉴 관리 시스템
+        </div>
       </div>
 
       {/* 탭 본문 영역 */}
