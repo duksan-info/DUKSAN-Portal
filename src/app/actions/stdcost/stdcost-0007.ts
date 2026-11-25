@@ -2,19 +2,17 @@
 
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { requireStdCostUser } from "@/lib/stdcost-auth";
 import { ensureStdCostInfrastructure } from "./stdcost-setup";
 import type { StdCostVersionDto } from "./stdcost-0001";
 
 async function resolveStdCostContext() {
-  const user =
-    (await getCurrentUser("USER")) ||
-    (await getCurrentUser("ADMIN")) ||
-    (await getCurrentUser());
-  const dbKey = user?.database ?? "default";
+  // 유효한 로그인 세션이 없으면 즉시 거부 (default DB / "ADMIN" 대체 실행 금지)
+  const user = await requireStdCostUser();
+  const dbKey = user.database ?? "default";
   await ensureStdCostInfrastructure(dbKey, true);
   const db = getPrisma(dbKey);
-  const actor = user?.email || user?.userId || "ADMIN";
+  const actor = user.email || user.userId;
   return { db, actor, user };
 }
 

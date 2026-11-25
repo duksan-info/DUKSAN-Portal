@@ -1,6 +1,7 @@
 "use server";
 
 import { getPrisma } from "@/lib/db";
+import { assertStdCostDatabaseAccess } from "@/lib/stdcost-auth";
 
 const initializedDatabases = new Set<string>();
 const initializingPromises = new Map<string, Promise<void>>();
@@ -17,6 +18,10 @@ export async function ensureStdCostInfrastructure(
   dbKey: string = "default",
   force: boolean = false
 ) {
+  // "use server" 파일의 export 함수는 클라이언트에서 직접 호출 가능하므로,
+  // 로그인 세션이 없거나 세션과 다른 DB(dbKey)를 요청하면 DDL/시드 실행 전에 거부합니다.
+  await assertStdCostDatabaseAccess(dbKey);
+
   const cacheKey = `${dbKey}:${STDCOST_SETUP_VERSION}`;
   if (!force && initializedDatabases.has(cacheKey)) {
     return;
