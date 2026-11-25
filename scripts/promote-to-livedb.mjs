@@ -41,39 +41,127 @@ async function runSqlMasterFile(pool, relPath) {
   }
 }
 
-async function upsertMetadataTable(devPool, livePool, tableName, pkCol, uniqueCol = null) {
+async function cleanupRetiredTestMetadata(pool, label) {
+  await pool.request().query(`
+    IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NOT NULL
+    BEGIN
+      DECLARE @RetiredMenuIds TABLE (id NVARCHAR(100));
+      INSERT INTO @RetiredMenuIds (id)
+      SELECT [id] FROM [dbo].[DuksanBI_Menu]
+      WHERE [code] IN (N'OLAP_TEST', N'SIDE_SUB_OLAP_TEST', N'SIDE_OLAP')
+         OR [path] = N'/user-dashboard/lab/olap-test';
+
+      IF EXISTS (SELECT 1 FROM @RetiredMenuIds)
+      BEGIN
+        IF OBJECT_ID(N'dbo.DuksanBI_GroupMenuPermission', N'U') IS NOT NULL
+          DELETE FROM [dbo].[DuksanBI_GroupMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
+        IF OBJECT_ID(N'dbo.DuksanBI_UserMenuPermission', N'U') IS NOT NULL
+          DELETE FROM [dbo].[DuksanBI_UserMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
+        DELETE FROM [dbo].[DuksanBI_Menu] WHERE [id] IN (SELECT id FROM @RetiredMenuIds);
+      END
+    END
+
+    IF OBJECT_ID(N'dbo.DuksanBI_Program', N'U') IS NOT NULL
+    BEGIN
+      DELETE FROM [dbo].[DuksanBI_Program]
+      WHERE [programCode] = N'OLAP_TEST'
+         OR [programId] = N'PGM_OLAP_TEST'
+         OR [path] = N'/user-dashboard/lab/olap-test';
+    END
+  `);
+  console.log(`  ✓ ${label}: 폐기된 개발 TEST 메뉴/프로그램(OLAP_TEST) 정리 완료`);
+}
+
+async function getLiveTableColumnSet(livePool, tableName) {
+  const res = await livePool.request()
+    .input('tbl', tableName)
+    .query(`SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS WHERE TABLE_SCHEMA = 'dbo' AND TABLE_NAME = @tbl`);
+  return new Set(res.recordset.map((r) => r.COLUMN_NAME.toLowerCase()));
+}
+
+async function upsertMetadataTable(devPool, livePool, tableName, pkCol, uniqueCols = [], fkMaps = {}) {
+  const pkMap = new Map();
   const devRows = await devPool.request().query(`SELECT * FROM [dbo].[${tableName}]`);
   if (devRows.recordset.length === 0) {
     console.log(`  - ${tableName}: 반영할 데이터 0건`);
-    return;
+    return pkMap;
   }
 
+  const liveCols = await getLiveTableColumnSet(livePool, tableName);
+  const uniqueColList = (Array.isArray(uniqueCols) ? uniqueCols : [uniqueCols]).filter(Boolean);
+
   let applied = 0;
-  for (const row of devRows.recordset) {
-    const keys = Object.keys(row);
+  for (const rawRow of devRows.recordset) {
+    const row = { ...rawRow };
+    for (const [fkCol, idMap] of Object.entries(fkMaps)) {
+      if (row[fkCol] && idMap instanceof Map && idMap.has(row[fkCol])) {
+        row[fkCol] = idMap.get(row[fkCol]);
+      }
+    }
+
+    const keys = Object.keys(row).filter((k) => liveCols.has(k.toLowerCase()));
+    const pkKey = keys.find((k) => k.toLowerCase() === pkCol.toLowerCase());
+    if (!pkKey) continue;
+
+    const uKeys = uniqueColList
+      .map((u) => keys.find((k) => k.toLowerCase() === u.toLowerCase()))
+      .filter(Boolean);
+
+    // 1) 유니크 키 기준 LIVE 기존 행 조회
+    let existingLivePk = null;
+    if (uKeys.length > 0 && uKeys.length === uniqueColList.length) {
+      const checkReq = livePool.request();
+      const whereParts = uKeys.map((uk, idx) => {
+        checkReq.input(`u${idx}`, row[uk]);
+        return `[${uk}] = @u${idx}`;
+      });
+      const foundByUnique = await checkReq.query(
+        `SELECT TOP 1 [${pkKey}] AS pk FROM [dbo].[${tableName}] WHERE ${whereParts.join(' AND ')}`
+      );
+      if (foundByUnique.recordset.length > 0) {
+        existingLivePk = foundByUnique.recordset[0].pk;
+      }
+    }
+
+    // 2) PK 기준 LIVE 기존 행 조회
+    if (existingLivePk === null) {
+      const pkCheckReq = livePool.request();
+      pkCheckReq.input('pk', row[pkKey]);
+      const foundByPk = await pkCheckReq.query(
+        `SELECT TOP 1 [${pkKey}] AS pk FROM [dbo].[${tableName}] WHERE [${pkKey}] = @pk`
+      );
+      if (foundByPk.recordset.length > 0) {
+        existingLivePk = foundByPk.recordset[0].pk;
+      }
+    }
+
     const req = livePool.request();
     keys.forEach((k, idx) => req.input(`p${idx}`, row[k]));
 
-    const matchCol = uniqueCol || pkCol;
-    const matchIdx = keys.findIndex((k) => k.toLowerCase() === matchCol.toLowerCase());
-    const pkIdx = keys.findIndex((k) => k.toLowerCase() === pkCol.toLowerCase());
-
-    const updateAssigns = keys
-      .map((k, idx) => (idx === pkIdx || idx === matchIdx ? null : `[${k}] = @p${idx}`))
-      .filter(Boolean)
-      .join(', ');
-    const cols = keys.map((k) => `[${k}]`).join(', ');
-    const vals = keys.map((_, idx) => `@p${idx}`).join(', ');
-
-    await req.query(`
-      IF EXISTS (SELECT 1 FROM [dbo].[${tableName}] WHERE [${keys[matchIdx]}] = @p${matchIdx})
-        UPDATE [dbo].[${tableName}] SET ${updateAssigns} WHERE [${keys[matchIdx]}] = @p${matchIdx};
-      ELSE
-        INSERT INTO [dbo].[${tableName}] (${cols}) VALUES (${vals});
-    `);
+    if (existingLivePk !== null) {
+      pkMap.set(row[pkKey], existingLivePk);
+      req.input('targetPk', existingLivePk);
+      const immutableLower = new Set([
+        pkKey.toLowerCase(),
+        ...(existingLivePk !== row[pkKey] ? uKeys.map((u) => u.toLowerCase()) : []),
+      ]);
+      const updateAssigns = keys
+        .map((k, idx) => (immutableLower.has(k.toLowerCase()) ? null : `[${k}] = @p${idx}`))
+        .filter(Boolean)
+        .join(', ');
+      if (updateAssigns) {
+        await req.query(`UPDATE [dbo].[${tableName}] SET ${updateAssigns} WHERE [${pkKey}] = @targetPk`);
+      }
+    } else {
+      pkMap.set(row[pkKey], row[pkKey]);
+      const cols = keys.map((k) => `[${k}]`).join(', ');
+      const vals = keys.map((_, idx) => `@p${idx}`).join(', ');
+      await req.query(`INSERT INTO [dbo].[${tableName}] (${cols}) VALUES (${vals})`);
+    }
     applied++;
   }
   console.log(`  ✓ ${tableName}: ${applied}건 LIVE 반영(Upsert) 완료`);
+  return pkMap;
 }
 
 async function main() {
@@ -103,14 +191,24 @@ async function main() {
   console.log('2. LIVE DB 저장 프로시저(SP 7종) 최신본 반영 중...');
   await runSqlMasterFile(livePool, 'Database_SP/00_DuksanBI_SP_Master.sql');
 
-  console.log('3. 개발 DB에서 구성한 시스템 정의 코드·프로그램·메뉴 메타데이터 LIVE 이관 중...');
+  console.log('3. 폐기된 개발 TEST 메타데이터(OLAP_TEST) 사전 정리 중...');
+  await cleanupRetiredTestMetadata(devPool, devConfig.database);
+  await cleanupRetiredTestMetadata(livePool, liveConfig.database);
+
+  console.log('4. 개발 DB에서 구성한 시스템 정의 코드·프로그램·메뉴 메타데이터 LIVE 이관 중...');
   await upsertMetadataTable(devPool, livePool, 'DuksanBI_SysCodeMajor', 'majorCode');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_SysCodeMinor', 'id');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuFunction', 'functionId', 'functionCode');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuProcess', 'processId');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_Program', 'programId', 'programCode');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_Menu', 'id', 'code');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_PermissionGroup', 'id', 'code');
+  await upsertMetadataTable(devPool, livePool, 'DuksanBI_SysCodeMinor', 'id', ['majorCode', 'minorCode']);
+  const funcIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuFunction', 'functionId', ['functionCode']);
+  const procIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuProcess', 'processId', [], {
+    functionId: funcIdMap,
+  });
+  const progIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_Program', 'programId', ['programCode']);
+  await upsertMetadataTable(devPool, livePool, 'DuksanBI_Menu', 'id', ['code'], {
+    functionId: funcIdMap,
+    processId: procIdMap,
+    programId: progIdMap,
+  });
+  await upsertMetadataTable(devPool, livePool, 'DuksanBI_PermissionGroup', 'id', ['code']);
 
   await devPool.close();
   await livePool.close();

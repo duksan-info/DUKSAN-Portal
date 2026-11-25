@@ -29,6 +29,12 @@ BEGIN
 
     PRINT N'[CREATE TABLE] dbo.DuksanBI_MenuFunction 생성 완료';
 END
+ELSE IF COL_LENGTH('dbo.DuksanBI_MenuFunction', 'appType') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanBI_MenuFunction
+        ADD [appType] NVARCHAR(20) NOT NULL CONSTRAINT DF_DuksanBI_MenuFunction_appType DEFAULT ('Web');
+    PRINT N'[ALTER TABLE] dbo.DuksanBI_MenuFunction.appType 컬럼 추가 완료';
+END
 ELSE
 BEGIN
     PRINT N'[SKIP] dbo.DuksanBI_MenuFunction 테이블이 이미 존재합니다.';
