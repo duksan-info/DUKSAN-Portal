@@ -22,7 +22,7 @@
     "release:live": "powershell -ExecutionPolicy Bypass -File ./deploy/03_release_to_live.ps1",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
-    "test": "vitest run",
+    "test": "vitest run --passWithNoTests",
     "postinstall": "prisma generate",
     "db:generate": "prisma generate",
     "db:migrate": "prisma migrate dev",

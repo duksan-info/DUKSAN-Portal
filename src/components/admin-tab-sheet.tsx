@@ -529,12 +529,6 @@ export function AdminTabSheet({
               </>
             )}
           </div>
-          {/* Database Badge */}
-          <div className="hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded bg-black/30 text-[11px] font-semibold text-gray-200 border border-white/10">
-            <Database className="size-3 text-[var(--brand,#0d9488)]" />
-            <span>{user.databaseName || getDatabaseDisplayName(user.database)}</span>
-          </div>
-
           {/* User Info Avatar & Name */}
           <div className="flex items-center gap-1.5 text-[11px] font-medium text-gray-200">
             <div 

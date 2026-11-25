@@ -16,6 +16,24 @@ import {
 } from "@/lib/rbac-server";
 
 const ADMIN_CONSOLE_ONLY_CODES = new Set(["SYS_CODE_001", "PGM_SYS_CODE_001"]);
+const RETIRED_TEST_MENU_CODES = new Set([
+  "OLAP_TEST",
+  "SIDE_SUB_OLAP_TEST",
+  "PGM_OLAP_TEST",
+  "SIDE_OLAP",
+]);
+
+function isExcludedFromUserPortal(code: string, normCode?: string | null, path?: string | null): boolean {
+  const upper = code.toUpperCase();
+  const normUpper = normCode?.toUpperCase() || "";
+  return (
+    ADMIN_CONSOLE_ONLY_CODES.has(upper) ||
+    RETIRED_TEST_MENU_CODES.has(upper) ||
+    Boolean(normUpper && (ADMIN_CONSOLE_ONLY_CODES.has(normUpper) || RETIRED_TEST_MENU_CODES.has(normUpper))) ||
+    Boolean(path?.includes("/system/system-codes")) ||
+    path === "/user-dashboard/lab/olap-test"
+  );
+}
 
 export type AccessibleMenu = {
   id: string;
@@ -220,13 +238,13 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
     const dbKey = currentUser.database ?? "default";
     const db = getPrisma(dbKey);
 
-    // 1. OLAP 및 실험실 표준 3-Tier 데이터 + 모바일 기본 메뉴 동기화 보장
+    // 1. 기본 프로그램 인프라 + 모바일 기본 메뉴 동기화 보장
     try {
-      const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-      await ensureOlapMenuAndProgram(db, dbKey);
+      const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+      await ensureBaseProgramInfrastructure(db, dbKey);
       await ensureMobileStarterMenus(db, dbKey);
     } catch (e) {
-      console.error("[UserMenus] Failed to ensure OLAP/Mobile menu/program:", e);
+      console.error("[UserMenus] Failed to ensure base/mobile menu/program:", e);
     }
 
     const isAdmin = currentUser.role === "ADMIN";
@@ -290,14 +308,10 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
       }),
     ]);
 
-    // 4. 권한에 따른 메뉴(프로그램) 필터링 (관리자 콘솔 전용 SYS_CODE_001은 사용자 포털 노출 제외)
+    // 4. 권한에 따른 메뉴(프로그램) 필터링 (관리자 콘솔 전용 SYS_CODE_001 및 폐기된 테스트 화면 제외)
     const isMenuPermitted = (m: (typeof allMenus)[number]) => {
       const normCode = normalizeProgramCode(m.code, m.program?.programCode);
-      if (
-        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
-        (normCode && ADMIN_CONSOLE_ONLY_CODES.has(normCode.toUpperCase())) ||
-        m.path?.includes("/system/system-codes")
-      ) {
+      if (isExcludedFromUserPortal(m.code, normCode, m.path || m.program?.path)) {
         return false;
       }
       if (isAdmin) return true;
@@ -333,13 +347,13 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
     const dbKey = currentUser.database ?? "default";
     const db = getPrisma(dbKey);
 
-    // OLAP 대메뉴 및 모바일 기본 프로그램 등록 보장
+    // 기본 프로그램 인프라 및 모바일 기본 프로그램 등록 보장
     try {
-      const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-      await ensureOlapMenuAndProgram(db, dbKey);
+      const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+      await ensureBaseProgramInfrastructure(db, dbKey);
       await ensureMobileStarterMenus(db, dbKey);
     } catch (e) {
-      console.error("[UserMenus] Failed to ensure OLAP/Mobile menu/program:", e);
+      console.error("[UserMenus] Failed to ensure base/mobile menu/program:", e);
     }
 
     // 관리자(ADMIN)는 전체 활성 프로그램 자동 허용
@@ -353,11 +367,7 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
         .filter((m) => {
           if (m.type.includes("MAIN")) return false;
           const norm = normalizeProgramCode(m.code, m.program?.programCode);
-          if (
-            ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
-            (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
-            m.path?.includes("/system/system-codes")
-          ) {
+          if (isExcludedFromUserPortal(m.code, norm, m.path || m.program?.path)) {
             return false;
           }
           return true;
@@ -415,11 +425,7 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
       const m = p.menu;
       if (!m || m.type.includes("MAIN") || m.isVisible === false) continue;
       const norm = normalizeProgramCode(m.code, m.program?.programCode);
-      if (
-        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
-        (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
-        m.path?.includes("/system/system-codes")
-      ) {
+      if (isExcludedFromUserPortal(m.code, norm, m.path || m.program?.path)) {
         continue;
       }
       menuMap.set(m.id, {
@@ -444,11 +450,7 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
       const m = p.menu;
       if (!m || m.type.includes("MAIN") || m.isVisible === false) continue;
       const norm = normalizeProgramCode(m.code, m.program?.programCode);
-      if (
-        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
-        (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
-        m.path?.includes("/system/system-codes")
-      ) {
+      if (isExcludedFromUserPortal(m.code, norm, m.path || m.program?.path)) {
         continue;
       }
       menuMap.set(m.id, {

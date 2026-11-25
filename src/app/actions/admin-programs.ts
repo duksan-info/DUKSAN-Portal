@@ -18,128 +18,75 @@ export type ProgramItem = {
   sortOrder: number;
 };
 
+const retiredTestProgramCleanedDbs = new Set<string>();
+
 /**
- * OLAP 대메뉴 및 OLAP_TEST 프로그램 기본 데이터 보장
+ * 표준원가 등 기본 프로그램 인프라 보장 및 폐기된 개발 TEST 프로그램(OLAP_TEST) 잔재 정리
  */
-export async function ensureOlapMenuAndProgram(
+export async function ensureBaseProgramInfrastructure(
   db: ReturnType<typeof getPrisma>,
   dbKey: string = "default"
 ) {
   try {
-    // 1. 대메뉴 SIDE_OLAP 보장
-    let olapMenu = await db.menu.findFirst({
-      where: {
-        OR: [{ code: "SIDE_OLAP" }, { code: "OLAP" }],
-      },
-    });
-
-    if (!olapMenu) {
-      olapMenu = await db.menu.create({
-        data: {
-          code: "SIDE_OLAP",
-          name: "OLAP",
-          type: "SIDE_MAIN",
-          category: "lab",
-          icon: "BarChart3",
-          sortOrder: 50,
-        },
-      });
-    }
-
-    // 2. 3-Tier MenuFunction / MenuProcess 보장 (실험실 -> OLAP)
-    let labFunc = await db.menuFunction.findFirst({
-      where: {
-        OR: [
-          { functionName: "실험실" },
-          { functionCode: "FN_LAB" },
-          { functionId: "FN_LAB" },
-        ],
-      },
-    });
-
-    if (!labFunc) {
-      labFunc = await db.menuFunction.create({
-        data: {
-          functionId: "FN_LAB",
-          functionCode: "FN_LAB",
-          functionName: "실험실",
-          sortOrder: 130,
-          isVisible: true,
-          remark: "실험실",
-        },
-      });
-    }
-
-    let olapProc = await db.menuProcess.findFirst({
-      where: {
-        functionId: labFunc.functionId,
-        processName: "OLAP",
-      },
-    });
-
-    if (!olapProc) {
-      olapProc = await db.menuProcess.create({
-        data: {
-          processId: "PROC_LAB_OLAP",
-          functionId: labFunc.functionId,
-          processName: "OLAP",
-          processSort: 1,
-        },
-      });
-    }
-
-    // 3. Program 자산 테이블 (db.program) 보장
-    await db.program.upsert({
-      where: { programCode: "OLAP_TEST" },
-      update: {
-        programName: "OLAP TEST",
-        category: "lab",
-        path: "/user-dashboard/lab/olap-test",
-        icon: "BarChart3",
-        isActive: true,
-      },
-      create: {
-        programId: "PGM_OLAP_TEST",
-        programCode: "OLAP_TEST",
-        programName: "OLAP TEST",
-        category: "lab",
-        path: "/user-dashboard/lab/olap-test",
-        icon: "BarChart3",
-        isActive: true,
-      },
-    });
-
-    // 4. Menu 테이블 (db.menu)의 하위 메뉴로 OLAP_TEST 연결
-    // 주의: 사용자가 메뉴등록 화면에서 프로그램을 자유롭게 배치하거나 제외(해제)할 수 있으므로,
-    // 이미 한 번 생성되었거나 사용자가 조작 중인 경우 processId를 강제로 재연결(덮어쓰기)하지 않습니다.
-    const existingSub = await db.menu.findFirst({
-      where: {
-        OR: [{ code: "OLAP_TEST" }, { code: "SIDE_SUB_OLAP_TEST" }],
-      },
-    });
-
-    if (existingSub) {
-      // 기존 메뉴가 있다면 권한 그룹 연결만 보장
+    if (!retiredTestProgramCleanedDbs.has(dbKey)) {
       try {
-        const groups = await db.permissionGroup.findMany({
-          where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
+        const retiredMenus = await db.menu.findMany({
+          where: {
+            OR: [
+              { code: { in: ["OLAP_TEST", "SIDE_SUB_OLAP_TEST", "SIDE_OLAP"] } },
+              { path: "/user-dashboard/lab/olap-test" },
+            ],
+          },
           select: { id: true },
         });
-        if (olapMenu && groups.length > 0) {
-          for (const g of groups) {
-            await db.groupMenuPermission.upsert({
-              where: { groupId_menuId: { groupId: g.id, menuId: existingSub.id } },
-              update: {},
-              create: { groupId: g.id, menuId: existingSub.id },
-            }).catch(() => {});
-          }
+        if (retiredMenus.length > 0) {
+          const menuIds = retiredMenus.map((m) => m.id);
+          await db.groupMenuPermission
+            .deleteMany({ where: { menuId: { in: menuIds } } })
+            .catch(() => {});
+          await db.userMenuPermission
+            .deleteMany({ where: { menuId: { in: menuIds } } })
+            .catch(() => {});
+          await db.menu
+            .deleteMany({ where: { id: { in: menuIds } } })
+            .catch(async () => {
+              await db.menu
+                .updateMany({ where: { id: { in: menuIds } }, data: { isVisible: false } })
+                .catch(() => {});
+            });
         }
+        await db.program
+          .deleteMany({
+            where: {
+              OR: [
+                { programCode: "OLAP_TEST" },
+                { programId: "PGM_OLAP_TEST" },
+                { path: "/user-dashboard/lab/olap-test" },
+              ],
+            },
+          })
+          .catch(async () => {
+            await db.program
+              .updateMany({
+                where: {
+                  OR: [
+                    { programCode: "OLAP_TEST" },
+                    { programId: "PGM_OLAP_TEST" },
+                    { path: "/user-dashboard/lab/olap-test" },
+                  ],
+                },
+                data: { isActive: false },
+              })
+              .catch(() => {});
+          });
+        retiredTestProgramCleanedDbs.add(dbKey);
       } catch {}
     }
-    // 5. 표준원가(stdcost) 테이블, MSSQL SP 3종 및 7개 프로그램(STDCOST_0001~0007) 보장
+
+    // 표준원가(stdcost) 테이블, MSSQL SP 및 기본 프로그램 인프라 보장
     await ensureStdCostInfrastructure(dbKey);
   } catch (e) {
-    console.error("ensureOlapMenuAndProgram failed:", e);
+    console.error("ensureBaseProgramInfrastructure failed:", e);
   }
 }
 
@@ -153,7 +100,7 @@ export async function getPrograms() {
   const dbKey = currentUser.database ?? "default";
   const db = getPrisma(dbKey);
   try {
-    await ensureOlapMenuAndProgram(db, dbKey);
+    await ensureBaseProgramInfrastructure(db, dbKey);
 
     const [allMenus, allFuncs, allProcs] = await Promise.all([
       db.menu.findMany({

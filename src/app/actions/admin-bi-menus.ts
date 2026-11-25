@@ -75,8 +75,8 @@ export async function getBiMenuFunctions(filterName?: string): Promise<BiMenuFun
 
   try {
     if (!currentUser || currentUser.role === "USER") return [];
-    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-    await ensureOlapMenuAndProgram(db);
+    const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+    await ensureBaseProgramInfrastructure(db, currentUser.database ?? "default");
 
     const q = filterName?.trim();
     const list = await db.menuFunction.findMany({
@@ -776,10 +776,12 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
   };
 
   try {
-    // OLAP 메뉴 및 프로그램 기본 데이터 보장
+    // 기본 프로그램 인프라 보장
     if (!currentUser || currentUser.role === "USER") return [];
-    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-    await ensureOlapMenuAndProgram(db, currentUser.database ?? "default");
+    const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+    await ensureBaseProgramInfrastructure(db, currentUser.database ?? "default");
+
+    const retiredTestCodes = new Set(["OLAP_TEST", "SIDE_SUB_OLAP_TEST", "PGM_OLAP_TEST", "SIDE_OLAP"]);
 
     // db.menu에 등록된 화면들도 db.program에 자동 동기화
     try {
@@ -794,7 +796,14 @@ export async function getBiProgramCatalogMasterTree(): Promise<BiProgramCatalogC
       });
 
       for (const mp of menuPrograms) {
-        if (!mp.code || mp.type.includes("MAIN")) continue;
+        if (
+          !mp.code ||
+          mp.type.includes("MAIN") ||
+          retiredTestCodes.has(mp.code.toUpperCase()) ||
+          mp.path === "/user-dashboard/lab/olap-test"
+        ) {
+          continue;
+        }
         await db.program.upsert({
           where: { programCode: mp.code },
           update: {

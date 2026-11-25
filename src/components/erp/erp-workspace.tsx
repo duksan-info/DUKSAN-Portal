@@ -10,7 +10,6 @@ import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteF
 import { IncomeStatementViewer } from "@/app/user-dashboard/settlement/income-statement/income-statement-viewer";
 import { IncomeStatementForm } from "@/app/user-dashboard/settlement/income-statement-input/income-statement-form";
 import { FinancialPositionForm } from "@/app/user-dashboard/settlement/financial-position-input/financial-position-form";
-import { OlapTestScreen } from "./screens/lab/olap-test-screen";
 import {
   Stdcost0001Screen,
   Stdcost0002Screen,
@@ -987,13 +986,6 @@ export function ErpWorkspace({
                       </div>
                     )}
 
-                    {/* OLAP 분석 화면 */}
-                    {(effCode === "OLAP_TEST" || effCode === "SIDE_SUB_OLAP_TEST" || effCode === "PGM_OLAP_TEST" || tab.title.includes("OLAP")) && (
-                      <div className="h-full overflow-hidden">
-                        <OlapTestScreen />
-                      </div>
-                    )}
-
                     {/* [표준원가 STDCOST_0001] 표준원가 버전 및 단가/임율 관리 화면 */}
                     {isStdCost0001 && (
                       <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
@@ -1120,17 +1112,13 @@ export function ErpWorkspace({
                       "SIDE_SUB_BALANCE_SHEET",
                       "P_FIN_POS_01",
                       "SIDE_SUB_FINANCIAL_POSITION_INPUT",
-                      "P_FIN_POS_02",
-                      "OLAP_TEST",
-                      "SIDE_SUB_OLAP_TEST",
-                      "PGM_OLAP_TEST"
+                      "P_FIN_POS_02"
                     ].includes(effCode) &&
                       !isAnyStdCost &&
                       !tab.path?.includes("system-codes") &&
                       !tab.title.includes("시스템 정의 코드") &&
                       !tab.title.includes("손익계산서") &&
-                      !tab.title.includes("재무상태표") &&
-                      !tab.title.includes("OLAP") && (
+                      !tab.title.includes("재무상태표") && (
                       <div className="h-full flex flex-col items-center justify-center p-4 md:p-8 bg-gray-50">
                         <div className="bg-white p-6 md:p-8 rounded-xl border border-gray-200 shadow-sm text-center max-w-md space-y-3">
                           <div className="p-3 bg-purple-50 text-[#7c4dff] rounded-full w-12 h-12 flex items-center justify-center mx-auto">

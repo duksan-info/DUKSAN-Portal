@@ -87,7 +87,6 @@ export async function sendPasswordResetEmail(
         html: htmlContent,
       });
 
-      console.log(`[EMAIL DISPATCH] Real email successfully sent to: ${toEmail}`);
       return { success: true, isConfigured: true };
     } catch (err: unknown) {
       console.error("[EMAIL DISPATCH ERROR] Failed to send email via SMTP:", err);
@@ -99,13 +98,15 @@ export async function sendPasswordResetEmail(
     }
   }
 
-  // 2. SMTP가 아직 설정되지 않은 경우: 서버 콘솔에 로그 출력 (로컬 개발용)
-  console.log("==========================================================");
-  console.log(`[EMAIL SIMULATION] SMTP 미설정 상태 - 개발 모드 인증코드 안내`);
-  console.log(`수신자: ${toEmail} (${name})`);
-  console.log(`보안 인증번호: [ ${otpCode} ] (유효시간 10분)`);
-  console.log(`실제 메일을 발송하려면 .env에 SMTP_HOST, SMTP_USER, SMTP_PASS를 설정하세요.`);
-  console.log("==========================================================");
+  // 2. SMTP 미설정 시: 운영(production) 로그에 계정 ID/OTP가 남지 않도록 개발 환경에서만 출력
+  if (process.env.NODE_ENV !== "production") {
+    console.log("==========================================================");
+    console.log(`[EMAIL SIMULATION] SMTP 미설정 상태 - 개발 모드 인증코드 안내`);
+    console.log(`수신자: ${toEmail} (${name})`);
+    console.log(`보안 인증번호: [ ${otpCode} ] (유효시간 10분)`);
+    console.log(`실제 메일을 발송하려면 .env에 SMTP_HOST, SMTP_USER, SMTP_PASS를 설정하세요.`);
+    console.log("==========================================================");
+  }
 
   return { success: true, isConfigured: false };
 }

@@ -4,7 +4,6 @@ import { useState, useRef, useEffect, useCallback } from "react";
 import {
   X,
   Plus,
-  Database,
   MoreHorizontal,
   ChevronDown,
   ChevronLeft,
@@ -494,26 +493,6 @@ export function ErpTabSheet({
             </span>
           </button>
         )}
-
-        {/* Database Badge */}
-        <div
-          className={`hidden sm:flex items-center gap-1.5 px-2 py-0.5 rounded text-[11px] font-semibold border transition-colors ${
-            isDevDb
-              ? "bg-red-600/90 text-white border-red-400 shadow-xs"
-              : "bg-black/25 text-gray-200 border-white/10"
-          }`}
-        >
-          <Database
-            className="size-3"
-            style={{ color: isDevDb ? "#ffffff" : "var(--erp-accent, #a855f7)" }}
-          />
-          <span>{databaseName || (database === "db2" ? "보조 DB" : "기본 DB")}</span>
-          {isDevDb && (
-            <span className="bg-red-800 text-red-100 text-[9px] font-black px-1 rounded uppercase tracking-wider">
-              DEV
-            </span>
-          )}
-        </div>
 
         {/* Tab Dropdown Actions */}
         <div className="relative">

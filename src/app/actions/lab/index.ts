@@ -10,4 +10,3 @@ export type LabModuleItem = {
   testedAt?: string;
 };
 
-export * from "./olap-test";

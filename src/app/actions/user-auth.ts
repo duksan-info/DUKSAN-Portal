@@ -41,16 +41,13 @@ export async function signInUser(formData: FormData) {
 
     if (!result || result.length === 0) {
       recordLoginFailure(lockoutKey);
-      console.warn(`[User Login Failed] User '${userId}' returned no records from SP DuksanBI_USER.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
 
     const userData = result[0];
-    console.log("User Login Attempt:", { userId, database, LoginStatus: userData?.LoginStatus, UserName: userData?.UserName });
 
     if (userData.LoginStatus !== 1) {
       recordLoginFailure(lockoutKey);
-      console.warn(`[User Login Failed] User '${userId}' LoginStatus is ${userData?.LoginStatus}.`);
       redirect(`/user-login?error=invalid${dbQuery}`);
     }
 

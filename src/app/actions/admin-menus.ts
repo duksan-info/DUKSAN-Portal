@@ -10,10 +10,11 @@ export async function getMenus(): Promise<EnrichedMenuItem[]> {
   const currentUser = await getCurrentUser("ADMIN");
   if (!currentUser) return [];
 
-  const db = getPrisma(currentUser.database ?? "default");
+  const dbKey = currentUser.database ?? "default";
+  const db = getPrisma(dbKey);
   try {
-    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-    await ensureOlapMenuAndProgram(db);
+    const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+    await ensureBaseProgramInfrastructure(db, dbKey);
 
     const [menus, functions, processes] = await Promise.all([
       db.menu.findMany({
@@ -44,10 +45,11 @@ export async function getMenuTreeData() {
   const currentUser = await getCurrentUser("ADMIN");
   if (!currentUser) return { mainMenus: [], subMenus: [], unassignedPrograms: [] };
 
-  const db = getPrisma(currentUser.database ?? "default");
+  const dbKey = currentUser.database ?? "default";
+  const db = getPrisma(dbKey);
   try {
-    const { ensureOlapMenuAndProgram } = await import("@/app/actions/admin-programs");
-    await ensureOlapMenuAndProgram(db);
+    const { ensureBaseProgramInfrastructure } = await import("@/app/actions/admin-programs");
+    await ensureBaseProgramInfrastructure(db, dbKey);
 
     const all = await db.menu.findMany({
       orderBy: [{ sortOrder: "asc" }, { name: "asc" }],

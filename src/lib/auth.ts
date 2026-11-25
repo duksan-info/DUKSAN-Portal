@@ -146,8 +146,6 @@ export async function authenticateAdmin(
 
     const user = result[0];
 
-    console.log("Admin Login Attempt:", { userId, database, LoginStatus: user?.LoginStatus });
-
     if (!user || user.LoginStatus !== 1) {
       recordLoginFailure(lockoutKey);
       return { user: null, error: "invalid" };
@@ -180,7 +178,6 @@ export async function authenticateAdmin(
         });
 
     if (!adminAssignment) {
-      console.warn(`[Admin Login Denied] User '${user.UserId}' is valid in ERP, but not assigned to an Admin Permission Group.`);
       return { user: null, error: "not_admin" };
     }
 
