@@ -201,14 +201,34 @@ export async function authenticateAdmin(
   }
 }
 
+async function isHttpsRequest(): Promise<boolean> {
+  if (process.env.COOKIE_SECURE === "true") return true;
+  if (process.env.COOKIE_SECURE === "false") return false;
+  try {
+    const headerList = await headers();
+    const forwardedProto = headerList.get("x-forwarded-proto");
+    if (forwardedProto) {
+      return forwardedProto.split(",")[0].trim().toLowerCase() === "https";
+    }
+    const origin = headerList.get("origin") || headerList.get("referer") || "";
+    if (origin.toLowerCase().startsWith("https://")) {
+      return true;
+    }
+  } catch {
+    // headers() unavailable in some contexts
+  }
+  return false;
+}
+
 export async function createSession(user: AuthUser) {
   const cookieStore = await cookies();
   const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
   const token = createToken({ user, expiresAt });
+  const isSecure = await isHttpsRequest();
   const cookieOptions = {
     httpOnly: true,
     sameSite: "lax" as const,
-    secure: process.env.NODE_ENV === "production",
+    secure: isSecure,
     maxAge: SESSION_TTL_SECONDS,
     path: "/",
   };
@@ -224,6 +244,7 @@ export async function createSession(user: AuthUser) {
 export async function clearSession(targetRole?: "ADMIN" | "USER" | "ALL") {
   const cookieStore = await cookies();
   const port = await getRequestPort();
+  const isSecure = await isHttpsRequest();
 
   const expireCookie = (name: string) => {
     try {
@@ -235,6 +256,7 @@ export async function clearSession(targetRole?: "ADMIN" | "USER" | "ALL") {
         maxAge: 0,
         expires: new Date(0),
         httpOnly: true,
+        secure: isSecure,
       });
     } catch {}
   };
