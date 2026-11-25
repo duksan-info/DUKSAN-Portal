@@ -1,6 +1,6 @@
 ﻿<# =============================================================================
    DuksanBI Windows 운영서버 최초 1회 구축 스크립트 (01_setup_windows_prod.ps1)
-   실행 방법 (관리자 권한 PowerShell — 파일 실행 또는 전체 붙여넣기 모두 지원):
+   실행 방법 (관리자 권한 PowerShell - 파일 실행 또는 전체 붙여넣기 모두 지원):
      cd C:\DuksanBI
      powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ============================================================================= #>
@@ -57,12 +57,15 @@
         Write-Host "[3/7] PM2 설치 확인 완료" -ForegroundColor Green
     }
 
-    # 4. 의존성 설치 및 Prisma 클라이언트 생성
+    # 4. 의존성 설치 및 Prisma 클라이언트 생성 (기존 실행 중인 PM2/Node DLL 잠금 해제 후 설치)
     Write-Host "[4/7] 패키지 설치(npm ci) 및 Prisma Client 생성 중..." -ForegroundColor Cyan
+    try { pm2.cmd stop ecosystem.config.cjs | Out-Null; Start-Sleep -Seconds 2 } catch {}
     npm.cmd ci
     if ($LASTEXITCODE -ne 0) { throw "npm ci 실패" }
     npx.cmd prisma generate
     if ($LASTEXITCODE -ne 0) { throw "prisma generate 실패" }
+    $LockHash = (Get-FileHash (Join-Path $ProjectRoot "package-lock.json") -Algorithm SHA256).Hash
+    Set-Content -Path (Join-Path $ProjectRoot "node_modules\.duksanbi-lock.sha256") -Value $LockHash -Encoding ASCII -NoNewline
 
     # 5. 사용자 포털(.next) + 관리자 포털(.next-admin) 프로덕션 빌드
     Write-Host "[5/7] 프로덕션 빌드 실행 중 (사용자 포털 + 관리자 포털)..." -ForegroundColor Cyan
@@ -71,8 +74,8 @@
 
     # 6. PM2 서비스 기동 및 프로세스 목록 저장
     Write-Host "[6/7] PM2 백그라운드 서비스 기동 중 (:3000 사용자 / :3001 관리자)..." -ForegroundColor Cyan
-    pm2.cmd start ecosystem.config.cjs --update-env
-    if ($LASTEXITCODE -ne 0) { throw "pm2 start 실패" }
+    pm2.cmd startOrRestart ecosystem.config.cjs --update-env
+    if ($LASTEXITCODE -ne 0) { throw "pm2 startOrRestart 실패" }
     pm2.cmd save
     if ($LASTEXITCODE -ne 0) { throw "pm2 save 실패" }
 
@@ -92,7 +95,7 @@
         if (-not $Pm2Cmd) { $Pm2Cmd = "pm2.cmd" }
         $Action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$Pm2Cmd`" resurrect" -WorkingDirectory $ProjectRoot
         $Trigger = New-ScheduledTaskTrigger -AtStartup
-        Register-ScheduledTask -TaskName "DuksanBI_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Description "Windows 재부팅 시 DuksanBI(3000/3001) PM2 프로세스 자동 복구" -Force | Out-Null
+        Register-ScheduledTask -TaskName "DuksanBI_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Description "Windows 재부팅 시 DuksanBI(3000/3001) PM2 프로세스 자동 복구." -Force | Out-Null
         Write-Host "      방화벽 및 재부팅 자동 복구 작업(DuksanBI_PM2_AutoResurrect) 등록 완료!" -ForegroundColor Green
     } else {
         Write-Host "[7/7] (참고) 관리자 권한 PowerShell이 아니므로 방화벽/재부팅 스케줄러 등록은 건너뛰었습니다." -ForegroundColor Yellow

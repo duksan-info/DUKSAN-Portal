@@ -1,4 +1,4 @@
-﻿<# =============================================================================
+<# =============================================================================
    DuksanBI Windows 운영서버 원클릭 업데이트 배포 스크립트 (02_deploy_prod_update.ps1)
    - GitHub main 브랜치의 최신 검증 코드를 받아 빌드 성공 시에만 PM2를 재시작합니다.
    - 빌드 도중 오류가 발생하면 기존 운영 중인 서비스(:3000/:3001)는 중단되지 않습니다.
@@ -55,7 +55,7 @@
     $Pm2WasStopped = $false
     try {
         if ($NeedCleanInstall) {
-            Write-Host "[2/4] 패키지 변경(또는 초기 동기화) 감지 — Windows DLL 잠금 해제를 위해 PM2 앱을 잠시 중지합니다..." -ForegroundColor Yellow
+            Write-Host "[2/4] 패키지 변경(또는 초기 동기화) 감지 - Windows DLL 잠금 해제를 위해 PM2 앱을 잠시 중지합니다..." -ForegroundColor Yellow
             try { pm2.cmd stop ecosystem.config.cjs | Out-Null } catch {}
             $Pm2WasStopped = $true
             Start-Sleep -Seconds 2
@@ -76,7 +76,7 @@
             if ($LASTEXITCODE -ne 0) { throw "prisma generate 실패" }
             Set-Content -Path $LockHashFile -Value $CurrentLockHash -Encoding ASCII -NoNewline
         } else {
-            Write-Host "[2/4] package-lock.json 변경 없음 — npm ci 건너뛰고 Prisma Client만 점검합니다..." -ForegroundColor Green
+            Write-Host "[2/4] package-lock.json 변경 없음 - npm ci 건너뛰고 Prisma Client만 점검합니다..." -ForegroundColor Green
             npx.cmd prisma generate
             if ($LASTEXITCODE -ne 0) { throw "prisma generate 실패" }
         }
