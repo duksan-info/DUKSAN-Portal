@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
-import { requireStdCostUser } from "@/lib/stdcost-auth";
+import { requireStdCostMenuAccess } from "@/lib/stdcost-auth";
 import { ensureStdCostInfrastructure } from "./stdcost-setup";
 import type {
   StdCostVersionDto,
@@ -42,7 +42,7 @@ export type StdBomRoutingDto = {
 
 async function resolveStdCostContext() {
   // 유효한 로그인 세션이 없으면 즉시 거부 (default DB / "ADMIN" 대체 실행 금지)
-  const user = await requireStdCostUser();
+  const user = await requireStdCostMenuAccess("STDCOST_0002");
   const dbKey = user.database ?? "default";
   await ensureStdCostInfrastructure(dbKey);
   const db = getPrisma(dbKey);

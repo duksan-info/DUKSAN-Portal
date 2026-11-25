@@ -3,6 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
+import { invalidateRbacCache } from "@/lib/rbac-server";
 
 export type ErpUserSummaryItem = {
   userId: string;
@@ -385,6 +386,7 @@ export async function saveUserGroupSheetBatch(input: {
       });
     });
 
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
@@ -443,6 +445,7 @@ export async function saveGroupMenuMatrixBatch(input: {
       });
     });
 
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
@@ -509,6 +512,7 @@ export async function createPermissionGroup(data: {
       });
     });
 
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
@@ -573,6 +577,7 @@ export async function updatePermissionGroup(
       });
     });
 
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
@@ -617,6 +622,7 @@ export async function deletePermissionGroup(id: string) {
       });
     });
 
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
@@ -685,6 +691,7 @@ export async function assignUserToGroups(userId: string, groupIds: string[]) {
     });
 
     revalidatePath("/admin/users");
+    invalidateRbacCache(currentUser.database ?? "default");
     revalidatePath("/admin/permission-groups");
     revalidatePath("/user-dashboard");
     return { success: true };

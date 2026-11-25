@@ -7,6 +7,15 @@ import {
   buildThreeTierTreeFromMenus,
   normalizeProgramCode,
 } from "@/lib/menu-tree";
+import {
+  evaluateMenuAccess,
+  invalidateRbacCache,
+  loadUserPermittedMenus,
+  RBAC_FORBIDDEN_MENU_MESSAGE,
+  SYSTEM_ADMIN_GROUP_CODES,
+} from "@/lib/rbac-server";
+
+const ADMIN_CONSOLE_ONLY_CODES = new Set(["SYS_CODE_001", "PGM_SYS_CODE_001"]);
 
 export type AccessibleMenu = {
   id: string;
@@ -281,10 +290,17 @@ export async function getAccessibleMenuTree(): Promise<TreeNode[]> {
       }),
     ]);
 
-    // 4. 권한에 따른 메뉴(프로그램) 필터링 (모바일 다중배치 MOB_ 코드는 원천 프로그램 권한도 함께 인정)
+    // 4. 권한에 따른 메뉴(프로그램) 필터링 (관리자 콘솔 전용 SYS_CODE_001은 사용자 포털 노출 제외)
     const isMenuPermitted = (m: (typeof allMenus)[number]) => {
-      if (isAdmin) return true;
       const normCode = normalizeProgramCode(m.code, m.program?.programCode);
+      if (
+        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
+        (normCode && ADMIN_CONSOLE_ONLY_CODES.has(normCode.toUpperCase())) ||
+        m.path?.includes("/system/system-codes")
+      ) {
+        return false;
+      }
+      if (isAdmin) return true;
       return (
         allowedMenuIdSet.has(m.id) ||
         allowedCodeSet.has(m.code) ||
@@ -334,7 +350,18 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
         orderBy: [{ type: "asc" }, { sortOrder: "asc" }],
       });
       return allMenus
-        .filter((m) => !m.type.includes("MAIN"))
+        .filter((m) => {
+          if (m.type.includes("MAIN")) return false;
+          const norm = normalizeProgramCode(m.code, m.program?.programCode);
+          if (
+            ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
+            (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
+            m.path?.includes("/system/system-codes")
+          ) {
+            return false;
+          }
+          return true;
+        })
         .map((m) => ({
           id: m.id,
           code: m.code,
@@ -387,6 +414,14 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
     for (const p of groupPermissions) {
       const m = p.menu;
       if (!m || m.type.includes("MAIN") || m.isVisible === false) continue;
+      const norm = normalizeProgramCode(m.code, m.program?.programCode);
+      if (
+        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
+        (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
+        m.path?.includes("/system/system-codes")
+      ) {
+        continue;
+      }
       menuMap.set(m.id, {
         id: m.id,
         code: m.code,
@@ -408,6 +443,14 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
     for (const p of individualPermissions) {
       const m = p.menu;
       if (!m || m.type.includes("MAIN") || m.isVisible === false) continue;
+      const norm = normalizeProgramCode(m.code, m.program?.programCode);
+      if (
+        ADMIN_CONSOLE_ONLY_CODES.has(m.code.toUpperCase()) ||
+        (norm && ADMIN_CONSOLE_ONLY_CODES.has(norm.toUpperCase())) ||
+        m.path?.includes("/system/system-codes")
+      ) {
+        continue;
+      }
       menuMap.set(m.id, {
         id: m.id,
         code: m.code,
@@ -445,12 +488,18 @@ export async function getAccessibleMenus(): Promise<AccessibleMenu[]> {
  */
 export async function saveProgramGridRows(rows: any[]) {
   try {
-    const currentUser = (await getCurrentUser("USER")) || (await getCurrentUser("ADMIN")) || (await getCurrentUser());
+    const currentUser = await getCurrentUser();
     if (!currentUser) {
       return { success: false, error: "로그인이 필요합니다." };
     }
 
-    const db = getPrisma(currentUser.database ?? "default");
+    const dbKey = currentUser.database ?? "default";
+    const db = getPrisma(dbKey);
+
+    const permitted = await loadUserPermittedMenus(currentUser);
+    if (!evaluateMenuAccess(permitted, ["PRG_SYS_001"])) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE };
+    }
 
     const isSuperAdmin =
       currentUser.userId?.toLowerCase() === "admin" ||
@@ -462,11 +511,8 @@ export async function saveProgramGridRows(rows: any[]) {
           userId: currentUser.userId || currentUser.id,
           group: {
             OR: [
-              { code: "GRP_SYSTEM" },
-              { code: "GRP_ADMIN" },
-              { code: "ADMIN" },
+              { code: { in: [...SYSTEM_ADMIN_GROUP_CODES] } },
               { code: { startsWith: "GRP_ADMIN_" } },
-              { description: { contains: "관리자 콘솔" } },
             ],
           },
         },
@@ -504,6 +550,7 @@ export async function saveProgramGridRows(rows: any[]) {
       }
     });
 
+    invalidateRbacCache(dbKey);
     const { revalidatePath } = await import("next/cache");
     revalidatePath("/user-dashboard");
     revalidatePath("/admin/menus");

@@ -4,7 +4,6 @@ import { useState, useMemo, useEffect } from "react";
 import { ErpSidebar } from "./erp-sidebar";
 import { ErpTabSheet } from "./erp-tab-sheet";
 import { ProgramManagementScreen } from "./screens/program-management-screen";
-import { SystemCodesScreen } from "@/components/admin/screens/system-codes-screen";
 import { NoticeScreen } from "./screens/notice-screen";
 import { HomeScreen } from "./screens/home-screen";
 import { ErpTab, AccessibleMenu, RecentScreenItem, FavoriteScreenItem, FavoriteFolder, TreeNode } from "./types";
@@ -896,13 +895,31 @@ export function ErpWorkspace({
                     {/* 프로그램명 수정 화면 */}
                     {effCode === "PRG_SYS_001" && <ProgramManagementScreen menus={menus} />}
 
-                    {/* 시스템 정의 코드 화면 */}
+                    {/* 시스템 정의 코드 화면 — 관리자 콘솔(:3001) 완전 전용 차단 안내 */}
                     {(effCode === "SYS_CODE_001" ||
                       effCode === "PGM_SYS_CODE_001" ||
                       tab.path?.includes("system-codes") ||
                       tab.title.includes("시스템 정의 코드")) && (
-                      <div className="h-full overflow-y-auto p-3 bg-gray-50">
-                        <SystemCodesScreen />
+                      <div className="h-full flex items-center justify-center p-4 md:p-8 bg-gray-50">
+                        <div className="bg-white p-6 md:p-8 rounded-xl border border-rose-200 shadow-md text-center max-w-md space-y-4">
+                          <div className="size-12 bg-rose-50 text-rose-600 rounded-full flex items-center justify-center mx-auto border border-rose-200">
+                            <Lock className="size-6" />
+                          </div>
+                          <div>
+                            <h3 className="text-base font-bold text-gray-900">
+                              관리자 콘솔(:3001) 전용 기능
+                            </h3>
+                            <p className="text-xs text-gray-500 mt-1.5 leading-relaxed">
+                              <strong>[시스템 정의 코드]</strong>는 사용자 포털(:3000)에서 조회 및 수정할 수 없으며, 시스템 관리자 콘솔(<span className="font-mono text-purple-600">:3001</span>)에서만 접근할 수 있습니다.
+                            </p>
+                          </div>
+                          <button
+                            onClick={() => handleCloseTab(tab.id)}
+                            className="px-4 py-2 bg-rose-600 text-white rounded-lg text-xs font-semibold hover:bg-rose-700 transition-colors w-full cursor-pointer"
+                          >
+                            현재 탭 닫기
+                          </button>
+                        </div>
                       </div>
                     )}
 

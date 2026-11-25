@@ -1,3 +1,4 @@
+import { requirePageMenuPermission } from "@/lib/rbac-server";
 import { DefaultDashboard } from "./_components/default-dashboard";
 import { ComingSoon } from "./_components/coming-soon";
 import { SalesDashboard } from "./_components/sales-dashboard";
@@ -11,11 +12,13 @@ type Props = {
 
 export default async function UserDashboardPage({ searchParams }: Props) {
   const params = await searchParams;
-  const activeMenu = params?.menu;
+  const activeMenu = params?.menu?.trim();
 
-  if (!activeMenu) {
+  if (!activeMenu || activeMenu === "HOME") {
     return <DefaultDashboard />;
   }
+
+  await requirePageMenuPermission(activeMenu);
 
   if (activeMenu === "PERFORMANCE") {
     return <PerformanceDashboard />;

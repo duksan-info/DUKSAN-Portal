@@ -4,6 +4,11 @@ import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
 import { serializeBigInt } from "@/lib/serialize";
+import {
+  evaluateMenuAccess,
+  loadUserPermittedMenus,
+  RBAC_FORBIDDEN_MENU_MESSAGE,
+} from "@/lib/rbac-server";
 
 export type FinancialPositionInput = {
   yearMonth: string;
@@ -17,11 +22,43 @@ export type FinancialPositionInput = {
   notes?: string;
 };
 
+const FINANCIAL_POSITION_READ_CODES = [
+  "SIDE_SUB_BALANCE_SHEET",
+  "P_FIN_POS_01",
+  "SIDE_SUB_FINANCIAL_POSITION_INPUT",
+  "P_FIN_POS_02",
+] as const;
+
+const FINANCIAL_POSITION_READ_PATHS = [
+  "/user-dashboard/settlement/financial-position",
+  "/user-dashboard/settlement/financial-position-input",
+] as const;
+
+const FINANCIAL_POSITION_WRITE_CODES = [
+  "SIDE_SUB_FINANCIAL_POSITION_INPUT",
+  "P_FIN_POS_02",
+] as const;
+
+const FINANCIAL_POSITION_WRITE_PATHS = [
+  "/user-dashboard/settlement/financial-position-input",
+] as const;
+
 export async function getFinancialPositionsByYear(year: string) {
   try {
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        FINANCIAL_POSITION_READ_CODES,
+        FINANCIAL_POSITION_READ_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE, data: [] };
     }
 
     const db = await getSessionPrisma();
@@ -51,6 +88,17 @@ export async function saveBulkFinancialPositions(items: FinancialPositionInput[]
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, error: "로그인이 필요합니다." };
+    }
+
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        FINANCIAL_POSITION_WRITE_CODES,
+        FINANCIAL_POSITION_WRITE_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE };
     }
 
     const db = await getSessionPrisma();

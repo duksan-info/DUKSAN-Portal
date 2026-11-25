@@ -1,7 +1,6 @@
 "use server";
 
-import { getPrisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import { verifyMenuPermission } from "@/lib/rbac-server";
 
 export type OlapTestFilter = {
   year?: string;
@@ -11,12 +10,15 @@ export type OlapTestFilter = {
 };
 
 /**
- * OLAP 다차원 분석 데이터 조회 (서버 액션)
+ * OLAP 다차원 분석 데이터 조회 (서버 액션 — OLAP_TEST 메뉴 권한 검증 필수)
  */
 export async function getOlapTestData(filter?: OlapTestFilter) {
-  const currentUser = await getCurrentUser();
-  if (!currentUser) {
-    return { success: false, error: "인증되지 않은 사용자입니다." };
+  const perm = await verifyMenuPermission(
+    ["OLAP_TEST", "SIDE_SUB_OLAP_TEST", "PGM_OLAP_TEST"],
+    { allowedPaths: ["/user-dashboard/lab/olap-test"] }
+  );
+  if (!perm.ok) {
+    return { success: false, error: perm.error };
   }
 
   // 추후 SQL Server Cube 쿼리 또는 Stored Procedure 연동 가능

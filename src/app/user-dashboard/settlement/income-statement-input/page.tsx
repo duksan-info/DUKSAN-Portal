@@ -1,4 +1,5 @@
 import { Metadata } from "next";
+import { requirePageMenuPermission } from "@/lib/rbac-server";
 import { IncomeStatementForm } from "./income-statement-form";
 
 export const metadata: Metadata = {
@@ -6,7 +7,12 @@ export const metadata: Metadata = {
   description: "월별 손익계산서를 입력하고 관리합니다.",
 };
 
-export default function IncomeStatementInputPage() {
+export default async function IncomeStatementInputPage() {
+  await requirePageMenuPermission(
+    ["SIDE_SUB_INCOME_STATEMENT_INPUT", "P_FIN_INC_02"],
+    { allowedPaths: ["/user-dashboard/settlement/income-statement-input"] }
+  );
+
   return (
     <div className="max-w-5xl mx-auto py-8 px-4 sm:px-6 lg:px-8 space-y-6">
       <div className="flex flex-col space-y-2">

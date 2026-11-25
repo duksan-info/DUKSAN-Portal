@@ -2,7 +2,12 @@
 
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
-import { getCurrentUser } from "@/lib/auth";
+import {
+  assertAdminDatabaseAccess,
+  requireAdminPortalSession,
+  RbacAuthError,
+  RBAC_ADMIN_ONLY_MESSAGE,
+} from "@/lib/rbac-server";
 
 export type SysCodeMajorDTO = {
   majorCode: string;
@@ -68,6 +73,9 @@ const initializingMap = new Map<string, Promise<void>>();
 const SYSCODE_VERSION = "v20261119_syscode_init";
 
 export async function ensureSystemCodeInfrastructure(dbKey: string = "default") {
+  // 관리자 콘솔(:3001) ADMIN 세션 및 대상 DB 일치 여부를 최우선 검증 (비인증·일반 USER 차단)
+  await assertAdminDatabaseAccess(dbKey);
+
   const cacheKey = `${dbKey}:${SYSCODE_VERSION}`;
   if (initializedDbs.has(cacheKey)) return;
 
@@ -228,65 +236,13 @@ export async function ensureSystemCodeInfrastructure(dbKey: string = "default") 
         }
       }
 
-      // 프로그램 카탈로그(DuksanBI_Program / DuksanBI_Menu)에 '시스템 정의 코드' 등록 보장
-      await db.program.upsert({
-        where: { programCode: "SYS_CODE_001" },
-        update: {
-          programName: "시스템 정의 코드",
-          category: "system",
-          path: "/user-dashboard/system/system-codes",
-          icon: "Settings",
-          isActive: true,
-        },
-        create: {
-          programId: "PGM_SYS_CODE_001",
-          programCode: "SYS_CODE_001",
-          programName: "시스템 정의 코드",
-          category: "system",
-          path: "/user-dashboard/system/system-codes",
-          icon: "Settings",
-          isActive: true,
-        },
-      });
-
-      const existingSysMenu = await db.menu.findUnique({
-        where: { code: "SYS_CODE_001" },
-      });
-      if (!existingSysMenu) {
-        const refSys = await db.menu.findFirst({
-          where: { code: "PRG_SYS_001" },
-        });
-        const createdMenu = await db.menu.create({
-          data: {
-            code: "SYS_CODE_001",
-            name: "시스템 정의 코드",
-            type: refSys?.parentId || refSys?.processId ? "SIDE_SUB" : "PROGRAM",
-            category: "system",
-            parentId: refSys?.parentId || null,
-            path: "/user-dashboard/system/system-codes",
-            icon: "Settings",
-            sortOrder: (refSys?.sortOrder ?? 1) + 1,
-            functionId: refSys?.functionId || null,
-            processId: refSys?.processId || null,
-            programId: "PGM_SYS_CODE_001",
-            isVisible: true,
-          },
-        });
-
-        const adminGroups = await db.permissionGroup.findMany({
-          where: { code: { in: ["GRP_SYSTEM", "GRP_ADMIN", "ADMIN"] } },
-          select: { id: true },
-        });
-        for (const g of adminGroups) {
-          await db.groupMenuPermission
-            .upsert({
-              where: { groupId_menuId: { groupId: g.id, menuId: createdMenu.id } },
-              update: {},
-              create: { groupId: g.id, menuId: createdMenu.id },
-            })
-            .catch(() => {});
-        }
-      }
+      // 시스템 정의 코드는 관리자 콘솔(:3001) 전용이므로 사용자 포털(:3000) 메뉴에 노출되지 않도록 비노출 처리
+      await db.menu
+        .updateMany({
+          where: { code: "SYS_CODE_001" },
+          data: { isVisible: false },
+        })
+        .catch(() => {});
 
       initializedDbs.add(cacheKey);
     } catch (err) {
@@ -301,19 +257,15 @@ export async function ensureSystemCodeInfrastructure(dbKey: string = "default") 
 }
 
 /**
- * 시스템 정의 코드 전체 조회 (대분류 + 소분류)
+ * 시스템 정의 코드 전체 조회 (대분류 + 소분류) — 관리자 콘솔(:3001) ADMIN 세션 전용
  */
 export async function getSystemCodesData(): Promise<{
   majors: SysCodeMajorDTO[];
   minors: SysCodeMinorDTO[];
 }> {
-  const user =
-    (await getCurrentUser("ADMIN")) ||
-    (await getCurrentUser("USER")) ||
-    (await getCurrentUser());
-  if (!user) return { majors: [], minors: [] };
+  const adminUser = await requireAdminPortalSession();
 
-  const dbKey = user.database ?? "default";
+  const dbKey = adminUser.database ?? "default";
   await ensureSystemCodeInfrastructure(dbKey);
   const db = getPrisma(dbKey);
 
@@ -354,16 +306,11 @@ export async function getSystemCodesData(): Promise<{
 }
 
 /**
- * [프로그램 등록 관리]의 '전체 업무 구분' 목록을 시스템 정의 코드(1001: 업무구분)에서 실시간 조회
+ * [프로그램 등록 관리]의 '전체 업무 구분' 목록을 시스템 정의 코드(1001: 업무구분)에서 실시간 조회 — 관리자 콘솔(:3001) 전용
  */
-export async function getProgramModuleCategories(
-  dbKeyOverride?: string
-): Promise<DynamicModuleCategoryDTO[]> {
-  const user =
-    (await getCurrentUser("ADMIN")) ||
-    (await getCurrentUser("USER")) ||
-    (await getCurrentUser());
-  const dbKey = dbKeyOverride || user?.database || "default";
+export async function getProgramModuleCategories(): Promise<DynamicModuleCategoryDTO[]> {
+  const adminUser = await requireAdminPortalSession();
+  const dbKey = adminUser.database ?? "default";
 
   await ensureSystemCodeInfrastructure(dbKey);
   const db = getPrisma(dbKey);
@@ -403,7 +350,7 @@ export async function getProgramModuleCategories(
 }
 
 /**
- * 시스템 정의 코드 시트 일괄 저장 (대분류 신규/수정 + 소분류 신규/수정)
+ * 시스템 정의 코드 시트 일괄 저장 (대분류 신규/수정 + 소분류 신규/수정) — 관리자 콘솔(:3001) ADMIN 세션 전용
  */
 export async function saveSystemCodeSheetBatch(input: {
   upsertedMajors?: Array<{
@@ -425,12 +372,14 @@ export async function saveSystemCodeSheetBatch(input: {
     isActive: boolean;
   }>;
 }) {
-  const currentUser =
-    (await getCurrentUser("ADMIN")) ||
-    (await getCurrentUser("USER")) ||
-    (await getCurrentUser());
-  if (!currentUser) {
-    return { success: false, error: "로그인이 필요합니다." };
+  let currentUser;
+  try {
+    currentUser = await requireAdminPortalSession();
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof RbacAuthError ? err.message : RBAC_ADMIN_ONLY_MESSAGE,
+    };
   }
 
   const majors = input.upsertedMajors || [];
@@ -548,18 +497,20 @@ export async function saveSystemCodeSheetBatch(input: {
 }
 
 /**
- * 시스템 정의 코드 행 삭제 (선택 소분류 또는 대분류 삭제)
+ * 시스템 정의 코드 행 삭제 (선택 소분류 또는 대분류 삭제) — 관리자 콘솔(:3001) ADMIN 세션 전용
  */
 export async function deleteSystemCodeRows(input: {
   minorIds?: string[];
   majorCodeToDelete?: string;
 }) {
-  const currentUser =
-    (await getCurrentUser("ADMIN")) ||
-    (await getCurrentUser("USER")) ||
-    (await getCurrentUser());
-  if (!currentUser) {
-    return { success: false, error: "로그인이 필요합니다." };
+  let currentUser;
+  try {
+    currentUser = await requireAdminPortalSession();
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof RbacAuthError ? err.message : RBAC_ADMIN_ONLY_MESSAGE,
+    };
   }
 
   if (input.majorCodeToDelete === "1001") {

@@ -1,15 +1,9 @@
-import { Metadata } from "next";
-import { SystemCodesScreen } from "@/components/admin/screens/system-codes-screen";
+import { redirect } from "next/navigation";
 
-export const metadata: Metadata = {
-  title: "DuksanBI-시스템 정의 코드",
-};
-
+/**
+ * 시스템 정의 코드(SYS_CODE_001)는 관리자 콘솔(:3001) 전용이므로
+ * 사용자 포털(:3000)에서 직접 URL로 접근 시 차단하고 대시보드 홈으로 리다이렉트합니다.
+ */
 export default function UserSystemCodesPage() {
-  return (
-    <div className="h-full w-full p-2.5 overflow-y-auto bg-gray-50">
-      <SystemCodesScreen />
-    </div>
-  );
+  redirect("/user-dashboard?error=admin_only");
 }
-

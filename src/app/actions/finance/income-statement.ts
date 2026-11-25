@@ -3,6 +3,11 @@
 import { revalidatePath } from "next/cache";
 import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
+import {
+  evaluateMenuAccess,
+  loadUserPermittedMenus,
+  RBAC_FORBIDDEN_MENU_MESSAGE,
+} from "@/lib/rbac-server";
 
 export type IncomeStatementInput = {
   yearMonth: string;
@@ -14,11 +19,31 @@ export type IncomeStatementInput = {
   notes?: string;
 };
 
+const INCOME_STATEMENT_WRITE_CODES = [
+  "SIDE_SUB_INCOME_STATEMENT_INPUT",
+  "P_FIN_INC_02",
+] as const;
+
+const INCOME_STATEMENT_WRITE_PATHS = [
+  "/user-dashboard/settlement/income-statement-input",
+] as const;
+
 export async function saveIncomeStatement(data: IncomeStatementInput) {
   try {
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, error: "로그인이 필요합니다." };
+    }
+
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        INCOME_STATEMENT_WRITE_CODES,
+        INCOME_STATEMENT_WRITE_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE };
     }
 
     const db = await getSessionPrisma();
@@ -68,8 +93,18 @@ export async function saveBulkIncomeStatements(items: IncomeStatementInput[]) {
       return { success: false, error: "로그인이 필요합니다." };
     }
 
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        INCOME_STATEMENT_WRITE_CODES,
+        INCOME_STATEMENT_WRITE_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE };
+    }
+
     const db = await getSessionPrisma();
-    // Run all upserts in a transaction
     await db.$transaction(
       items.map((data) => {
         const grossProfit = data.revenue - data.cogs;

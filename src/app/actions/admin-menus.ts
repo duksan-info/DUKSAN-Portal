@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { enrichMenusWithThreeTier, type EnrichedMenuItem } from "@/lib/menu-tree";
+import { invalidateRbacCache } from "@/lib/rbac-server";
 
 export async function getMenus(): Promise<EnrichedMenuItem[]> {
   const currentUser = await getCurrentUser("ADMIN");
@@ -375,6 +376,7 @@ export async function saveUserPermissions(userId: string, menuIds: string[]) {
       });
     }
 
+    invalidateRbacCache(currentUser.database ?? "default", userId);
     revalidatePath("/admin/users");
     revalidatePath("/user-dashboard");
     return { success: true };

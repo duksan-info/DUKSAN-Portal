@@ -3,12 +3,40 @@
 import { getCurrentUser } from "@/lib/auth";
 import { getSessionPrisma } from "@/lib/db";
 import { serializeBigInt } from "@/lib/serialize";
+import {
+  evaluateMenuAccess,
+  loadUserPermittedMenus,
+  RBAC_FORBIDDEN_MENU_MESSAGE,
+} from "@/lib/rbac-server";
+
+const INCOME_STATEMENT_READ_CODES = [
+  "SIDE_SUB_INCOME_STATEMENT",
+  "P_FIN_INC_01",
+  "SIDE_SUB_INCOME_STATEMENT_INPUT",
+  "P_FIN_INC_02",
+] as const;
+
+const INCOME_STATEMENT_READ_PATHS = [
+  "/user-dashboard/settlement/income-statement",
+  "/user-dashboard/settlement/income-statement-input",
+] as const;
 
 export async function getIncomeStatementsByYear(year: string) {
   try {
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        INCOME_STATEMENT_READ_CODES,
+        INCOME_STATEMENT_READ_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE, data: [] };
     }
 
     const db = await getSessionPrisma();
@@ -38,6 +66,17 @@ export async function getAllIncomeStatements() {
     const user = await getCurrentUser();
     if (!user) {
       return { success: false, error: "로그인이 필요합니다.", data: [] };
+    }
+
+    const permitted = await loadUserPermittedMenus(user);
+    if (
+      !evaluateMenuAccess(
+        permitted,
+        INCOME_STATEMENT_READ_CODES,
+        INCOME_STATEMENT_READ_PATHS
+      )
+    ) {
+      return { success: false, error: RBAC_FORBIDDEN_MENU_MESSAGE, data: [] };
     }
 
     const db = await getSessionPrisma();

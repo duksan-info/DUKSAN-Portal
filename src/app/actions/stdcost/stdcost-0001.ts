@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
-import { requireStdCostUser } from "@/lib/stdcost-auth";
+import { requireStdCostMenuAccess } from "@/lib/stdcost-auth";
 import { ensureStdCostInfrastructure } from "./stdcost-setup";
 
 export type StdCostVersionDto = {
@@ -64,9 +64,11 @@ export type StdBatchJobLogDto = {
   executedAt: string;
 };
 
-async function resolveStdCostContext() {
-  // 유효한 로그인 세션이 없으면 즉시 거부 (default DB / "ADMIN" 대체 실행 금지)
-  const user = await requireStdCostUser();
+async function resolveStdCostContext(
+  programCodes: string | readonly string[] = "STDCOST_0001"
+) {
+  // 유효한 로그인 세션 및 해당 표준원가 화면 메뉴 권한(RBAC) 검증
+  const user = await requireStdCostMenuAccess(programCodes);
   const dbKey = user.database ?? "default";
   await ensureStdCostInfrastructure(dbKey, true);
   const db = getPrisma(dbKey);
@@ -857,7 +859,7 @@ export async function importErpTdaItemsToVersion(params: {
     stdUnitPriceKrw?: number;
   }>;
 }): Promise<{ success: boolean; importedCount: number; error?: string }> {
-  const { db } = await resolveStdCostContext();
+  const { db } = await resolveStdCostContext(["STDCOST_0001", "STDCOST_0005"]);
 
   try {
     const verRows = await db.$queryRaw<any[]>`
