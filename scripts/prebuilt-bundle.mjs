@@ -253,7 +253,13 @@ function publishRuntimeBranch(commitMessage = 'DuksanBI runtime release') {
       const d = path.join(RUNTIME_PUBLISH_DIR, ...rel.split('/'));
       if (fs.existsSync(s)) {
         fs.mkdirSync(path.dirname(d), { recursive: true });
-        fs.copyFileSync(s, d);
+        if (rel.endsWith('.ps1')) {
+          // 운영서버 Windows PowerShell 5.1 한글 깨짐 방지를 위해 발행본에만 UTF-8 BOM 자동 부착
+          const txt = fs.readFileSync(s, 'utf8').replace(/^\uFEFF/, '');
+          fs.writeFileSync(d, '\uFEFF' + txt, 'utf8');
+        } else {
+          fs.copyFileSync(s, d);
+        }
       }
     }
 
