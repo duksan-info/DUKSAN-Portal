@@ -477,6 +477,15 @@ const arg1 = process.argv[3];
       case 'activate-slot':
         activateSlot(arg1);
         break;
+      case 'pm2-flags': {
+        const raw = execFileSync('cmd.exe', ['/c', 'pm2.cmd', 'jlist'], { encoding: 'utf8' });
+        const startIdx = raw.indexOf('[');
+        const list = startIdx >= 0 ? JSON.parse(raw.slice(startIdx)) : [];
+        const hasLegacy = list.some((p) => p.name === 'duksanbi-user' || p.name === 'duksanbi-admin');
+        const gw = list.some((p) => p.name === 'duksanbi-gateway' && p.pm2_env && p.pm2_env.status === 'online');
+        process.stdout.write(JSON.stringify({ hasLegacy, gw }));
+        break;
+      }
       default:
         console.error(`알 수 없는 명령입니다: ${cmd}`);
         process.exit(1);

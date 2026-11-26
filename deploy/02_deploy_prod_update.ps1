@@ -168,9 +168,10 @@
     node .\scripts\prebuilt-bundle.mjs activate-slot $TargetSlot
     if ($LASTEXITCODE -ne 0) { throw "슬롯 활성화 상태 기록 실패" }
 
-    $Pm2Json = pm2.cmd jlist | ConvertFrom-Json
-    $HasLegacyApps = @($Pm2Json | Where-Object { $_.name -eq "duksanbi-user" -or $_.name -eq "duksanbi-admin" }).Count -gt 0
-    $GatewayOnline = @($Pm2Json | Where-Object { $_.name -eq "duksanbi-gateway" -and $_.pm2_env.status -eq "online" }).Count -gt 0
+    # PowerShell 5.1 ConvertFrom-Json은 PM2 env의 대소문자 키(username/USERNAME) 충돌이 발생하므로 Node 파서 사용
+    $Pm2Flags = (node .\scripts\prebuilt-bundle.mjs pm2-flags) | ConvertFrom-Json
+    $HasLegacyApps = [bool]$Pm2Flags.hasLegacy
+    $GatewayOnline = [bool]$Pm2Flags.gw
 
     if ($HasLegacyApps) {
         Write-Host "      기존 단일 모드 프로세스를 무중단 게이트웨이 구조로 전환합니다..." -ForegroundColor Yellow
