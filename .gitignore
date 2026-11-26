@@ -5,8 +5,11 @@ node_modules
 .next
 .next-admin
 .prebuilt-stage
+.runtime-publish
 .slots
 .bg-active-slot.json
+deploy/prebuilt-dist.tar.gz
+deploy/prebuilt-manifest.json
 out
 
 # production

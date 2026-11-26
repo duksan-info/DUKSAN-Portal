@@ -59,32 +59,20 @@
         Write-Host "[3/7] PM2 설치 확인 완료" -ForegroundColor Green
     }
 
-    # 4. 의존성 설치 및 Prisma 클라이언트 생성 (기존 실행 중인 PM2/Node DLL 잠금 해제 후 설치)
-    Write-Host "[4/7] 패키지 설치(npm ci) 및 Prisma Client 생성 중..." -ForegroundColor Cyan
+    # 4. 의존성 설치 (무소스 런타임 패키지 기준)
+    Write-Host "[4/7] 런타임 패키지 설치(npm ci) 중..." -ForegroundColor Cyan
     try { pm2.cmd stop ecosystem.config.cjs | Out-Null; Start-Sleep -Seconds 2 } catch {}
     npm.cmd ci
     if ($LASTEXITCODE -ne 0) { throw "npm ci 실패" }
-    npx.cmd prisma generate
-    if ($LASTEXITCODE -ne 0) { throw "prisma generate 실패" }
     $LockHash = (Get-FileHash (Join-Path $ProjectRoot "package-lock.json") -Algorithm SHA256).Hash
     Set-Content -Path (Join-Path $ProjectRoot "node_modules\.duksanbi-lock.sha256") -Value $LockHash -Encoding ASCII -NoNewline
 
-    # 5. 초기 Slot A 배포 산출물 준비 (선빌드 패키지 우선 사용, 없으면 직접 빌드)
-    Write-Host "[5/7] 초기 Blue-Green 슬롯(Slot A) 준비 중..." -ForegroundColor Cyan
-    $UsePrebuilt = $false
-    if (Test-Path ".\scripts\prebuilt-bundle.mjs") {
-        node .\scripts\prebuilt-bundle.mjs verify
-        if ($LASTEXITCODE -eq 0) { $UsePrebuilt = $true }
-    }
-    if ($UsePrebuilt) {
-        node .\scripts\prebuilt-bundle.mjs prepare-slot a
-        if ($LASTEXITCODE -ne 0) { throw "Slot A 선빌드 준비 실패" }
-    } else {
-        npm.cmd run build
-        if ($LASTEXITCODE -ne 0) { throw "프로덕션 빌드(npm run build) 실패" }
-        node .\scripts\prebuilt-bundle.mjs prepare-slot a --from-local
-        if ($LASTEXITCODE -ne 0) { throw "Slot A 로컬 빌드 준비 실패" }
-    }
+    # 5. 초기 Slot A 무소스 실행본 준비
+    Write-Host "[5/7] 초기 Blue-Green 슬롯(Slot A) 무소스 실행본 준비 중..." -ForegroundColor Cyan
+    node .\scripts\prebuilt-bundle.mjs verify
+    if ($LASTEXITCODE -ne 0) { throw "런타임 패키지 검증 실패" }
+    node .\scripts\prebuilt-bundle.mjs prepare-slot a
+    if ($LASTEXITCODE -ne 0) { throw "Slot A 실행본 준비 실패" }
     node .\scripts\prebuilt-bundle.mjs activate-slot a
 
     # 6. 무중단 게이트웨이(:3000/:3001) + Slot A 워커(:3100/:3101) 기동 및 저장

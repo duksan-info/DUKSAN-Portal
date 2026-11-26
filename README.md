@@ -197,15 +197,16 @@ DB_OPTIONS="default:덕산 BI (DUKSAN)"
 상세 구축 매뉴얼은 `deploy/README_WINDOWS_DEPLOY.md`에 정리되어 있습니다.
 
 ### 1. 최초 1회 Windows 운영서버 구축 (관리자 권한 PowerShell)
+운영서버에는 원본 소스(`src/`, `prisma/`, SQL)가 전혀 없는 **`prod-runtime` 전용 브랜치**만 단일 커밋(`--depth 1`)으로 복제합니다.
 ```powershell
-# 1) 소스 복제 및 운영 전용 .env 작성
+# 1) 무소스 실행 전용 브랜치(prod-runtime)만 복제 및 운영 전용 .env 작성
 cd C:\
-git clone https://github.com/duksan-info/DuksanBI.git
+git clone --branch prod-runtime --single-branch --depth 1 https://github.com/duksan-info/DuksanBI.git
 cd C:\DuksanBI
 copy .env.production.example .env
 notepad .env   # 운영 DB(DUKSAN) 접속정보 및 AUTH_SECRET 입력
 
-# 2) 원클릭 초기 구축 (PM2 설치 + 프로덕션 빌드 + 서비스 기동 + 방화벽 3000/3001 등록 + 재부팅 자동시작)
+# 2) 원클릭 초기 구축 (PM2 설치 + 무중단 게이트웨이 & Slot A 기동 + 방화벽 3000/3001 + 재부팅 자동시작)
 powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ```
 

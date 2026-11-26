@@ -1,14 +1,9 @@
 ﻿<# =============================================================================
-   DuksanBI 통합 릴리즈 스크립트 (03_release_to_live.ps1)
-   - 개발 PC에서 고성능으로 프로덕션 선(先)빌드 및 패키징(prebuilt-dist.tar.gz)을 수행하여
-     운영서버는 빌드 없이 3~5초 만에 고속 무중단 배포할 수 있도록 정식 릴리즈합니다.
-
-   실행 단계:
-     1) TypeScript 정적 검증 (npm run typecheck)
-     2) 개발 PC 프로덕션 선빌드 및 압축 패키징 (npm run build:pack -> deploy/prebuilt-dist.tar.gz)
-     3) Git 릴리즈 커밋 생성 (선빌드 패키지 포함)
-     4) DUKSANTEST1 ➔ LIVE(DUKSAN) 스키마·SP·메뉴·코드 안전 이관 (npm run db:promote-live)
-     5) Git 릴리즈 태그(vYYYY.MM.DD-HHMM) 생성 및 origin/main Push
+   DuksanBI 통합 정식 릴리즈 스크립트 (03_release_to_live.ps1)
+   - 개발 PC에서 프로덕션 선(先)빌드 및 무소스(소스맵 제거) 패키징을 수행한 뒤:
+     1) 개발용 원본 소스는 origin/main 브랜치에 커밋·태그 Push
+     2) DUKSANTEST1 ➔ LIVE(DUKSAN) DB 스키마·SP·메뉴·코드 안전 이관
+     3) 운영서버 전용 무소스 실행본만 origin/prod-runtime 브랜치에 단독 발행
 
    실행 방법:
      npm run release:live
@@ -39,51 +34,51 @@ Write-Host "[1/5] TypeScript 코드 무결성 검증(typecheck) 실행 중..." -
 npm.cmd run typecheck
 if ($LASTEXITCODE -ne 0) { throw "TypeScript 검증(typecheck)에 실패하여 릴리즈를 중단합니다." }
 
-# 2. 개발 PC에서 프로덕션 선(先)빌드 및 배포용 압축 아티팩트 생성
-Write-Host "[2/5] 개발 PC 프로덕션 선빌드 및 배포 아티팩트 패키징(build:pack) 실행 중..." -ForegroundColor Cyan
+# 2. 개발 PC 프로덕션 선빌드 및 무소스(소스맵 제거) 런타임 패키징
+Write-Host "[2/5] 개발 PC 무소스 런타임 선빌드 패키징(build:pack) 실행 중..." -ForegroundColor Cyan
 $PrevAppEnv = $env:APP_ENV
 $PrevNextPublicAppEnv = $env:NEXT_PUBLIC_APP_ENV
 try {
     $env:APP_ENV = "production"
     $env:NEXT_PUBLIC_APP_ENV = "production"
     npm.cmd run build:pack
-    if ($LASTEXITCODE -ne 0) { throw "프로덕션 선빌드 및 패키징(build:pack)에 실패하여 릴리즈를 중단합니다." }
+    if ($LASTEXITCODE -ne 0) { throw "프로덕션 선빌드 및 패키징(build:pack) 실패" }
 } finally {
     $env:APP_ENV = $PrevAppEnv
     $env:NEXT_PUBLIC_APP_ENV = $PrevNextPublicAppEnv
 }
 
-# 3. 소스코드 및 선빌드 아티팩트 커밋
+# 3. 개발용 원본 소스(main) 커밋 및 태그 Push
+Write-Host "[3/5] 개발 소스 브랜치(origin/main) 커밋 및 태그 동기화 중..." -ForegroundColor Cyan
 $GitStatus = git status --porcelain
 if ($GitStatus) {
-    Write-Host "[3/5] 변경된 소스코드 및 선빌드 패키지 커밋 중..." -ForegroundColor Cyan
     git add -A
     if ($LASTEXITCODE -ne 0) { throw "git add 실패" }
     git commit -m "release($ReleaseTag): $Message"
     if ($LASTEXITCODE -ne 0) { throw "git commit 실패" }
-} else {
-    Write-Host "[3/5] 워킹 트리 클린 상태 확인 완료" -ForegroundColor Green
 }
+git tag -a $ReleaseTag -m $Message
+if ($LASTEXITCODE -ne 0) { throw "Git 태그 생성 실패" }
+git pull --rebase origin main
+if ($LASTEXITCODE -ne 0) { throw "git pull --rebase 실패" }
+git push origin main --follow-tags
+if ($LASTEXITCODE -ne 0) { throw "git push origin main 실패" }
 
 # 4. DUKSANTEST1 -> LIVE(DUKSAN) DB 스키마·SP·메타데이터 안전 이관
 Write-Host "[4/5] DUKSANTEST1 검증 내역을 LIVE(DUKSAN) DB에 안전 반영 중..." -ForegroundColor Cyan
 npm.cmd run db:promote-live
 if ($LASTEXITCODE -ne 0) { throw "LIVE DB 안전 이관(db:promote-live) 중 오류가 발생하여 중단합니다." }
 
-# 5. Git 릴리즈 태그 생성 및 원격(origin/main) Push
-Write-Host "[5/5] Git 릴리즈 태그($ReleaseTag) 생성 및 origin/main 동기화 중..." -ForegroundColor Cyan
-git tag -a $ReleaseTag -m $Message
-if ($LASTEXITCODE -ne 0) { throw "Git 태그 생성 실패" }
-git pull --rebase origin main
-if ($LASTEXITCODE -ne 0) { throw "git pull --rebase 실패" }
-git push origin main --follow-tags
-if ($LASTEXITCODE -ne 0) { throw "git push 실패" }
+# 5. 운영서버 전용 무소스(Zero-Source) 브랜치(origin/prod-runtime) 발행
+Write-Host "[5/5] 운영서버 전용 무소스 브랜치(origin/prod-runtime) 발행 중..." -ForegroundColor Cyan
+node .\scripts\prebuilt-bundle.mjs publish-runtime "runtime($ReleaseTag): $Message"
+if ($LASTEXITCODE -ne 0) { throw "prod-runtime 브랜치 발행 실패" }
 
 Write-Host ""
 Write-Host "==========================================================" -ForegroundColor Green
-Write-Host "  릴리즈($ReleaseTag) 완료!" -ForegroundColor Green
-Write-Host "  - 개발 PC 선빌드 아티팩트(deploy/prebuilt-dist.tar.gz) 생성 완료" -ForegroundColor White
-Write-Host "  - LIVE DB(DUKSAN) 스키마·SP·메뉴·코드 반영 완료" -ForegroundColor White
-Write-Host "  - GitHub main 브랜치 및 태그($ReleaseTag) 동기화 완료" -ForegroundColor White
-Write-Host "  - Windows 운영서버에서 .\deploy\02_deploy_prod_update.ps1 실행 시 빌드 없이 3~5초 만에 반영됩니다." -ForegroundColor Yellow
+Write-Host "  정식 릴리즈($ReleaseTag) 완료!" -ForegroundColor Green
+Write-Host "  - 개발 소스: origin/main 반영 완료" -ForegroundColor White
+Write-Host "  - 무소스 실행본: origin/prod-runtime 발행 완료 (원본 소스·소스맵 0개)" -ForegroundColor White
+Write-Host "  - LIVE DB(DUKSAN): 스키마·SP·메뉴·코드 반영 완료" -ForegroundColor White
+Write-Host "  - 운영서버에서 .\deploy\02_deploy_prod_update.ps1 실행 시 무중단 반영됩니다." -ForegroundColor Yellow
 Write-Host "==========================================================" -ForegroundColor Green

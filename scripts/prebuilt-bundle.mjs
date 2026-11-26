@@ -4,15 +4,16 @@ import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 
 /**
- * DuksanBI 선(先)빌드 패키징 및 운영서버 무빌드 고속 배포 유틸리티
+ * DuksanBI 무소스(Zero-Source) 런타임 패키징 및 Blue-Green 슬롯 관리 유틸리티
  *
  * 명령어:
  *   node scripts/prebuilt-bundle.mjs clean-before-build
  *   node scripts/prebuilt-bundle.mjs pack
+ *   node scripts/prebuilt-bundle.mjs publish-runtime [message]
  *   node scripts/prebuilt-bundle.mjs verify
  *   node scripts/prebuilt-bundle.mjs get-active-slot
  *   node scripts/prebuilt-bundle.mjs get-next-slot
- *   node scripts/prebuilt-bundle.mjs prepare-slot <a|b> [--from-local]
+ *   node scripts/prebuilt-bundle.mjs prepare-slot <a|b>
  *   node scripts/prebuilt-bundle.mjs wait-slot-healthy <a|b>
  *   node scripts/prebuilt-bundle.mjs activate-slot <a|b>
  *   node scripts/prebuilt-bundle.mjs cleanup
@@ -22,6 +23,7 @@ const ROOT = process.cwd();
 const ARCHIVE_PATH = path.join(ROOT, 'deploy', 'prebuilt-dist.tar.gz');
 const MANIFEST_PATH = path.join(ROOT, 'deploy', 'prebuilt-manifest.json');
 const PACK_STAGE_DIR = path.join(ROOT, '.prebuilt-stage');
+const RUNTIME_PUBLISH_DIR = path.join(ROOT, '.runtime-publish');
 const SLOTS_ROOT = path.join(ROOT, '.slots');
 const ACTIVE_SLOT_FILE = path.join(ROOT, '.bg-active-slot.json');
 
@@ -36,95 +38,44 @@ const EXCLUDED_NEXT_TOP_ENTRIES = new Set([
   'diagnostics',
   'trace',
   'trace-build',
+  'types',
   'lock',
 ]);
 
+function sleepSync(ms) {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+}
+
+function renameWithRetry(src, dst, maxAttempts = 15, delayMs = 300) {
+  let lastErr;
+  for (let i = 1; i <= maxAttempts; i++) {
+    try {
+      fs.renameSync(src, dst);
+      return;
+    } catch (err) {
+      lastErr = err;
+      if (i < maxAttempts && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES')) {
+        sleepSync(delayMs);
+        continue;
+      }
+      throw err;
+    }
+  }
+  throw lastErr;
+}
+
 function normalizeRel(p) {
   return p.split(path.sep).join('/');
-}
-
-function collectFilesSorted(dirPath, filterFn = () => true, out = []) {
-  if (!fs.existsSync(dirPath)) return out;
-  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
-  entries.sort((a, b) => a.name.localeCompare(b.name));
-  for (const entry of entries) {
-    const full = path.join(dirPath, entry.name);
-    const rel = normalizeRel(path.relative(ROOT, full));
-    if (!filterFn(rel, entry)) continue;
-    let lstat;
-    try {
-      lstat = fs.lstatSync(full);
-    } catch {
-      continue;
-    }
-    if (lstat.isSymbolicLink()) continue;
-    if (lstat.isDirectory()) {
-      collectFilesSorted(full, filterFn, out);
-    } else if (lstat.isFile()) {
-      out.push({ full, rel });
-    }
-  }
-  return out;
-}
-
-export function computeSourceHash() {
-  const hash = crypto.createHash('sha256');
-  const rootConfigFiles = [
-    'package.json',
-    'package-lock.json',
-    'next.config.ts',
-    'tsconfig.json',
-    'postcss.config.mjs',
-  ];
-
-  for (const rel of rootConfigFiles) {
-    const full = path.join(ROOT, rel);
-    if (fs.existsSync(full)) {
-      hash.update(`FILE:${rel}\n`);
-      // CRLF/LF 차이에 영향받지 않도록 텍스트 설정파일은 LF 정규화 해시
-      const content = fs.readFileSync(full, 'utf8').replace(/\r\n/g, '\n');
-      hash.update(content);
-      hash.update('\n');
-    }
-  }
-
-  const dirsToHash = [
-    {
-      dir: path.join(ROOT, 'src'),
-      filter: (rel) => !rel.startsWith('src/generated/'),
-    },
-    {
-      dir: path.join(ROOT, 'prisma'),
-      filter: () => true,
-    },
-    {
-      dir: path.join(ROOT, 'public'),
-      filter: () => true,
-    },
-  ];
-
-  for (const { dir, filter } of dirsToHash) {
-    const files = collectFilesSorted(dir, filter);
-    for (const f of files) {
-      hash.update(`FILE:${f.rel}\n`);
-      const ext = path.extname(f.full).toLowerCase();
-      if (['.ts', '.tsx', '.js', '.mjs', '.cjs', '.json', '.css', '.prisma', '.md', '.svg'].includes(ext)) {
-        const txt = fs.readFileSync(f.full, 'utf8').replace(/\r\n/g, '\n');
-        hash.update(txt);
-      } else {
-        hash.update(fs.readFileSync(f.full));
-      }
-      hash.update('\n');
-    }
-  }
-
-  return hash.digest('hex');
 }
 
 function computeLockHash() {
   const lockFile = path.join(ROOT, 'package-lock.json');
   const txt = fs.readFileSync(lockFile, 'utf8').replace(/\r\n/g, '\n');
   return crypto.createHash('sha256').update(txt).digest('hex');
+}
+
+function computeArchiveSha256() {
+  return crypto.createHash('sha256').update(fs.readFileSync(ARCHIVE_PATH)).digest('hex');
 }
 
 function cleanBeforeBuild() {
@@ -138,6 +89,11 @@ function cleanBeforeBuild() {
   }
 }
 
+/**
+ * .next / .next-admin 런타임 파일만 스테이징 복사
+ * - 원본 코드가 노출될 수 있는 모든 *.map 소스맵 파일 및 types 디렉터리 원천 제외
+ * - 외부 패키지 NTFS Junction은 상대 경로 매니페스트로 기록
+ */
 function copyDistDirCapturingJunctions(distName, stageRoot, junctions) {
   const srcDist = path.join(ROOT, distName);
   const dstDist = path.join(stageRoot, distName);
@@ -147,6 +103,9 @@ function copyDistDirCapturingJunctions(distName, stageRoot, junctions) {
     const entries = fs.readdirSync(currSrc);
     for (const name of entries) {
       if (depth === 0 && EXCLUDED_NEXT_TOP_ENTRIES.has(name)) continue;
+      // 보안: 원본 TypeScript 코드가 포함되는 소스맵(.map) 및 타입 선언(.d.ts) 완전 제외
+      if (name.endsWith('.map') || name.endsWith('.d.ts')) continue;
+
       const sPath = path.join(currSrc, name);
       const dPath = path.join(currDst, name);
       const lstat = fs.lstatSync(sPath);
@@ -177,7 +136,6 @@ function packBundle() {
     '.next/required-server-files.json',
     '.next-admin/BUILD_ID',
     '.next-admin/required-server-files.json',
-    'src/generated/prisma/client.ts',
   ]) {
     const full = path.join(ROOT, reqFile);
     if (!fs.existsSync(full)) {
@@ -192,26 +150,23 @@ function packBundle() {
   copyDistDirCapturingJunctions('.next', PACK_STAGE_DIR, junctions);
   copyDistDirCapturingJunctions('.next-admin', PACK_STAGE_DIR, junctions);
 
-  const srcGenPrisma = path.join(ROOT, 'src', 'generated', 'prisma');
-  const dstGenPrisma = path.join(PACK_STAGE_DIR, 'src', 'generated', 'prisma');
-  fs.mkdirSync(path.dirname(dstGenPrisma), { recursive: true });
-  fs.cpSync(srcGenPrisma, dstGenPrisma, { recursive: true });
-
   fs.mkdirSync(path.dirname(ARCHIVE_PATH), { recursive: true });
   if (fs.existsSync(ARCHIVE_PATH)) fs.rmSync(ARCHIVE_PATH, { force: true });
 
   execFileSync(
     'tar.exe',
-    ['-czf', ARCHIVE_PATH, '-C', PACK_STAGE_DIR, '.next', '.next-admin', 'src'],
+    ['-czf', ARCHIVE_PATH, '-C', PACK_STAGE_DIR, '.next', '.next-admin'],
     { stdio: 'inherit' }
   );
 
   fs.rmSync(PACK_STAGE_DIR, { recursive: true, force: true });
 
+  const archiveSha256 = computeArchiveSha256();
   const manifest = {
-    version: 1,
+    version: 2,
+    mode: 'zero-source-runtime',
     builtAt: new Date().toISOString(),
-    sourceHash: computeSourceHash(),
+    archiveSha256,
     lockHash: computeLockHash(),
     userBuildId: fs.readFileSync(path.join(ROOT, '.next', 'BUILD_ID'), 'utf8').trim(),
     adminBuildId: fs.readFileSync(path.join(ROOT, '.next-admin', 'BUILD_ID'), 'utf8').trim(),
@@ -221,47 +176,126 @@ function packBundle() {
   fs.writeFileSync(MANIFEST_PATH, JSON.stringify(manifest, null, 2) + '\n', 'utf8');
 
   const sizeMb = (fs.statSync(ARCHIVE_PATH).size / (1024 * 1024)).toFixed(2);
-  console.log(`  ✓ 선빌드 패키지 생성 완료: deploy/prebuilt-dist.tar.gz (${sizeMb} MB, 링크 ${junctions.length}개)`);
+  console.log(`  ✓ 무소스 런타임 패키지 생성 완료: deploy/prebuilt-dist.tar.gz (${sizeMb} MB, 소스맵 0개, 링크 ${junctions.length}개)`);
 }
 
 function verifyBundle() {
   if (!fs.existsSync(ARCHIVE_PATH) || !fs.existsSync(MANIFEST_PATH)) {
-    console.log('선빌드 패키지 파일이 존재하지 않습니다.');
+    console.log('런타임 패키지 파일(deploy/prebuilt-dist.tar.gz)이 존재하지 않습니다.');
     process.exit(1);
   }
   const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
-  const currentHash = computeSourceHash();
-  if (manifest.sourceHash !== currentHash) {
-    console.log(`선빌드 해시 불일치 (manifest=${manifest.sourceHash.slice(0, 10)}, current=${currentHash.slice(0, 10)})`);
+  const actualSha = computeArchiveSha256();
+  if (manifest.archiveSha256 && manifest.archiveSha256 !== actualSha) {
+    console.log('런타임 패키지 아카이브 무결성 해시 불일치!');
     process.exit(1);
   }
-  console.log(`  ✓ 선빌드 무결성 검증 일치 (BUILD_ID: user=${manifest.userBuildId}, admin=${manifest.adminBuildId})`);
+  console.log(`  ✓ 무소스 런타임 패키지 무결성 확인 완료 (user=${manifest.userBuildId}, admin=${manifest.adminBuildId})`);
 }
 
-function sleepSync(ms) {
-  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
-}
+/**
+ * 원본 소스(src/, prisma/, Database_*, 문서)를 100% 제외한 순수 실행 전용 브랜치(prod-runtime) 발행
+ * - 단일 Orphan 커밋으로 강제 발행하여 운영서버 .git 히스토리에도 원본 소스가 절대 남지 않도록 보장
+ */
+function publishRuntimeBranch(commitMessage = 'DuksanBI runtime release') {
+  verifyBundle();
 
-function renameWithRetry(src, dst, maxAttempts = 15, delayMs = 300) {
-  let lastErr;
-  for (let i = 1; i <= maxAttempts; i++) {
-    try {
-      fs.renameSync(src, dst);
-      return;
-    } catch (err) {
-      lastErr = err;
-      if (i < maxAttempts && (err.code === 'EPERM' || err.code === 'EBUSY' || err.code === 'EACCES')) {
-        sleepSync(delayMs);
-        continue;
+  const originUrl = execFileSync('git', ['remote', 'get-url', 'origin'], {
+    cwd: ROOT,
+    encoding: 'utf8',
+  }).trim();
+
+  fs.rmSync(RUNTIME_PUBLISH_DIR, { recursive: true, force: true });
+  fs.mkdirSync(RUNTIME_PUBLISH_DIR, { recursive: true });
+
+  try {
+    // 1. 런타임 전용 package.json 생성 (prisma 폴더 없이도 npm ci가 동작하도록 postinstall 제거)
+    const rawPkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
+    const runtimePkg = {
+      name: rawPkg.name,
+      version: rawPkg.version,
+      private: true,
+      scripts: {
+        'prod:start': rawPkg.scripts['prod:start'],
+        'prod:restart': rawPkg.scripts['prod:restart'],
+        'prod:stop': rawPkg.scripts['prod:stop'],
+        'prod:status': rawPkg.scripts['prod:status'],
+        'prod:logs': rawPkg.scripts['prod:logs'],
+        'prod:rollback': rawPkg.scripts['prod:rollback'],
+      },
+      dependencies: rawPkg.dependencies,
+      devDependencies: rawPkg.devDependencies,
+      overrides: rawPkg.overrides,
+    };
+    fs.writeFileSync(
+      path.join(RUNTIME_PUBLISH_DIR, 'package.json'),
+      JSON.stringify(runtimePkg, null, 2) + '\n',
+      'utf8'
+    );
+
+    // 2. 순수 런타임 필수 설정·스크립트·패키지만 복사 (src/, prisma/, Database_* 일체 제외!)
+    const filesToCopy = [
+      'package-lock.json',
+      'next.config.mjs',
+      'ecosystem.config.cjs',
+      '.env.production.example',
+      'scripts/bg-gateway.cjs',
+      'scripts/prebuilt-bundle.mjs',
+      'deploy/01_setup_windows_prod.ps1',
+      'deploy/02_deploy_prod_update.ps1',
+      'deploy/05_rollback_slot.ps1',
+      'deploy/prebuilt-dist.tar.gz',
+      'deploy/prebuilt-manifest.json',
+    ];
+
+    for (const rel of filesToCopy) {
+      const s = path.join(ROOT, ...rel.split('/'));
+      const d = path.join(RUNTIME_PUBLISH_DIR, ...rel.split('/'));
+      if (fs.existsSync(s)) {
+        fs.mkdirSync(path.dirname(d), { recursive: true });
+        fs.copyFileSync(s, d);
       }
-      throw err;
     }
+
+    if (fs.existsSync(path.join(ROOT, 'public'))) {
+      fs.cpSync(path.join(ROOT, 'public'), path.join(RUNTIME_PUBLISH_DIR, 'public'), { recursive: true });
+    }
+
+    // 3. 운영서버 전용 .gitignore (.env, node_modules, logs, .slots 보존)
+    fs.writeFileSync(
+      path.join(RUNTIME_PUBLISH_DIR, '.gitignore'),
+      [
+        'node_modules',
+        '.env',
+        '.env*.local',
+        'logs/',
+        '.pm2/',
+        '.slots/',
+        '.bg-active-slot.json',
+        '*.bak',
+        '',
+      ].join('\n'),
+      'utf8'
+    );
+
+    // 4. 단일 Orphan 커밋 생성 및 origin/prod-runtime 강제 발행 (이전 히스토리 내 소스 유출 원천 차단)
+    execFileSync('git', ['init', '-b', 'prod-runtime'], { cwd: RUNTIME_PUBLISH_DIR, stdio: 'ignore' });
+    execFileSync('git', ['config', 'core.autocrlf', 'false'], { cwd: RUNTIME_PUBLISH_DIR, stdio: 'ignore' });
+    execFileSync('git', ['add', '-A'], { cwd: RUNTIME_PUBLISH_DIR, stdio: 'inherit' });
+    execFileSync('git', ['commit', '-m', commitMessage], { cwd: RUNTIME_PUBLISH_DIR, stdio: 'inherit' });
+    execFileSync('git', ['push', '--force', originUrl, 'prod-runtime:prod-runtime'], {
+      cwd: RUNTIME_PUBLISH_DIR,
+      stdio: 'inherit',
+    });
+
+    console.log('  ✓ 무소스 런타임 전용 브랜치(origin/prod-runtime) 발행 완료! (원본 소스 0건)');
+  } finally {
+    fs.rmSync(RUNTIME_PUBLISH_DIR, { recursive: true, force: true });
   }
-  throw lastErr;
 }
 
 function cleanupTempDirs() {
-  for (const rel of ['.prebuilt-stage']) {
+  for (const rel of ['.prebuilt-stage', '.runtime-publish']) {
     try {
       fs.rmSync(path.join(ROOT, rel), { recursive: true, force: true });
     } catch {}
@@ -302,64 +336,43 @@ function ensureDirJunction(linkPath, targetPath) {
   fs.symlinkSync(targetPath, linkPath, 'junction');
 }
 
-function prepareSlot(slotName, fromLocal = false) {
+function prepareSlot(slotName) {
   if (slotName !== 'a' && slotName !== 'b') {
     throw new Error(`유효하지 않은 슬롯 이름입니다: ${slotName} (a 또는 b)`);
+  }
+
+  if (!fs.existsSync(ARCHIVE_PATH) || !fs.existsSync(MANIFEST_PATH)) {
+    throw new Error('런타임 패키지(deploy/prebuilt-dist.tar.gz)가 없습니다.');
   }
 
   const slotDir = path.join(SLOTS_ROOT, slotName);
   fs.mkdirSync(slotDir, { recursive: true });
 
-  // 대기 슬롯 내부의 기존 .next / .next-admin 정리 (현재 서비스 중인 반대편 활성 슬롯은 전혀 건드리지 않음)
-  for (const d of ['.next', '.next-admin', 'src']) {
+  for (const d of ['.next', '.next-admin']) {
     fs.rmSync(path.join(slotDir, d), { recursive: true, force: true });
   }
 
-  if (!fromLocal) {
-    if (!fs.existsSync(ARCHIVE_PATH) || !fs.existsSync(MANIFEST_PATH)) {
-      throw new Error('선빌드 패키지(deploy/prebuilt-dist.tar.gz)가 없습니다.');
-    }
-    const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
+  const manifest = JSON.parse(fs.readFileSync(MANIFEST_PATH, 'utf8'));
 
-    execFileSync('tar.exe', ['-xzf', ARCHIVE_PATH, '-C', slotDir], {
-      stdio: 'inherit',
-    });
+  execFileSync('tar.exe', ['-xzf', ARCHIVE_PATH, '-C', slotDir], {
+    stdio: 'inherit',
+  });
 
-    for (const j of manifest.junctions || []) {
-      const slotLinkPath = path.join(slotDir, ...j.link.split('/'));
-      const realTargetPath = path.join(ROOT, ...j.target.split('/'));
-      if (!fs.existsSync(realTargetPath)) {
-        throw new Error(`운영서버 node_modules 내 외부 패키지 경로가 없습니다: ${j.target}`);
-      }
-      ensureDirJunction(slotLinkPath, realTargetPath);
+  for (const j of manifest.junctions || []) {
+    const slotLinkPath = path.join(slotDir, ...j.link.split('/'));
+    const realTargetPath = path.join(ROOT, ...j.target.split('/'));
+    if (!fs.existsSync(realTargetPath)) {
+      throw new Error(`운영서버 node_modules 내 외부 패키지 경로가 없습니다: ${j.target}`);
     }
-
-    const stagedPrisma = path.join(slotDir, 'src', 'generated', 'prisma');
-    const rootPrisma = path.join(ROOT, 'src', 'generated', 'prisma');
-    if (fs.existsSync(stagedPrisma)) {
-      fs.mkdirSync(path.dirname(rootPrisma), { recursive: true });
-      fs.rmSync(rootPrisma, { recursive: true, force: true });
-      fs.cpSync(stagedPrisma, rootPrisma, { recursive: true });
-    }
-  } else {
-    // 서버 직접 빌드(--from-local) 폴백 시 루트 .next / .next-admin을 슬롯으로 복제
-    const junctions = [];
-    copyDistDirCapturingJunctions('.next', slotDir, junctions);
-    copyDistDirCapturingJunctions('.next-admin', slotDir, junctions);
-    for (const j of junctions) {
-      const slotLinkPath = path.join(slotDir, ...j.link.split('/'));
-      const realTargetPath = path.join(ROOT, ...j.target.split('/'));
-      ensureDirJunction(slotLinkPath, realTargetPath);
-    }
+    ensureDirJunction(slotLinkPath, realTargetPath);
   }
 
-  // 슬롯 실행 환경 구성 (공통 node_modules / public Junction 및 설정·환경변수 파일 동기화)
   ensureDirJunction(path.join(slotDir, 'node_modules'), path.join(ROOT, 'node_modules'));
   if (fs.existsSync(path.join(ROOT, 'public'))) {
     ensureDirJunction(path.join(slotDir, 'public'), path.join(ROOT, 'public'));
   }
 
-  for (const cfgFile of ['package.json', 'next.config.ts', '.env']) {
+  for (const cfgFile of ['package.json', 'next.config.mjs', '.env']) {
     const srcCfg = path.join(ROOT, cfgFile);
     if (fs.existsSync(srcCfg)) {
       fs.copyFileSync(srcCfg, path.join(slotDir, cfgFile));
@@ -372,7 +385,7 @@ function prepareSlot(slotName, fromLocal = false) {
     }
   }
 
-  console.log(`  ✓ 대기 슬롯 [Slot ${slotName.toUpperCase()}] 배포 산출물 준비 완료 (${slotDir})`);
+  console.log(`  ✓ 대기 슬롯 [Slot ${slotName.toUpperCase()}] 무소스 실행본 준비 완료 (${slotDir})`);
 }
 
 async function checkHttpReady(url) {
@@ -430,7 +443,6 @@ function activateSlot(slotName) {
 
 const cmd = process.argv[2];
 const arg1 = process.argv[3];
-const flags = new Set(process.argv.slice(3));
 
 (async () => {
   try {
@@ -440,6 +452,9 @@ const flags = new Set(process.argv.slice(3));
         break;
       case 'pack':
         packBundle();
+        break;
+      case 'publish-runtime':
+        publishRuntimeBranch(arg1 || 'DuksanBI runtime release');
         break;
       case 'verify':
         verifyBundle();
@@ -454,7 +469,7 @@ const flags = new Set(process.argv.slice(3));
         process.stdout.write(getNextTargetSlot());
         break;
       case 'prepare-slot':
-        prepareSlot(arg1, flags.has('--from-local'));
+        prepareSlot(arg1);
         break;
       case 'wait-slot-healthy':
         await waitSlotHealthy(arg1, 45000);
