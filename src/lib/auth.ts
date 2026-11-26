@@ -38,6 +38,9 @@ export async function getRequestPort(): Promise<number | null> {
   if (process.env.ADMIN_PORTAL === "true") {
     return 3001;
   }
+  if (process.env.ADMIN_PORTAL === "false") {
+    return 3000;
+  }
   if (process.env.PORT) {
     const p = parseInt(process.env.PORT, 10);
     if (!isNaN(p)) return p;

@@ -79,7 +79,3 @@ export async function signOutUser() {
   redirect("/user-login");
 }
 
-export async function signUpUser() {
-  // ERP 통합 환경에서는 사용자 계정이 ERP(_TCAUser)에서 관리됩니다.
-  redirect("/user-login?notice=erp_user_managed");
-}

@@ -76,29 +76,31 @@ npm run dev
 - **신규 테이블/뷰:** `Database_Table/` 폴더에 개별 SQL 추가 및 `Database_Table/00_DuksanBI_Schema_Master.sql` 반영 (테이블명 접두사 `DuksanBI_` 필수)
 - **신규/수정 프로시저:** `Database_SP/` 폴더에 개별 SQL 추가 및 `Database_SP/00_DuksanBI_SP_Master.sql` 반영 (SP명 접두사 `DuksanBI_SP_` 필수)
 
-#### Step 4. 테스트 완료 후 LIVE DB & Git 정식 릴리즈 실행
-`DUKSANTEST1`에서 테스트가 완료되면 아래 명령어 하나로 정식 릴리즈를 수행합니다.
+#### Step 4. 테스트 완료 후 릴리즈 실행 (상황별 2가지 명령어)
+`DUKSANTEST1`에서 테스트가 완료되면 변경 범위에 따라 아래 중 하나를 실행합니다.
 ```powershell
-# 기본 메시지로 릴리즈 실행
-npm run release:live
+# [A] 화면 UI / 차트 / 조회 쿼리 / 서버 액션만 수정한 경우 (DB 이관 생략 · 약 15초 고속 출시)
+npm run release:ui
 
-# 또는 릴리즈 사유 메시지를 직접 지정하여 실행
-powershell -ExecutionPolicy Bypass -File .\deploy\03_release_to_live.ps1 -Message "표준원가 신규 분석화면 및 메뉴 릴리즈"
+# [B] 신규 테이블 / SP / 시스템 정의 코드 / 메뉴 트리가 추가·변경된 경우 (LIVE DB 안전 이관 포함)
+npm run release:live
 ```
-> **자동 수행 내역 (`deploy/03_release_to_live.ps1`):**
+> **자동 수행 내역 (`release:ui` vs `release:live`):**
 > 1. `npm run typecheck`: TypeScript 컴파일 및 타입 무결성 검사 (오류 발생 시 즉시 중단)
 > 2. `npm run build:pack`: 개발 PC의 고성능 멀티코어로 프로덕션 선(先)빌드 후 런타임 산출물만 압축 패키징 (`deploy/prebuilt-dist.tar.gz`)
-> 3. `git commit`: 미커밋 변경사항 및 선빌드 패키지 자동 커밋 (`release(vYYYY.MM.dd-HHmm): <메시지>`)
-> 4. `npm run db:promote-live`: `DUKSANTEST1`에서 검증된 **신규 테이블/뷰 DDL, SP 7종+, 시스템 정의 코드, 프로그램 등록, 메뉴 트리, 권한 그룹**만 `LIVE(DUKSAN)`에 안전하게 Upsert 반영 (**LIVE의 재무·원가·감사로그 등 현업 업무 데이터는 절대 덮어쓰거나 삭제하지 않음**)
-> 5. `git tag & push`: 릴리즈 버전 태그(`vYYYY.MM.dd-HHmm`)를 생성하고 `origin/main`에 태그와 함께 Push
+> 3. `git commit`: 미커밋 변경사항 및 선빌드 패키지 자동 커밋
+> 4. *(정식 `release:live` 전용)* `npm run db:promote-live`: `DUKSANTEST1`에서 검증된 **신규 테이블/뷰 DDL, SP 7종+, 시스템 정의 코드, 프로그램 등록, 메뉴 트리, 권한 그룹**만 `LIVE(DUKSAN)`에 안전하게 Upsert 반영 (**현업 데이터 보존**)
+> 5. `git push`: 원격 `origin/main`에 동기화 (`release:live`는 버전 태그 함께 생성)
 
-#### Step 5. 별도 Windows 운영서버 웹 애플리케이션 고속 업데이트 (3~5초)
-릴리즈 완료 후 Windows 운영서버의 PowerShell에서 배포 스크립트를 실행하면 **운영서버 빌드 부하 없이** 즉시 반영됩니다.
+#### Step 5. 별도 Windows 운영서버 완전 무중단(Blue-Green) 업데이트 (순단 0.0초)
+릴리즈 완료 후 Windows 운영서버의 PowerShell에서 배포 스크립트를 실행하면 **업무 시간 중에도 단 0.1초의 끊김 없이** 반영됩니다.
 ```powershell
 cd C:\DuksanBI
 powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 ```
-> 선빌드 패키지(`deploy/prebuilt-dist.tar.gz`) 해시를 검증한 뒤, 서비스가 켜진 상태에서 스테이징 폴더에 먼저 압축을 풀고 **마지막 1초 내외의 폴더 교체(`swap`) 및 PM2 재시작**만 수행합니다.
+> - 외부 포트(`:3000` / `:3001`)는 상시 게이트웨이(`duksanbi-gateway`)가 끊김 없이 유지합니다.
+> - 현재 현업이 사용 중인 활성 슬롯(`Slot A`, `:3100/:3101`)은 건드리지 않은 채, 반대편 대기 슬롯(`Slot B`, `:3200/:3201`)에 새 버전을 풀고 먼저 기동해 **HTTP 200 응답(워밍업)이 확인된 순간에만 트래픽을 0ms 즉시 전환**합니다.
+> - 만약 배포 직후 이상이 발견되면 `npm run prod:rollback` 한 줄로 재빌드 없이 1초 만에 직전 슬롯으로 즉시 복구됩니다.
 
 ---
 

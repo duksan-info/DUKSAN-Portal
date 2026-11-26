@@ -83,7 +83,7 @@ export async function proxy(request: NextRequest) {
   const urlPort = request.nextUrl.port;
   const isAdminEnv = process.env.ADMIN_PORTAL === 'true';
   const isPort3001 = isAdminEnv || urlPort === '3001' || urlPort === '3003' || (!urlPort && (host.endsWith(':3001') || host.endsWith(':3003')));
-  const isPort3000 = !isAdminEnv && (urlPort === '3000' || urlPort === '3002' || (!urlPort && (host.endsWith(':3000') || host.endsWith(':3002'))));
+  const isPort3000 = !isAdminEnv && (process.env.ADMIN_PORTAL === 'false' || urlPort === '3000' || urlPort === '3002' || (!urlPort && (host.endsWith(':3000') || host.endsWith(':3002'))));
 
   const path = request.nextUrl.pathname;
 
@@ -97,7 +97,7 @@ export async function proxy(request: NextRequest) {
 
   // Port 3001: 시스템 관리자 포털 (사용자 전용 경로 차단)
   if (isPort3001) {
-    if (path.startsWith('/user-dashboard') || path.startsWith('/user-login') || path.startsWith('/user-signup')) {
+    if (path.startsWith('/user-dashboard') || path.startsWith('/user-login')) {
       return NextResponse.redirect(new URL('/login', request.url));
     }
   }

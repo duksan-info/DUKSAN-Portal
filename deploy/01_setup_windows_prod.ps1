@@ -69,15 +69,30 @@
     $LockHash = (Get-FileHash (Join-Path $ProjectRoot "package-lock.json") -Algorithm SHA256).Hash
     Set-Content -Path (Join-Path $ProjectRoot "node_modules\.duksanbi-lock.sha256") -Value $LockHash -Encoding ASCII -NoNewline
 
-    # 5. 사용자 포털(.next) + 관리자 포털(.next-admin) 프로덕션 빌드
-    Write-Host "[5/7] 프로덕션 빌드 실행 중 (사용자 포털 + 관리자 포털)..." -ForegroundColor Cyan
-    npm.cmd run build
-    if ($LASTEXITCODE -ne 0) { throw "프로덕션 빌드(npm run build) 실패" }
+    # 5. 초기 Slot A 배포 산출물 준비 (선빌드 패키지 우선 사용, 없으면 직접 빌드)
+    Write-Host "[5/7] 초기 Blue-Green 슬롯(Slot A) 준비 중..." -ForegroundColor Cyan
+    $UsePrebuilt = $false
+    if (Test-Path ".\scripts\prebuilt-bundle.mjs") {
+        node .\scripts\prebuilt-bundle.mjs verify
+        if ($LASTEXITCODE -eq 0) { $UsePrebuilt = $true }
+    }
+    if ($UsePrebuilt) {
+        node .\scripts\prebuilt-bundle.mjs prepare-slot a
+        if ($LASTEXITCODE -ne 0) { throw "Slot A 선빌드 준비 실패" }
+    } else {
+        npm.cmd run build
+        if ($LASTEXITCODE -ne 0) { throw "프로덕션 빌드(npm run build) 실패" }
+        node .\scripts\prebuilt-bundle.mjs prepare-slot a --from-local
+        if ($LASTEXITCODE -ne 0) { throw "Slot A 로컬 빌드 준비 실패" }
+    }
+    node .\scripts\prebuilt-bundle.mjs activate-slot a
 
-    # 6. PM2 서비스 기동 및 프로세스 목록 저장
-    Write-Host "[6/7] PM2 백그라운드 서비스 기동 중 (:3000 사용자 / :3001 관리자)..." -ForegroundColor Cyan
-    pm2.cmd startOrRestart ecosystem.config.cjs --update-env
+    # 6. 무중단 게이트웨이(:3000/:3001) + Slot A 워커(:3100/:3101) 기동 및 저장
+    Write-Host "[6/7] 무중단 게이트웨이(:3000/:3001) 및 Slot A 서비스 기동 중..." -ForegroundColor Cyan
+    pm2.cmd startOrRestart ecosystem.config.cjs --only "duksanbi-gateway,duksanbi-user-a,duksanbi-admin-a" --update-env
     if ($LASTEXITCODE -ne 0) { throw "pm2 startOrRestart 실패" }
+    node .\scripts\prebuilt-bundle.mjs wait-slot-healthy a
+    if ($LASTEXITCODE -ne 0) { throw "초기 Slot A 기동 헬스체크 실패" }
     pm2.cmd save
     if ($LASTEXITCODE -ne 0) { throw "pm2 save 실패" }
 
