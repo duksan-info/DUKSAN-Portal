@@ -34,7 +34,8 @@ import {
   CheckCircle2,
   AppWindow,
   FolderTree,
-  BookOpen
+  BookOpen,
+  Globe
 } from "lucide-react";
 import { ADMIN_AVAILABLE_SCREENS, type AdminUser as AuthUser } from "@/components/admin-tab-sheet";
 import { type AdminFavoriteFolder, type AdminFavoriteScreen } from "@/components/admin-shell";
@@ -69,6 +70,7 @@ const ADMIN_MENU_CATEGORIES: AdminCategory[] = [
     items: [
       { code: "ADM_USERS", name: "사용자 계정 관리", href: "/admin/users", icon: Users },
       { code: "ADM_GROUPS", name: "권한 그룹(역할) 관리", href: "/admin/permission-groups", icon: ShieldCheck, badge: "NEW" },
+      { code: "ADM_GLOBAL_ACCESS", name: "글로벌 포털 접근 권한", href: "/admin/global-access", icon: Globe, badge: "NEW" },
     ]
   },
   {

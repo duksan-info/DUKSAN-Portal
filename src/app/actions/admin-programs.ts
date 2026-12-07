@@ -5,6 +5,7 @@ import { getPrisma } from "@/lib/db";
 import { getCurrentUser } from "@/lib/auth";
 import { ensureStdCostInfrastructure } from "@/app/actions/stdcost/stdcost-setup";
 import { ensureItAssetInfrastructure } from "@/app/actions/it/it-setup";
+import { ensureGlobalAccessInfrastructure } from "@/app/actions/global-access";
 
 export type ProgramItem = {
   id: string;
@@ -89,6 +90,9 @@ export async function ensureBaseProgramInfrastructure(
 
     // IT팀 전용 통합 자산·인프라·문서 관리(it) 테이블, 메뉴 및 GRP_IT 권한 보장
     await ensureItAssetInfrastructure(dbKey);
+
+    // 글로벌 포털 서비스 접근 권한 테이블 및 관리 메뉴(SYS_GLOBAL_ACCESS) 보장
+    await ensureGlobalAccessInfrastructure(dbKey);
   } catch (e) {
     console.error("ensureBaseProgramInfrastructure failed:", e);
   }

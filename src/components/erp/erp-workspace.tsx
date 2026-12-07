@@ -35,6 +35,7 @@ import {
   It0004Screen,
   It0005Screen,
 } from "./screens/it";
+import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
 import {
   ErpSettingsModal,
@@ -1163,6 +1164,15 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [시스템 SYS_GLOBAL_ACCESS] 덕산 글로벌 포털 서비스 접근 권한 관리 */}
+                    {(effCode === "SYS_GLOBAL_ACCESS" ||
+                      effCode === "PGM_SYS_GLOBAL_ACCESS" ||
+                      Boolean(tab.path?.includes("global-access"))) && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <GlobalAccessScreen />
+                      </div>
+                    )}
+
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
@@ -1177,10 +1187,13 @@ export function ErpWorkspace({
                       "SIDE_SUB_BALANCE_SHEET",
                       "P_FIN_POS_01",
                       "SIDE_SUB_FINANCIAL_POSITION_INPUT",
-                      "P_FIN_POS_02"
+                      "P_FIN_POS_02",
+                      "SYS_GLOBAL_ACCESS",
+                      "PGM_SYS_GLOBAL_ACCESS"
                     ].includes(effCode) &&
                       !isAnyStdCost &&
                       !isAnyIt &&
+                      !tab.path?.includes("global-access") &&
                       !tab.path?.includes("system-codes") &&
                       !tab.title.includes("시스템 정의 코드") &&
                       !tab.title.includes("손익계산서") &&

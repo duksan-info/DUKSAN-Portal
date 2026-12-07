@@ -24,7 +24,8 @@ import {
   Star,
   AppWindow,
   FolderTree,
-  BookOpen
+  BookOpen,
+  Globe
 } from "lucide-react";
 
 import { getDatabaseDisplayName } from "@/lib/db-config";
@@ -77,6 +78,14 @@ export const ADMIN_AVAILABLE_SCREENS = [
     href: "/admin/permission-groups", 
     category: "사용자 및 권한 관리 (RBAC)",
     icon: ShieldCheck,
+    closable: true 
+  },
+  { 
+    code: "ADM_GLOBAL_ACCESS", 
+    title: "글로벌 포털 접근 권한", 
+    href: "/admin/global-access", 
+    category: "사용자 및 권한 관리 (RBAC)",
+    icon: Globe,
     closable: true 
   },
   { 

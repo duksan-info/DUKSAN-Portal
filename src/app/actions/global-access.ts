@@ -1,0 +1,536 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { getPrisma } from "@/lib/db";
+import { getCurrentUser, type AuthUser } from "@/lib/auth";
+import { normalizeDatabaseKey } from "@/lib/db-config";
+import { invalidateRbacCache } from "@/lib/rbac-server";
+
+export type GlobalServiceAccessRow = {
+  userId: string;
+  userName: string;
+  empSeq: number;
+  groups: string[];
+  canAccessPortal: boolean;
+  canAccessBi: boolean;
+  canAccessWms: boolean;
+  configured: boolean;
+  remark: string;
+  updatedBy: string | null;
+  updatedAt: string | null;
+};
+
+export type GlobalServiceAccessSummary = {
+  totalUsers: number;
+  configuredCount: number;
+  portalAllowedCount: number;
+  biAllowedCount: number;
+  wmsAllowedCount: number;
+};
+
+const initializedGlobalDbs = new Set<string>();
+const GLOBAL_SETUP_VERSION = "v20261207_global_access_v1";
+
+async function resolveActiveUser(): Promise<AuthUser | null> {
+  try {
+    const primary = await getCurrentUser();
+    if (primary) return primary;
+  } catch {}
+  try {
+    const admin = await getCurrentUser("ADMIN");
+    if (admin) return admin;
+  } catch {}
+  try {
+    const user = await getCurrentUser("USER");
+    if (user) return user;
+  } catch {}
+  return null;
+}
+
+async function requireGlobalAccessManager(): Promise<AuthUser> {
+  const user = await resolveActiveUser();
+  if (!user) {
+    throw new Error("인증되지 않은 사용자입니다. 다시 로그인해 주세요.");
+  }
+
+  const uid = (user.userId || user.id || "").trim();
+  const isSuperOrAdminConsole =
+    user.role === "ADMIN" ||
+    user.role === "OPERATOR" ||
+    uid.toLowerCase() === "admin";
+
+  if (isSuperOrAdminConsole) return user;
+
+  const db = getPrisma(normalizeDatabaseKey(user.database ?? "default"));
+  const allowedGroup = await db.userGroupAssignment.findFirst({
+    where: {
+      userId: uid,
+      group: {
+        OR: [
+          { code: "GRP_SYSTEM" },
+          { code: "GRP_ADMIN" },
+          { code: "ADMIN" },
+          { code: "GRP_IT" },
+          { code: { startsWith: "GRP_ADMIN_" } },
+          { name: "시스템/운영 관리 그룹" },
+          { name: "시스템 관리자" },
+        ],
+      },
+    },
+    select: { id: true },
+  });
+
+  if (!allowedGroup) {
+    throw new Error("글로벌 포털 접근 권한 관리는 시스템 관리자 또는 IT팀 권한이 필요합니다.");
+  }
+
+  return user;
+}
+
+export async function ensureGlobalAccessInfrastructure(
+  dbKey: string = "default",
+  force: boolean = false
+) {
+  const normDb = normalizeDatabaseKey(dbKey);
+  const cacheKey = `${normDb}:${GLOBAL_SETUP_VERSION}`;
+  if (!force && initializedGlobalDbs.has(cacheKey)) return;
+
+  const db = getPrisma(normDb);
+  try {
+    // 1. 테이블 DDL 보장
+    await db.$executeRawUnsafe(`
+      IF OBJECT_ID(N'dbo.DuksanBI_GlobalServiceAccess', N'U') IS NULL
+      BEGIN
+        CREATE TABLE dbo.DuksanBI_GlobalServiceAccess (
+          [userId]          NVARCHAR(100)  NOT NULL,
+          [canAccessPortal] BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Portal    DEFAULT (1),
+          [canAccessBi]     BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Bi        DEFAULT (0),
+          [canAccessWms]    BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Wms       DEFAULT (0),
+          [remark]          NVARCHAR(500)  NULL,
+          [updatedBy]       NVARCHAR(100)  NULL,
+          [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_CreatedAt DEFAULT (GETDATE()),
+          [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_UpdatedAt DEFAULT (GETDATE()),
+          CONSTRAINT PK_DuksanBI_GlobalServiceAccess PRIMARY KEY CLUSTERED ([userId] ASC)
+        );
+        CREATE NONCLUSTERED INDEX IX_DuksanBI_GlobalServiceAccess_Flags
+          ON dbo.DuksanBI_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms]);
+      END
+    `);
+
+    // 2. admin 기본 전체 권한 시드
+    await db.$executeRawUnsafe(`
+      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = N'admin')
+      BEGIN
+        INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
+        VALUES (N'admin', 1, 1, 1, N'슈퍼 관리자 기본 전체 권한', N'SYSTEM');
+      END
+    `);
+
+    // 3. 사용자 포탈 시스템 메뉴 등록 (PGM_SYS_GLOBAL_ACCESS / SYS_GLOBAL_ACCESS)
+    await db.program.upsert({
+      where: { programCode: "SYS_GLOBAL_ACCESS" },
+      update: {
+        programName: "글로벌 포털 접근 권한 관리",
+        path: "/user-dashboard/system/global-access",
+        category: "system",
+        isActive: true,
+      },
+      create: {
+        programId: "PGM_SYS_GLOBAL_ACCESS",
+        programCode: "SYS_GLOBAL_ACCESS",
+        programName: "글로벌 포털 접근 권한 관리",
+        path: "/user-dashboard/system/global-access",
+        category: "system",
+        isActive: true,
+      },
+    });
+
+    const sysFunc = await db.menuFunction.findFirst({
+      where: {
+        OR: [{ functionCode: "FN_SYS" }, { functionName: { contains: "시스템" } }],
+      },
+      select: { functionId: true },
+    });
+
+    let sysProcId: string | null = null;
+    if (sysFunc) {
+      const existingProc = await db.menuProcess.findFirst({
+        where: { functionId: sysFunc.functionId },
+        orderBy: { processId: "asc" },
+        select: { processId: true },
+      });
+      sysProcId = existingProc?.processId ?? null;
+    }
+
+    const menuRecord = await db.menu.upsert({
+      where: { code: "SYS_GLOBAL_ACCESS" },
+      update: {
+        name: "글로벌 포털 접근 권한 관리",
+        path: "/user-dashboard/system/global-access",
+        category: "system",
+        programId: "PGM_SYS_GLOBAL_ACCESS",
+        functionId: sysFunc?.functionId ?? undefined,
+        processId: sysProcId ?? undefined,
+        isVisible: true,
+        isSystemOnly: true,
+      },
+      create: {
+        id: "MENU_SYS_GLOBAL_ACCESS",
+        code: "SYS_GLOBAL_ACCESS",
+        name: "글로벌 포털 접근 권한 관리",
+        type: "PROGRAM",
+        appType: "Web",
+        category: "system",
+        path: "/user-dashboard/system/global-access",
+        icon: "Globe",
+        sortOrder: 95,
+        isVisible: true,
+        isSystemOnly: true,
+        programId: "PGM_SYS_GLOBAL_ACCESS",
+        functionId: sysFunc?.functionId ?? null,
+        processId: sysProcId,
+      },
+    });
+
+    // 4. 관리자/IT팀 그룹에 해당 메뉴 권한 자동 부여
+    const managerGroups = await db.permissionGroup.findMany({
+      where: {
+        OR: [
+          { code: "GRP_SYSTEM" },
+          { code: "GRP_ADMIN" },
+          { code: "ADMIN" },
+          { code: "GRP_IT" },
+          { code: { startsWith: "GRP_ADMIN_" } },
+        ],
+      },
+      select: { id: true },
+    });
+
+    for (const grp of managerGroups) {
+      const existsPerm = await db.groupMenuPermission.findFirst({
+        where: { groupId: grp.id, menuId: menuRecord.id },
+        select: { id: true },
+      });
+      if (!existsPerm) {
+        await db.groupMenuPermission.create({
+          data: {
+            groupId: grp.id,
+            menuId: menuRecord.id,
+            canView: true,
+            canCreate: true,
+            canUpdate: true,
+            canDelete: true,
+            canExport: true,
+          },
+        });
+      }
+    }
+
+    invalidateRbacCache(normDb);
+    initializedGlobalDbs.add(cacheKey);
+  } catch (err) {
+    console.error("ensureGlobalAccessInfrastructure failed:", err);
+  }
+}
+
+export async function getGlobalServiceAccessData(): Promise<{
+  success: boolean;
+  error?: string;
+  dbName?: string;
+  rows: GlobalServiceAccessRow[];
+  summary: GlobalServiceAccessSummary;
+}> {
+  try {
+    const user = await requireGlobalAccessManager();
+    const dbKey = normalizeDatabaseKey(user.database ?? "default");
+    await ensureGlobalAccessInfrastructure(dbKey);
+    const db = getPrisma(dbKey);
+
+    const [erpUsers, accessRows, assignments] = await Promise.all([
+      db.user.findMany({
+        select: { userId: true, userName: true, empSeq: true },
+        orderBy: [{ userName: "asc" }, { userId: "asc" }],
+      }),
+      db.$queryRaw<
+        Array<{
+          userId: string;
+          canAccessPortal: boolean | number;
+          canAccessBi: boolean | number;
+          canAccessWms: boolean | number;
+          remark: string | null;
+          updatedBy: string | null;
+          updatedAt: Date | null;
+        }>
+      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy], [updatedAt] FROM dbo.DuksanBI_GlobalServiceAccess`,
+      db.userGroupAssignment.findMany({
+        select: {
+          userId: true,
+          group: { select: { name: true, code: true } },
+        },
+      }),
+    ]);
+
+    const accessMap = new Map<string, (typeof accessRows)[number]>();
+    for (const r of accessRows) {
+      accessMap.set(r.userId.trim().toLowerCase(), r);
+    }
+
+    const groupMap = new Map<string, string[]>();
+    for (const a of assignments) {
+      const key = a.userId.trim().toLowerCase();
+      const list = groupMap.get(key) || [];
+      if (a.group?.name && !list.includes(a.group.name)) {
+        list.push(a.group.name);
+      }
+      groupMap.set(key, list);
+    }
+
+    const seen = new Set<string>();
+    const rows: GlobalServiceAccessRow[] = [];
+
+    for (const u of erpUsers) {
+      const uid = u.userId.trim();
+      if (!uid) continue;
+      const lower = uid.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+
+      const rec = accessMap.get(lower);
+      const isSuperAdmin = lower === "admin";
+      rows.push({
+        userId: uid,
+        userName: (u.userName || uid).trim(),
+        empSeq: Number(u.empSeq || 0),
+        groups: groupMap.get(lower) || [],
+        canAccessPortal: rec ? Boolean(rec.canAccessPortal) : true,
+        canAccessBi: rec ? Boolean(rec.canAccessBi) : isSuperAdmin,
+        canAccessWms: rec ? Boolean(rec.canAccessWms) : isSuperAdmin,
+        configured: Boolean(rec),
+        remark: rec?.remark || "",
+        updatedBy: rec?.updatedBy || null,
+        updatedAt: rec?.updatedAt ? new Date(rec.updatedAt).toISOString() : null,
+      });
+    }
+
+    // _TCAUser에 없지만 테이블에 직접 등록된 계정(예: admin 등)도 포함
+    for (const r of accessRows) {
+      const uid = r.userId.trim();
+      const lower = uid.toLowerCase();
+      if (seen.has(lower)) continue;
+      seen.add(lower);
+      rows.unshift({
+        userId: uid,
+        userName: uid === "admin" ? "시스템 관리자 (admin)" : uid,
+        empSeq: 0,
+        groups: groupMap.get(lower) || [],
+        canAccessPortal: Boolean(r.canAccessPortal),
+        canAccessBi: Boolean(r.canAccessBi),
+        canAccessWms: Boolean(r.canAccessWms),
+        configured: true,
+        remark: r.remark || "",
+        updatedBy: r.updatedBy || null,
+        updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
+      });
+    }
+
+    // admin 최상단 정렬, 이후 개별 설정된 계정 우선, 이름순
+    rows.sort((a, b) => {
+      if (a.userId.toLowerCase() === "admin") return -1;
+      if (b.userId.toLowerCase() === "admin") return 1;
+      if (a.configured !== b.configured) return a.configured ? -1 : 1;
+      return a.userName.localeCompare(b.userName, "ko");
+    });
+
+    const summary: GlobalServiceAccessSummary = {
+      totalUsers: rows.length,
+      configuredCount: rows.filter((r) => r.configured).length,
+      portalAllowedCount: rows.filter((r) => r.canAccessPortal).length,
+      biAllowedCount: rows.filter((r) => r.canAccessBi).length,
+      wmsAllowedCount: rows.filter((r) => r.canAccessWms).length,
+    };
+
+    return {
+      success: true,
+      dbName: user.databaseName || dbKey,
+      rows,
+      summary,
+    };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "글로벌 포털 권한 목록 조회 실패",
+      rows: [],
+      summary: {
+        totalUsers: 0,
+        configuredCount: 0,
+        portalAllowedCount: 0,
+        biAllowedCount: 0,
+        wmsAllowedCount: 0,
+      },
+    };
+  }
+}
+
+export async function saveGlobalServiceAccess(input: {
+  userId: string;
+  canAccessPortal: boolean;
+  canAccessBi: boolean;
+  canAccessWms: boolean;
+  remark?: string;
+}): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await requireGlobalAccessManager();
+    const dbKey = normalizeDatabaseKey(actor.database ?? "default");
+    await ensureGlobalAccessInfrastructure(dbKey);
+    const db = getPrisma(dbKey);
+
+    const targetId = String(input.userId || "").trim();
+    if (!targetId) return { success: false, error: "사용자 ID가 필요합니다." };
+
+    const portalBit = input.canAccessPortal ? 1 : 0;
+    const biBit = input.canAccessBi ? 1 : 0;
+    const wmsBit = input.canAccessWms ? 1 : 0;
+    const remark = (input.remark ?? "").trim().slice(0, 500);
+    const updatedBy = (actor.name ? `${actor.name}(${actor.userId})` : actor.userId).slice(0, 100);
+
+    await db.$executeRaw`
+      IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${targetId})
+      BEGIN
+        UPDATE dbo.DuksanBI_GlobalServiceAccess
+        SET [canAccessPortal] = ${portalBit},
+            [canAccessBi]     = ${biBit},
+            [canAccessWms]    = ${wmsBit},
+            [remark]          = ${remark || null},
+            [updatedBy]       = ${updatedBy},
+            [updatedAt]       = GETDATE()
+        WHERE [userId] = ${targetId};
+      END
+      ELSE
+      BEGIN
+        INSERT INTO dbo.DuksanBI_GlobalServiceAccess
+          ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
+        VALUES
+          (${targetId}, ${portalBit}, ${biBit}, ${wmsBit}, ${remark || null}, ${updatedBy});
+      END
+    `;
+
+    await db.auditEvent
+      .create({
+        data: {
+          action: "글로벌 포털 접근 권한 변경",
+          actorEmail: actor.userId || actor.email,
+          target: `${targetId} [Portal:${portalBit ? "O" : "X"}, BI:${biBit ? "O" : "X"}, WMS:${wmsBit ? "O" : "X"}]`,
+        },
+      })
+      .catch(() => {});
+
+    revalidatePath("/admin/global-access");
+    revalidatePath("/user-dashboard/system/global-access");
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "권한 저장 중 오류가 발생했습니다.",
+    };
+  }
+}
+
+export async function bulkUpdateGlobalServiceAccess(input: {
+  userIds: string[];
+  service: "portal" | "bi" | "wms";
+  allowed: boolean;
+}): Promise<{ success: boolean; updatedCount?: number; error?: string }> {
+  try {
+    const actor = await requireGlobalAccessManager();
+    const dbKey = normalizeDatabaseKey(actor.database ?? "default");
+    await ensureGlobalAccessInfrastructure(dbKey);
+    const db = getPrisma(dbKey);
+
+    const uniqueIds = Array.from(
+      new Set((input.userIds || []).map((id) => id.trim()).filter(Boolean))
+    );
+    if (uniqueIds.length === 0) {
+      return { success: false, error: "변경할 사용자를 1명 이상 선택해 주세요." };
+    }
+
+    const valBit = input.allowed ? 1 : 0;
+    const updatedBy = (actor.name ? `${actor.name}(${actor.userId})` : actor.userId).slice(0, 100);
+
+    for (const uid of uniqueIds) {
+      const isSuperAdmin = uid.toLowerCase() === "admin";
+      const defPortal = input.service === "portal" ? valBit : 1;
+      const defBi = input.service === "bi" ? valBit : isSuperAdmin ? 1 : 0;
+      const defWms = input.service === "wms" ? valBit : isSuperAdmin ? 1 : 0;
+
+      if (input.service === "portal") {
+        await db.$executeRaw`
+          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessPortal] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          ELSE
+            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+        `;
+      } else if (input.service === "bi") {
+        await db.$executeRaw`
+          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessBi] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          ELSE
+            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+        `;
+      } else {
+        await db.$executeRaw`
+          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessWms] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          ELSE
+            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+        `;
+      }
+    }
+
+    await db.auditEvent
+      .create({
+        data: {
+          action: "글로벌 포털 접근 권한 일괄 변경",
+          actorEmail: actor.userId || actor.email,
+          target: `${uniqueIds.length}명 · ${input.service.toUpperCase()} => ${input.allowed ? "허용" : "차단"}`,
+        },
+      })
+      .catch(() => {});
+
+    revalidatePath("/admin/global-access");
+    revalidatePath("/user-dashboard/system/global-access");
+    return { success: true, updatedCount: uniqueIds.length };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "일괄 권한 변경에 실패했습니다.",
+    };
+  }
+}
+
+export async function resetGlobalServiceAccess(
+  userId: string
+): Promise<{ success: boolean; error?: string }> {
+  try {
+    const actor = await requireGlobalAccessManager();
+    const dbKey = normalizeDatabaseKey(actor.database ?? "default");
+    const db = getPrisma(dbKey);
+    const targetId = String(userId || "").trim();
+    if (!targetId) return { success: false, error: "사용자 ID가 필요합니다." };
+
+    await db.$executeRaw`
+      DELETE FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${targetId}
+    `;
+
+    revalidatePath("/admin/global-access");
+    revalidatePath("/user-dashboard/system/global-access");
+    return { success: true };
+  } catch (err) {
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "기본값 초기화에 실패했습니다.",
+    };
+  }
+}

@@ -14,6 +14,7 @@ import { ProgramsScreen } from "@/components/admin/screens/programs-screen";
 import { SystemCodesScreen } from "@/components/admin/screens/system-codes-screen";
 import { LoginPolicyScreen } from "@/components/admin/screens/login-policy-screen";
 import { ThemeScreen } from "@/components/admin/screens/theme-screen";
+import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
 import { 
   ErpSettingsModal, 
   applyThemeToDocument, 
@@ -99,6 +100,9 @@ function renderAdminScreenContent(
   }
   if (code === "ADM_GROUPS" || href === "/admin/permission-groups") {
     return <PermissionGroupsScreen refreshKey={refreshKey} />;
+  }
+  if (code === "ADM_GLOBAL_ACCESS" || href === "/admin/global-access") {
+    return <GlobalAccessScreen refreshKey={refreshKey} />;
   }
   if (code === "ADM_PROGRAMS" || href === "/admin/programs") {
     return <ProgramsScreen refreshKey={refreshKey} onOpenTab={onOpenTab} />;

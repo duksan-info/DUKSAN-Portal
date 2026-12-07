@@ -1078,8 +1078,33 @@ GO
 PRINT N'[TABLE] IT관리(it) 모듈 테이블 3종 확인/생성 완료';
 GO
 
+/* ==============================================================================
+   19. [덕산 글로벌 포털 유저별 서비스 접근 권한 테이블 1종]
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanBI_GlobalServiceAccess', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_GlobalServiceAccess (
+        [userId]          NVARCHAR(100)  NOT NULL,
+        [canAccessPortal] BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Portal    DEFAULT (1),
+        [canAccessBi]     BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Bi        DEFAULT (0),
+        [canAccessWms]    BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Wms       DEFAULT (0),
+        [remark]          NVARCHAR(500)  NULL,
+        [updatedBy]       NVARCHAR(100)  NULL,
+        [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_CreatedAt DEFAULT (GETDATE()),
+        [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_UpdatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanBI_GlobalServiceAccess PRIMARY KEY CLUSTERED ([userId] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_GlobalServiceAccess_Flags
+        ON dbo.DuksanBI_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms]);
+END
+GO
+
+PRINT N'[TABLE] 글로벌 포털 접근 권한(DuksanBI_GlobalServiceAccess) 테이블 확인/생성 완료';
+GO
+
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanBI 데이터베이스 모든 테이블(25종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
+PRINT N'>>> DuksanBI 데이터베이스 모든 테이블(26종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
 PRINT N'>>> 표준원가 SP 3종 포함 전체 프로시저(7종) 일괄 배포는 Database_SP/00_DuksanBI_SP_Master.sql을 실행하세요.';
 PRINT N'==============================================================================';
 GO
