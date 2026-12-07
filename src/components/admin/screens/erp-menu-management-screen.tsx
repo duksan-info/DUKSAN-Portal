@@ -2081,7 +2081,7 @@ export function MenuProgramAssignmentTab() {
           <div className="bg-[var(--surface-soft)] px-3 py-2 border-b border-[var(--line)] text-xs font-bold text-[var(--foreground)] flex items-center justify-between">
             <div className="flex items-center gap-1.5">
               <Layers className="size-4 text-purple-600" />
-              <span>DuksanBI 화면 자산 카탈로그</span>
+              <span>DUKSAN Portal 화면 자산 카탈로그</span>
             </div>
             <span className="text-[11px] font-normal text-[var(--muted)]">더블클릭 시 바로 배치</span>
           </div>

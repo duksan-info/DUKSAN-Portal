@@ -7,7 +7,7 @@ import { GlobalTableSheetEnhancer } from "@/components/ui/sheet-layout";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "DuksanBI",
+  title: "DUKSAN Portal",
   description: "덕산약품 BI 시스템",
 };
 

@@ -199,10 +199,10 @@ export async function getAuditEvents() {
 export async function getSystemSettings(): Promise<Record<string, string>> {
   const settings = await (await getDb()).systemSetting.findMany();
   const map: Record<string, string> = {
-    serviceName: "DuksanBI",
+    serviceName: "DUKSAN Portal",
     timeZone: "Asia/Seoul",
     alertEmail: "admin@duksan.local",
-    siteName: "DuksanBI Admin",
+    siteName: "DUKSAN Portal Admin",
     allowRegistration: "false",
     maintenanceMode: "false",
   };

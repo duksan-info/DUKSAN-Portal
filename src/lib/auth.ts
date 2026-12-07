@@ -11,9 +11,9 @@ import {
 
 export { checkLoginLockout, recordLoginFailure, clearLoginFailures };
 
-export const SESSION_ADMIN_COOKIE = "duksanbi_admin_session";
-export const SESSION_USER_COOKIE = "duksanbi_user_session";
-export const SESSION_COOKIE = "duksanbi_session";
+export const SESSION_ADMIN_COOKIE = "duksan_portal_admin_session";
+export const SESSION_USER_COOKIE = "duksan_portal_user_session";
+export const SESSION_COOKIE = "duksan_portal_session";
 const SESSION_TTL_SECONDS = 60 * 60 * 8;
 
 export type AuthRole = "ADMIN" | "OPERATOR" | "VIEWER" | "USER";

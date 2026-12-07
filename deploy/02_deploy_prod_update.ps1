@@ -1,13 +1,13 @@
 ﻿<# =============================================================================
-   DuksanBI Windows 운영서버 완전 무중단·무소스(Zero-Source) 배포 스크립트 (02_deploy_prod_update.ps1)
+   DUKSAN Portal Windows 운영서버 완전 무중단·무소스(Zero-Source) 배포 스크립트 (02_deploy_prod_update.ps1)
    - 운영서버에는 src/, prisma/, SQL 원본 및 .map 소스맵이 일절 존재하지 않는
      순수 실행 전용 브랜치(origin/prod-runtime)만 동기화합니다.
    - 기존 main 브랜치로 설치되어 있던 운영서버에서 최초 실행 시
      원본 소스 폴더(src 등)와 과거 .git 소스 히스토리를 자동으로 완전 소거합니다 (.env, node_modules 보존).
    - 반대편 대기 슬롯(Slot A ↔ Slot B) 워밍업 검증 후 트래픽을 0.0초 무중단 전환합니다.
 
-   실행 방법 (운영서버 C:\DuksanBI):
-     cd C:\DuksanBI
+   실행 방법 (운영서버 C:\DUKSAN-Portal):
+     cd C:\DUKSAN-Portal
      powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 ============================================================================= #>
 
@@ -21,10 +21,10 @@
         Split-Path -Parent $PSScriptRoot
     } elseif (Test-Path ".\package.json") {
         (Get-Location).Path
-    } elseif (Test-Path "C:\DuksanBI\package.json") {
-        "C:\DuksanBI"
+    } elseif (Test-Path "C:\DUKSAN-Portal\package.json") {
+        "C:\DUKSAN-Portal"
     } else {
-        throw "DuksanBI 폴더(C:\DuksanBI)를 찾을 수 없습니다. 실제 설치 폴더로 'cd' 이동 후 실행해 주세요."
+        throw "DUKSAN Portal 폴더(C:\DUKSAN-Portal)를 찾을 수 없습니다. 실제 설치 폴더로 'cd' 이동 후 실행해 주세요."
     }
 
     Set-Location $ProjectRoot
@@ -42,7 +42,7 @@
     }
 
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "  DuksanBI 무소스(Zero-Source) 완전 무중단 운영 배포 시작" -ForegroundColor Cyan
+    Write-Host "  DUKSAN Portal 무소스(Zero-Source) 완전 무중단 운영 배포 시작" -ForegroundColor Cyan
     Write-Host "  경로: $ProjectRoot" -ForegroundColor Cyan
     Write-Host "  시각: $(Get-Date -Format 'yyyy-MM-dd HH:mm:ss')" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Cyan
@@ -55,7 +55,7 @@
 
     if ($CurrentBranch -ne "prod-runtime" -or (Test-Path (Join-Path $ProjectRoot "src"))) {
         Write-Host "[보안 전환] 운영서버 내 원본 소스코드(src/, prisma/, SQL) 및 Git 소스 이력을 영구 삭제합니다..." -ForegroundColor Yellow
-        $OriginUrl = "https://github.com/duksan-info/DuksanBI.git"
+        $OriginUrl = "https://github.com/duksan-info/DUKSAN-Portal.git"
         if (Test-Path (Join-Path $ProjectRoot ".git")) {
             try {
                 $DetectedUrl = (git remote get-url origin 2>$null).Trim()
@@ -115,7 +115,7 @@
     } catch {}
 
     # 3. package-lock.json 변경 여부 확인 (일반 배포 시 npm ci 생략)
-    $LockHashFile = Join-Path $ProjectRoot "node_modules\.duksanbi-lock.sha256"
+    $LockHashFile = Join-Path $ProjectRoot "node_modules\.duksan-portal-lock.sha256"
     $CurrentLockHash = (Get-FileHash (Join-Path $ProjectRoot "package-lock.json") -Algorithm SHA256).Hash
     $SavedLockHash = if (Test-Path $LockHashFile) { (Get-Content $LockHashFile -Raw).Trim() } else { "" }
 
@@ -131,7 +131,7 @@
         Write-Host "[2/5] 신규 외부 패키지 변경 감지 - 패키지 동기화 수행 중..." -ForegroundColor Yellow
         npm.cmd install --no-audit --no-fund
         if ($LASTEXITCODE -ne 0) {
-            try { pm2.cmd stop "duksanbi-user-$CurrentSlot" "duksanbi-admin-$CurrentSlot" "duksanbi-user" "duksanbi-admin" | Out-Null } catch {}
+            try { pm2.cmd stop "duksan-portal-user-$CurrentSlot" "duksan-portal-admin-$CurrentSlot" "duksan-portal-user" "duksan-portal-admin" | Out-Null } catch {}
             Start-Sleep -Seconds 2
             npm.cmd ci
             if ($LASTEXITCODE -ne 0) { throw "npm ci 패키지 설치 실패" }
@@ -143,7 +143,7 @@
 
     # 4. 반대편 대기 슬롯(TargetSlot)에 무소스 실행본 준비 및 기동·워밍업 검증
     Write-Host "[3/5] 대기 슬롯 [Slot $($TargetSlot.ToUpper())]에 무소스 실행본 압축 해제 중..." -ForegroundColor Cyan
-    try { pm2.cmd stop "duksanbi-user-$TargetSlot" "duksanbi-admin-$TargetSlot" 2>$null | Out-Null } catch {}
+    try { pm2.cmd stop "duksan-portal-user-$TargetSlot" "duksan-portal-admin-$TargetSlot" 2>$null | Out-Null } catch {}
 
     node .\scripts\prebuilt-bundle.mjs verify
     if ($LASTEXITCODE -ne 0) { throw "런타임 패키지 무결성 검증 실패" }
@@ -152,14 +152,14 @@
     if ($LASTEXITCODE -ne 0) { throw "대기 슬롯 준비 실패" }
 
     Write-Host "[4/5] 대기 슬롯 [Slot $($TargetSlot.ToUpper())] 백그라운드 기동 및 워밍업 검증 중..." -ForegroundColor Cyan
-    pm2.cmd startOrRestart ecosystem.config.cjs --only "duksanbi-user-$TargetSlot,duksanbi-admin-$TargetSlot" --update-env | Out-Null
+    pm2.cmd startOrRestart ecosystem.config.cjs --only "duksan-portal-user-$TargetSlot,duksan-portal-admin-$TargetSlot" --update-env | Out-Null
     if ($LASTEXITCODE -ne 0) { throw "대기 슬롯 PM2 기동 실패" }
 
     try {
         node .\scripts\prebuilt-bundle.mjs wait-slot-healthy $TargetSlot
         if ($LASTEXITCODE -ne 0) { throw "대기 슬롯 헬스체크 실패" }
     } catch {
-        try { pm2.cmd stop "duksanbi-user-$TargetSlot" "duksanbi-admin-$TargetSlot" 2>$null | Out-Null } catch {}
+        try { pm2.cmd stop "duksan-portal-user-$TargetSlot" "duksan-portal-admin-$TargetSlot" 2>$null | Out-Null } catch {}
         throw $_
     }
 
@@ -175,18 +175,18 @@
 
     if ($HasLegacyApps) {
         Write-Host "      기존 단일 모드 프로세스를 무중단 게이트웨이 구조로 전환합니다..." -ForegroundColor Yellow
-        try { pm2.cmd delete duksanbi-user duksanbi-admin 2>$null | Out-Null } catch {}
+        try { pm2.cmd delete duksan-portal-user duksan-portal-admin 2>$null | Out-Null } catch {}
         Start-Sleep -Milliseconds 300
     }
 
     if (-not $GatewayOnline -or $HasLegacyApps) {
-        pm2.cmd startOrRestart ecosystem.config.cjs --only "duksanbi-gateway" --update-env | Out-Null
-        if ($LASTEXITCODE -ne 0) { throw "duksanbi-gateway 기동 실패" }
+        pm2.cmd startOrRestart ecosystem.config.cjs --only "duksan-portal-gateway" --update-env | Out-Null
+        if ($LASTEXITCODE -ne 0) { throw "duksan-portal-gateway 기동 실패" }
     }
 
     if ($HasSlotState -and ($CurrentSlot -ne $TargetSlot)) {
         Start-Sleep -Seconds 3
-        try { pm2.cmd stop "duksanbi-user-$CurrentSlot" "duksanbi-admin-$CurrentSlot" 2>$null | Out-Null } catch {}
+        try { pm2.cmd stop "duksan-portal-user-$CurrentSlot" "duksan-portal-admin-$CurrentSlot" 2>$null | Out-Null } catch {}
     }
 
     node .\scripts\prebuilt-bundle.mjs cleanup

@@ -1,7 +1,13 @@
-# DuksanBI
-덕산약품 비즈니스 인텔리전스(BI) & 통합 경영정보 시스템
+# DUKSAN Portal
+덕산약품 통합 업무 포탈 & 경영정보 시스템 (구 `DuksanBI` 계승)
 
-Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma (`@prisma/adapter-mssql`), Microsoft SQL Server(영림원 K-System ERP 직접 연동) 기반의 고성능 엔터프라이즈 BI 포털 및 시스템 관리자 콘솔입니다.
+- **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal
+- **운영(LIVE) 서버 (`PORTAL VM`):** `http://192.168.200.64:3000` (사용자) / `http://192.168.200.64:3001` (관리자)
+- **글로벌 진입 포털 (`GLOBAL VM`):** `192.168.200.63` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
+
+Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma (`@prisma/adapter-mssql`), Microsoft SQL Server(영림원 K-System ERP 직접 연동) 기반의 고성능 엔터프라이즈 통합 업무 포탈 및 시스템 관리자 콘솔입니다.
+
+> **DB 호환성 참고:** 기존 `DUKSAN` / `DUKSANTEST1` 데이터베이스와의 무중단 호환을 위해 테이블·저장 프로시저 접두사(`DuksanBI_*`)는 현 시점에 그대로 유지합니다.
 
 ---
 
@@ -20,7 +26,7 @@ Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma
 
 ## 개발(`DUKSANTEST1`) ↔ 운영(`DUKSAN`) 분리 및 릴리즈 파이프라인
 
-DuksanBI는 운영 ERP/BI 데이터의 무결성을 보호하기 위해 **모든 개발 및 테스트를 `DUKSANTEST1`(개발 DB)에서 수행**하고, 검증이 완료된 기능만 **릴리즈 파이프라인(`npm run release:live`)**을 통해 `DUKSAN`(LIVE DB)과 별도 Windows 운영서버에 반영합니다.
+DUKSAN Portal은 운영 ERP/포탈 데이터의 무결성을 보호하기 위해 **모든 개발 및 테스트를 `DUKSANTEST1`(개발 DB)에서 수행**하고, 검증이 완료된 기능만 **릴리즈 파이프라인(`npm run release:live`)**을 통해 `DUKSAN`(LIVE DB)과 별도 Windows 운영서버(`192.168.200.64`)에 반영합니다.
 
 ### 1. 전체 개발·검증·릴리즈 아키텍처
 
@@ -95,10 +101,10 @@ npm run release:live
 #### Step 5. 별도 Windows 운영서버 완전 무중단(Blue-Green) 업데이트 (순단 0.0초)
 릴리즈 완료 후 Windows 운영서버의 PowerShell에서 배포 스크립트를 실행하면 **업무 시간 중에도 단 0.1초의 끊김 없이** 반영됩니다.
 ```powershell
-cd C:\DuksanBI
+cd C:\DUKSAN-Portal
 powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 ```
-> - 외부 포트(`:3000` / `:3001`)는 상시 게이트웨이(`duksanbi-gateway`)가 끊김 없이 유지합니다.
+> - 외부 포트(`:3000` / `:3001`)는 상시 게이트웨이(`duksan-portal-gateway`)가 끊김 없이 유지합니다.
 > - 현재 현업이 사용 중인 활성 슬롯(`Slot A`, `:3100/:3101`)은 건드리지 않은 채, 반대편 대기 슬롯(`Slot B`, `:3200/:3201`)에 새 버전을 풀고 먼저 기동해 **HTTP 200 응답(워밍업)이 확인된 순간에만 트래픽을 0ms 즉시 전환**합니다.
 > - 만약 배포 직후 이상이 발견되면 `npm run prod:rollback` 한 줄로 재빌드 없이 1초 만에 직전 슬롯으로 즉시 복구됩니다.
 
@@ -128,7 +134,7 @@ DATABASE_NAME_2="덕산 운영 LIVE (DUKSAN)"
 DB_OPTIONS="default:덕산 개발 (DUKSANTEST1),db2:덕산 운영 LIVE (DUKSAN)"
 LIVE_DATABASE_URL="sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;user=<DB_USER>;password=<DB_PASSWORD>;encrypt=true;trustServerCertificate=true"
 
-AUTH_SECRET="duksanbi-dev-local-secret-key-change-in-prod"
+AUTH_SECRET="duksan-portal-dev-local-secret-key-change-in-prod"
 ```
 
 ### 2. 별도 Windows 운영서버용 `.env` (템플릿: `.env.production.example`)
@@ -144,8 +150,8 @@ AUTH_SECRET="CHANGE_THIS_TO_A_STRONG_RANDOM_PRODUCTION_SECRET_64_CHARS"
 
 # 운영 데이터베이스 단독 연결
 DATABASE_URL="sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;user=<DB_USER>;password=<DB_PASSWORD>;encrypt=true;trustServerCertificate=true"
-DATABASE_NAME="덕산 BI (DUKSAN)"
-DB_OPTIONS="default:덕산 BI (DUKSAN)"
+DATABASE_NAME="덕산 포탈 (DUKSAN)"
+DB_OPTIONS="default:덕산 포탈 (DUKSAN)"
 ```
 
 ### 3. 동적 DB 선택 및 환경 감지 원리 (`src/lib/db-config.ts`, `src/lib/auth.ts`)
@@ -167,7 +173,7 @@ DB_OPTIONS="default:덕산 BI (DUKSAN)"
 > **`db:promote-live` 자동 Upsert 대상 메타데이터 테이블 (7종):**
 > `DuksanBI_SysCodeMajor`, `DuksanBI_SysCodeMinor`, `DuksanBI_MenuFunction`, `DuksanBI_MenuProcess`, `DuksanBI_Program`, `DuksanBI_Menu`, `DuksanBI_PermissionGroup`
 
-### 2. DuksanBI 자체 데이터베이스 객체 현황
+### 2. DUKSAN Portal 자체 데이터베이스 객체 현황 (기존 `DuksanBI_*` 접두사 유지)
 
 상세 명세는 `Database_Table/README.md` 및 `Database_SP/README.md`에서 확인할 수 있습니다.
 
@@ -201,8 +207,8 @@ DB_OPTIONS="default:덕산 BI (DUKSAN)"
 ```powershell
 # 1) 무소스 실행 전용 브랜치(prod-runtime)만 복제 및 운영 전용 .env 작성
 cd C:\
-git clone --branch prod-runtime --single-branch --depth 1 https://github.com/duksan-info/DuksanBI.git
-cd C:\DuksanBI
+git clone --branch prod-runtime --single-branch --depth 1 https://github.com/duksan-info/DUKSAN-Portal.git
+cd C:\DUKSAN-Portal
 copy .env.production.example .env
 notepad .env   # 운영 DB(DUKSAN) 접속정보 및 AUTH_SECRET 입력
 
@@ -253,7 +259,7 @@ npm run db:studio        # 기본 DB(DUKSANTEST1) Prisma Studio 실행
 ## 프로젝트 구조
 
 ```text
-DuksanBI/
+DUKSAN-Portal/
 ├── src/
 │   ├── app/
 │   │   ├── (admin)/admin/          # 시스템 관리자 콘솔 (시스템 정의 코드, 프로그램, 메뉴, 권한 등)
@@ -334,4 +340,4 @@ DuksanBI/
    - **백엔드 액션:** `src/app/actions/{module}/{slug}.ts` (최상단 `"use server";` 선언)
 3. **Git 및 보안 원칙:**
    - 실제 DB 비밀번호와 `AUTH_SECRET`이 담긴 `.env` 파일은 절대 Git에 커밋하지 않습니다 (`.gitignore` 등록됨). 환경변수 항목이 추가될 경우 `.env.development.example` 및 `.env.production.example` 템플릿만 갱신합니다.
-   - 모든 기능은 `DUKSANTEST1`에서 충분히 검증한 뒤 `npm run release:live`를 통해 타입 검증과 함께 `LIVE(DUKSAN)` 및 원격 저장소(`https://github.com/duksan-info/DuksanBI.git`)에 반영합니다.
+   - 모든 기능은 `DUKSANTEST1`에서 충분히 검증한 뒤 `npm run release:live`를 통해 타입 검증과 함께 `LIVE(DUKSAN)` 및 원격 저장소(`https://github.com/duksan-info/DUKSAN-Portal.git`)에 반영합니다.

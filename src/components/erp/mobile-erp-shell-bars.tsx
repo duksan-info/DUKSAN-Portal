@@ -87,7 +87,7 @@ export function MobileErpTopBar({
         <div className="min-w-0 flex-1">
           <div className="flex items-center gap-1.5 min-w-0">
             <span className="text-sm font-extrabold truncate">
-              {activeTab?.title || "DuksanBI 모바일"}
+              {activeTab?.title || "DUKSAN Portal 모바일"}
             </span>
             <span className="px-1.5 py-0.5 rounded bg-emerald-500/20 text-emerald-300 text-[9px] font-bold shrink-0">
               Mobile

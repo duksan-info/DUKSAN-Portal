@@ -267,10 +267,10 @@ export function ErpWorkspace({
 
   const activeTab = tabs.find(t => t.id === activeTabId) || tabs[0];
 
-  // 브라우저 탭 타이틀을 'DuksanBI-열려 있는 화면명'으로 실시간 동기화
+  // 브라우저 탭 타이틀을 'DUKSAN Portal-열려 있는 화면명'으로 실시간 동기화
   useEffect(() => {
     if (activeTab?.title) {
-      document.title = `DuksanBI-${activeTab.title}`;
+      document.title = `DUKSAN Portal-${activeTab.title}`;
     }
   }, [activeTab?.title]);
 
@@ -718,7 +718,7 @@ export function ErpWorkspace({
           <MobileErpTopBar
             activeTab={activeTab}
             tabsCount={tabs.length}
-            databaseName={databaseName || user?.databaseName || (database === "db2" ? "보조 DB" : "덕산 BI")}
+            databaseName={databaseName || user?.databaseName || (database === "db2" ? "보조 DB" : "덕산 포탈")}
             isFavorite={Boolean(activeTab && favoriteScreenCodes.has(activeTab.code))}
             onToggleFavorite={() => {
               if (activeTab && activeTab.code !== "HOME") {

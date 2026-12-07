@@ -980,7 +980,7 @@ export function DashboardScreen({
                 </div>
                 <div>
                   <h2 className="text-sm font-bold text-gray-900">시스템 및 인프라 운영 상태</h2>
-                  <p className="text-[11px] text-gray-400">덕산약품 DuksanBI 통합 인프라 및 보안 거버넌스 현황</p>
+                  <p className="text-[11px] text-gray-400">덕산약품 DUKSAN Portal 통합 인프라 및 보안 거버넌스 현황</p>
                 </div>
               </div>
               <span className="inline-flex items-center gap-1.5 text-[11px] font-semibold px-2.5 py-0.5 bg-emerald-50 text-emerald-700 rounded-full border border-emerald-200">

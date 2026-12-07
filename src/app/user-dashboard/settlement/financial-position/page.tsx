@@ -1,7 +1,7 @@
 import { requirePageMenuPermission } from "@/lib/rbac-server";
 
 export const metadata = {
-  title: "DuksanBI-재무상태표 조회",
+  title: "DUKSAN Portal-재무상태표 조회",
 };
 
 export default async function FinancialPositionPage() {

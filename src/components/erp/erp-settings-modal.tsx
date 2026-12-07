@@ -413,7 +413,7 @@ export function ErpSettingsModal({
           </div>
 
           <div className="hidden md:block px-4 text-[10px] text-purple-300 font-mono text-center">
-            DuksanBI
+            DUKSAN Portal
           </div>
         </div>
 

@@ -17,7 +17,7 @@ export default async function HomePage() {
       <header className="flex items-center justify-between px-5 sm:px-8 py-4 sm:py-6 max-w-7xl mx-auto">
         <div className="flex items-center gap-2">
           <Shield className="size-5 sm:size-6 text-teal-400 shrink-0" />
-          <span className="text-lg sm:text-xl font-bold tracking-tight">DuksanBI {isPort3001 ? "Admin" : "Portal"}</span>
+          <span className="text-lg sm:text-xl font-bold tracking-tight">DUKSAN Portal {isPort3001 ? "Admin" : ""}</span>
         </div>
         <nav>
           {user ? (

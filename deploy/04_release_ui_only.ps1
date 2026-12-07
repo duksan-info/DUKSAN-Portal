@@ -1,5 +1,5 @@
 ﻿<# =============================================================================
-   DuksanBI 화면/코드 전용 빠른 무소스 릴리즈 스크립트 (04_release_ui_only.ps1)
+   DUKSAN Portal 화면/코드 전용 빠른 무소스 릴리즈 스크립트 (04_release_ui_only.ps1)
    - DB 테이블·SP·메뉴 추가 없이 특정 화면 UI, 차트, 조회 쿼리, 서버 액션만 수정했을 때 사용합니다.
    - LIVE DB 이관을 생략하고 개발 소스는 origin/main에,
      원본 소스가 완전히 제거된 실행본은 origin/prod-runtime에 빠르게 발행합니다.
@@ -24,7 +24,7 @@ Set-Location $ProjectRoot
 $Stamp = Get-Date -Format 'yyyy.MM.dd-HHmm'
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  DuksanBI 화면 전용 빠른 무소스 릴리즈 시작 ($Stamp)" -ForegroundColor Cyan
+Write-Host "  DUKSAN Portal 화면 전용 빠른 무소스 릴리즈 시작 ($Stamp)" -ForegroundColor Cyan
 Write-Host "  내용: $Message (DB 메타데이터 이관 생략)" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 

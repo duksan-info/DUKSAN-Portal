@@ -2,7 +2,7 @@ import { requirePageMenuPermission } from "@/lib/rbac-server";
 import { FinancialPositionForm } from "./financial-position-form";
 
 export const metadata = {
-  title: "DuksanBI-재무상태표 입력",
+  title: "DUKSAN Portal-재무상태표 입력",
 };
 
 export default async function FinancialPositionInputPage() {

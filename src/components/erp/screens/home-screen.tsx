@@ -579,7 +579,7 @@ export function HomeScreen({
           <div className="rounded-2xl bg-gradient-to-r from-[#242f3e] to-[#3b2d6b] p-4 text-white shadow-sm">
             <div className="flex items-center justify-between gap-2">
               <div>
-                <p className="text-[11px] text-purple-200 font-semibold">DuksanBI Mobile Workspace</p>
+                <p className="text-[11px] text-purple-200 font-semibold">DUKSAN Portal Mobile Workspace</p>
                 <h2 className="text-base font-extrabold mt-0.5">{userName}님, 환영합니다</h2>
               </div>
               <span className="px-2.5 py-1 rounded-full bg-white/15 text-[11px] font-bold">

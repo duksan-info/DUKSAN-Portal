@@ -104,12 +104,12 @@ export async function proxy(request: NextRequest) {
 
   // Helper functions for role-specific session retrieval
   const getAdminUser = async (): Promise<TokenUser | null> => {
-    const adminToken = request.cookies.get('duksanbi_admin_session')?.value;
+    const adminToken = request.cookies.get('duksan_portal_admin_session')?.value;
     if (adminToken) {
       const u = await verifySessionToken(adminToken);
       if (u && u.role !== 'USER') return u;
     }
-    const legacyToken = request.cookies.get('duksanbi_session')?.value;
+    const legacyToken = request.cookies.get('duksan_portal_session')?.value;
     if (legacyToken) {
       const u = await verifySessionToken(legacyToken);
       if (u && u.role !== 'USER') return u;
@@ -118,12 +118,12 @@ export async function proxy(request: NextRequest) {
   };
 
   const getUserUser = async (): Promise<TokenUser | null> => {
-    const userToken = request.cookies.get('duksanbi_user_session')?.value;
+    const userToken = request.cookies.get('duksan_portal_user_session')?.value;
     if (userToken) {
       const u = await verifySessionToken(userToken);
       if (u && u.role === 'USER') return u;
     }
-    const legacyToken = request.cookies.get('duksanbi_session')?.value;
+    const legacyToken = request.cookies.get('duksan_portal_session')?.value;
     if (legacyToken) {
       const u = await verifySessionToken(legacyToken);
       if (u && u.role === 'USER') return u;

@@ -13,7 +13,7 @@ async function saveSettings(formData: FormData) {
   "use server";
 
   await saveSystemSettings({
-    serviceName: String(formData.get("serviceName") ?? "DuksanBI"),
+    serviceName: String(formData.get("serviceName") ?? "DUKSAN Portal"),
     timeZone: String(formData.get("timeZone") ?? "Asia/Seoul"),
     alertEmail: String(formData.get("alertEmail") ?? "ops@duksan.local"),
     sessionExpiry: formData.get("sessionExpiry") === "on" ? "true" : "false",
@@ -54,7 +54,7 @@ export default async function SettingsPage({ searchParams }: SettingsPageProps) 
               <input
                 name="serviceName"
                 className="mt-2 h-11 w-full rounded-lg border border-[var(--line)] px-3 outline-none focus:border-[var(--brand)] focus:ring-4 focus:ring-[rgba(15,118,110,0.12)]"
-                defaultValue={settings.serviceName ?? "DuksanBI"}
+                defaultValue={settings.serviceName ?? "DUKSAN Portal"}
               />
             </label>
             <label className="block">

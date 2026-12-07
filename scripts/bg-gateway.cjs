@@ -1,5 +1,5 @@
 /**
- * DuksanBI 무중단 Blue-Green 게이트웨이 (scripts/bg-gateway.cjs)
+ * DUKSAN Portal 무중단 Blue-Green 게이트웨이 (scripts/bg-gateway.cjs)
  *
  * - 외부 포트 :3000(사용자 포털) 및 :3001(관리자 콘솔)을 상시 점유하여 단 0.1초의 소켓 끊김도 없이 유지합니다.
  * - .bg-active-slot.json 상태 파일("a" 또는 "b")을 실시간 감지하여

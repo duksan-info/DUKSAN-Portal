@@ -4,7 +4,7 @@ import crypto from 'crypto';
 import { execFileSync } from 'child_process';
 
 /**
- * DuksanBI 무소스(Zero-Source) 런타임 패키징 및 Blue-Green 슬롯 관리 유틸리티
+ * DUKSAN Portal 무소스(Zero-Source) 런타임 패키징 및 Blue-Green 슬롯 관리 유틸리티
  *
  * 명령어:
  *   node scripts/prebuilt-bundle.mjs clean-before-build
@@ -197,7 +197,7 @@ function verifyBundle() {
  * 원본 소스(src/, prisma/, Database_*, 문서)를 100% 제외한 순수 실행 전용 브랜치(prod-runtime) 발행
  * - 단일 Orphan 커밋으로 강제 발행하여 운영서버 .git 히스토리에도 원본 소스가 절대 남지 않도록 보장
  */
-function publishRuntimeBranch(commitMessage = 'DuksanBI runtime release') {
+function publishRuntimeBranch(commitMessage = 'DUKSAN Portal runtime release') {
   verifyBundle();
 
   const originUrl = execFileSync('git', ['remote', 'get-url', 'origin'], {
@@ -460,7 +460,7 @@ const arg1 = process.argv[3];
         packBundle();
         break;
       case 'publish-runtime':
-        publishRuntimeBranch(arg1 || 'DuksanBI runtime release');
+        publishRuntimeBranch(arg1 || 'DUKSAN Portal runtime release');
         break;
       case 'verify':
         verifyBundle();
@@ -487,8 +487,8 @@ const arg1 = process.argv[3];
         const raw = execFileSync('cmd.exe', ['/c', 'pm2.cmd', 'jlist'], { encoding: 'utf8' });
         const startIdx = raw.indexOf('[');
         const list = startIdx >= 0 ? JSON.parse(raw.slice(startIdx)) : [];
-        const hasLegacy = list.some((p) => p.name === 'duksanbi-user' || p.name === 'duksanbi-admin');
-        const gw = list.some((p) => p.name === 'duksanbi-gateway' && p.pm2_env && p.pm2_env.status === 'online');
+        const hasLegacy = list.some((p) => p.name === 'duksan-portal-user' || p.name === 'duksan-portal-admin');
+        const gw = list.some((p) => p.name === 'duksan-portal-gateway' && p.pm2_env && p.pm2_env.status === 'online');
         process.stdout.write(JSON.stringify({ hasLegacy, gw }));
         break;
       }

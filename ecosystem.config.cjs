@@ -2,13 +2,13 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 /**
- * DuksanBI Windows 운영서버 무중단 Blue-Green PM2 프로세스 설정 (ecosystem.config.cjs)
+ * DUKSAN Portal Windows 운영서버 무중단 Blue-Green PM2 프로세스 설정 (ecosystem.config.cjs)
  *
  * 구조:
- *   1. duksanbi-gateway (:3000 사용자 / :3001 관리자)
+ *   1. duksan-portal-gateway (:3000 사용자 / :3001 관리자)
  *      - 외부 포트를 상시 유지하며 .bg-active-slot.json에 따라 활성 슬롯으로 0ms 라우팅
- *   2. Slot A 워커 (.slots/a): duksanbi-user-a (:3100), duksanbi-admin-a (:3101)
- *   3. Slot B 워커 (.slots/b): duksanbi-user-b (:3200), duksanbi-admin-b (:3201)
+ *   2. Slot A 워커 (.slots/a): duksan-portal-user-a (:3100), duksan-portal-admin-a (:3101)
+ *   3. Slot B 워커 (.slots/b): duksan-portal-user-b (:3200), duksan-portal-admin-b (:3201)
  */
 
 const slotADir = path.join(__dirname, ".slots", "a");
@@ -36,7 +36,7 @@ const nextBin = path.join(__dirname, "node_modules", "next", "dist", "bin", "nex
 function createSlotApps(slot, userPort, adminPort, slotDir) {
   return [
     {
-      name: `duksanbi-user-${slot}`,
+      name: `duksan-portal-user-${slot}`,
       script: nextBin,
       args: `start -p ${userPort} -H 127.0.0.1`,
       cwd: slotDir,
@@ -56,7 +56,7 @@ function createSlotApps(slot, userPort, adminPort, slotDir) {
       log_date_format: "YYYY-MM-DD HH:mm:ss",
     },
     {
-      name: `duksanbi-admin-${slot}`,
+      name: `duksan-portal-admin-${slot}`,
       script: nextBin,
       args: `start -p ${adminPort} -H 127.0.0.1`,
       cwd: slotDir,
@@ -81,7 +81,7 @@ function createSlotApps(slot, userPort, adminPort, slotDir) {
 module.exports = {
   apps: [
     {
-      name: "duksanbi-gateway",
+      name: "duksan-portal-gateway",
       script: path.join(__dirname, "scripts", "bg-gateway.cjs"),
       cwd: __dirname,
       instances: 1,

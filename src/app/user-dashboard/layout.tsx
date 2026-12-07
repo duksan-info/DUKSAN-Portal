@@ -9,7 +9,7 @@ import { ErpWorkspace } from "@/components/erp/erp-workspace";
 import { AdaptiveViewportProvider } from "@/components/erp/adaptive";
 
 export const metadata: Metadata = {
-  title: "DuksanBI-사용자 포털",
+  title: "DUKSAN Portal-사용자 포털",
 };
 
 export default async function UserDashboardLayout({

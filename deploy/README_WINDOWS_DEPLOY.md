@@ -1,6 +1,12 @@
-# DuksanBI 개발 · 릴리즈 · 무소스(Zero-Source) 무중단 운영 배포 매뉴얼
+# DUKSAN Portal 개발 · 릴리즈 · 무소스(Zero-Source) 무중단 운영 배포 매뉴얼
 
-본 매뉴얼은 **개발 PC(`DUKSANTEST1`)**에서 기능을 개발·검증한 뒤, **원본 소스코드를 운영서버에 남기지 않고(`Zero-Source`)** **서비스 중단 `0.0초`(`Blue-Green 교대 기동`)**로 **Windows 운영서버(`DUKSAN`)**에 배포·관리하는 표준 절차를 안내합니다.
+본 매뉴얼은 **개발 PC(`DUKSANTEST1`)**에서 기능을 개발·검증한 뒤, **원본 소스코드를 운영서버에 남기지 않고(`Zero-Source`)** **서비스 중단 `0.0초`(`Blue-Green 교대 기동`)**로 **Windows 운영서버(`DUKSAN`, `192.168.200.64`)**에 배포·관리하는 표준 절차를 안내합니다.
+
+### 운영(LIVE) 서버 접속 주소 (`PORTAL VM`)
+- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.64:3000
+- **시스템 관리자 콘솔**: http://192.168.200.64:3001
+- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.64:3000/__bg_health
+- **글로벌 진입 포털 (`GLOBAL VM`)**: `192.168.200.63` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
 
 ---
 
@@ -13,7 +19,7 @@
    - **운영 서버 (`origin/prod-runtime`)**: 컴파일된 실행 파일(`.next`, `.next-admin`)만 담긴 단일 커밋 브랜치만 수신합니다. 운영서버 디스크와 `.git` 이력에는 **`src/` 원본 코드, SQL 스크립트, `.js.map` 소스맵이 단 1개도 존재하지 않습니다.**
 3. **개발 PC 선(先)빌드 + 운영서버 완전 무중단(Blue-Green) 교대 기동**
    - 빌드는 멀티코어 개발 PC에서 미리 수행하여 압축(`deploy/prebuilt-dist.tar.gz`, 약 4MB)하므로 **운영서버의 빌드 CPU 부하는 `0%`**입니다.
-   - 운영서버 외부 포트(`:3000` 사용자 / `:3001` 관리자)는 상시 게이트웨이(`duksanbi-gateway`)가 끊김 없이 유지하고, 내부 **`Slot A(:3100/:3101)` ↔ `Slot B(:3200/:3201)`** 중 대기 슬롯을 먼저 기동해 `HTTP 200` 정상 응답을 확인한 순간에만 트래픽을 **0ms 즉시 전환**합니다.
+   - 운영서버 외부 포트(`:3000` 사용자 / `:3001` 관리자)는 상시 게이트웨이(`duksan-portal-gateway`)가 끊김 없이 유지하고, 내부 **`Slot A(:3100/:3101)` ↔ `Slot B(:3200/:3201)`** 중 대기 슬롯을 먼저 기동해 `HTTP 200` 정상 응답을 확인한 순간에만 트래픽을 **0ms 즉시 전환**합니다.
 
 ---
 
@@ -21,7 +27,7 @@
 
 ```mermaid
 flowchart LR
-    subgraph DEV ["1. 개발 PC (C:\DuksanBI - main 브랜치)"]
+    subgraph DEV ["1. 개발 PC (C:\DUKSAN-Portal - main 브랜치)"]
         Code["원본 소스 수정 및 검증\n(npm run dev / DUKSANTEST1)"]
         RelUI["화면 전용 빠른 출시\n(npm run release:ui)"]
         RelLive["정식 릴리즈 (DB 이관 포함)\n(npm run release:live)"]
@@ -38,8 +44,8 @@ flowchart LR
         RelLive --> RuntimeBr
     end
 
-    subgraph PROD ["3. Windows 운영서버 (C:\DuksanBI - prod-runtime)"]
-        GW["상시 무중단 게이트웨이\n(duksanbi-gateway :3000 / :3001)"]
+    subgraph PROD ["3. Windows 운영서버 (C:\DUKSAN-Portal - prod-runtime)"]
+        GW["상시 무중단 게이트웨이\n(duksan-portal-gateway :3000 / :3001)"]
         SlotA["Slot A (.slots/a)\nUser :3100 / Admin :3101"]
         SlotB["Slot B (.slots/b)\nUser :3200 / Admin :3201"]
         LiveDB[("운영 LIVE DB\n(DUKSAN)")]
@@ -61,8 +67,8 @@ flowchart LR
 운영서버에는 보안상 원본 소스 폴더가 일절 존재하지 않으며 아래 파일만 유지됩니다.
 
 ```text
-[운영서버 C:\DuksanBI 폴더 구조 (prod-runtime)]
-DuksanBI/
+[운영서버 C:\DUKSAN-Portal 폴더 구조 (prod-runtime)]
+DUKSAN-Portal/
 ├── .slots/                         # Blue-Green 교대 실행 슬롯 폴더
 │   ├── a/                          #   - Slot A 실행 환경 (:3100 / :3101)
 │   └── b/                          #   - Slot B 실행 환경 (:3200 / :3201)
@@ -93,7 +99,7 @@ DuksanBI/
 일상 업무에서는 **개발 PC에서 1줄**, **운영 서버에서 1줄**만 실행하면 끝납니다.  
 *(개발 PC에서 실행 중인 `npm run dev` 개발 서버를 끄지 않고 그대로 실행해도 됩니다.)*
 
-### Step 1. 개발 PC(`C:\DuksanBI`)에서 릴리즈 만들기
+### Step 1. 개발 PC(`C:\DUKSAN-Portal`)에서 릴리즈 만들기
 
 수정 범위에 따라 **A** 또는 **B** 중 하나를 선택해 실행합니다.
 
@@ -128,12 +134,12 @@ powershell -ExecutionPolicy Bypass -File .\deploy\03_release_to_live.ps1 -Messag
 
 ---
 
-### Step 2. Windows 운영서버(`C:\DuksanBI`)에 무중단 반영하기
+### Step 2. Windows 운영서버(`C:\DUKSAN-Portal`)에 무중단 반영하기
 
 Step 1이 완료되면 운영서버 PowerShell을 열고 아래 명령어를 실행합니다. **현업 업무 시간 중에도 끊김(`0.0초`) 없이** 반영됩니다.
 
 ```powershell
-cd C:\DuksanBI
+cd C:\DUKSAN-Portal
 powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 ```
 
@@ -151,7 +157,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
 배포 직후 화면에서 예상치 못한 업무 로직 오류를 발견했을 때, **다시 빌드하거나 Git을 되돌릴 필요 없이** 직전 배포본이 그대로 보존되어 있는 반대편 슬롯으로 즉시 되돌릴 수 있습니다.
 
 ```powershell
-cd C:\DuksanBI
+cd C:\DUKSAN-Portal
 npm run prod:rollback
 # 또는: powershell -ExecutionPolicy Bypass -File .\deploy\05_rollback_slot.ps1
 ```
@@ -169,8 +175,8 @@ npm run prod:rollback
 ```powershell
 # 1. 원본 소스가 없는 prod-runtime 브랜치만 단일 커밋(--depth 1)으로 복제
 cd C:\
-git clone --branch prod-runtime --single-branch --depth 1 https://github.com/duksan-info/DuksanBI.git
-cd C:\DuksanBI
+git clone --branch prod-runtime --single-branch --depth 1 https://github.com/duksan-info/DUKSAN-Portal.git
+cd C:\DUKSAN-Portal
 
 # 2. 운영 전용 .env 생성 및 설정
 copy .env.production.example .env
@@ -183,15 +189,15 @@ powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ```
 
 구축 완료 후 접속 주소:
-- **사용자 포털 (PC / 모바일 공통)**: `http://<운영서버IP>:3000`
-- **시스템 관리자 콘솔**: `http://<운영서버IP>:3001`
-- **게이트웨이 활성 슬롯 상태 확인**: `http://<운영서버IP>:3000/__bg_health`
+- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.64:3000 (`http://<운영서버IP>:3000`)
+- **시스템 관리자 콘솔**: http://192.168.200.64:3001 (`http://<운영서버IP>:3001`)
+- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.64:3000/__bg_health (`http://<운영서버IP>:3000/__bg_health`)
 
 ---
 
 ## 7. 운영서버 일상 관리 명령어 요약
 
-운영서버 `C:\DuksanBI` 경로에서 아래 명령어를 사용할 수 있습니다. *(PowerShell 보안정책이 엄격한 서버에서는 `npm` 대신 `npm.cmd`, `pm2` 대신 `pm2.cmd`를 입력하세요.)*
+운영서버 `C:\DUKSAN-Portal` 경로에서 아래 명령어를 사용할 수 있습니다. *(PowerShell 보안정책이 엄격한 서버에서는 `npm` 대신 `npm.cmd`, `pm2` 대신 `pm2.cmd`를 입력하세요.)*
 
 | 작업 목적 | 실행 명령어 |
 | :--- | :--- |
@@ -212,4 +218,4 @@ powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 2. **Q. 현업 사용자가 화면을 열어 두고 작업 중일 때 배포하면 창이 닫히거나 튕기나요?**
    - **아니요.** 게이트웨이가 `:3000`/`:3001` 연결을 계속 유지하고 백그라운드에서 새 슬롯이 완전히 준비된 뒤 전환하므로 끊김이 없으며, 사용자가 열어 둔 탭 목록도 브라우저 `localStorage`에 영구 보존됩니다.
 3. **Q. 운영서버를 완전히 철거하거나 폴더를 통째로 지워야 할 때는 어떻게 하나요?**
-   - 먼저 `.env` 파일을 백업한 뒤, `pm2.cmd delete all` ➔ `pm2.cmd save --force` ➔ `pm2.cmd kill` 순서로 프로세스 파일 잠금을 해제한 다음 `C:\DuksanBI` 폴더를 삭제하세요.
+   - 먼저 `.env` 파일을 백업한 뒤, `pm2.cmd delete all` ➔ `pm2.cmd save --force` ➔ `pm2.cmd kill` 순서로 프로세스 파일 잠금을 해제한 다음 `C:\DUKSAN-Portal` 폴더를 삭제하세요.

@@ -1,7 +1,7 @@
 ﻿<# =============================================================================
-   DuksanBI Windows 운영서버 최초 1회 구축 스크립트 (01_setup_windows_prod.ps1)
+   DUKSAN Portal Windows 운영서버 최초 1회 구축 스크립트 (01_setup_windows_prod.ps1)
    실행 방법 (관리자 권한 PowerShell - 파일 실행 또는 전체 붙여넣기 모두 지원):
-     cd C:\DuksanBI
+     cd C:\DUKSAN-Portal
      powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ============================================================================= #>
 
@@ -15,16 +15,16 @@
         Split-Path -Parent $PSScriptRoot
     } elseif (Test-Path ".\package.json") {
         (Get-Location).Path
-    } elseif (Test-Path "C:\DuksanBI\package.json") {
-        "C:\DuksanBI"
+    } elseif (Test-Path "C:\DUKSAN-Portal\package.json") {
+        "C:\DUKSAN-Portal"
     } else {
-        throw "DuksanBI 프로젝트 폴더(C:\DuksanBI)를 찾을 수 없습니다. 먼저 git clone 후 해당 폴더에서 실행해 주세요."
+        throw "DUKSAN Portal 프로젝트 폴더(C:\DUKSAN-Portal)를 찾을 수 없습니다. 먼저 git clone 후 해당 폴더에서 실행해 주세요."
     }
 
     Set-Location $ProjectRoot
 
     Write-Host "==========================================================" -ForegroundColor Cyan
-    Write-Host "  DuksanBI Windows 운영서버 초기 구축을 시작합니다" -ForegroundColor Cyan
+    Write-Host "  DUKSAN Portal Windows 운영서버 초기 구축을 시작합니다" -ForegroundColor Cyan
     Write-Host "  경로: $ProjectRoot" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Cyan
 
@@ -65,7 +65,7 @@
     npm.cmd ci
     if ($LASTEXITCODE -ne 0) { throw "npm ci 실패" }
     $LockHash = (Get-FileHash (Join-Path $ProjectRoot "package-lock.json") -Algorithm SHA256).Hash
-    Set-Content -Path (Join-Path $ProjectRoot "node_modules\.duksanbi-lock.sha256") -Value $LockHash -Encoding ASCII -NoNewline
+    Set-Content -Path (Join-Path $ProjectRoot "node_modules\.duksan-portal-lock.sha256") -Value $LockHash -Encoding ASCII -NoNewline
 
     # 5. 초기 Slot A 무소스 실행본 준비
     Write-Host "[5/7] 초기 Blue-Green 슬롯(Slot A) 무소스 실행본 준비 중..." -ForegroundColor Cyan
@@ -77,7 +77,7 @@
 
     # 6. 무중단 게이트웨이(:3000/:3001) + Slot A 워커(:3100/:3101) 기동 및 저장
     Write-Host "[6/7] 무중단 게이트웨이(:3000/:3001) 및 Slot A 서비스 기동 중..." -ForegroundColor Cyan
-    pm2.cmd startOrRestart ecosystem.config.cjs --only "duksanbi-gateway,duksanbi-user-a,duksanbi-admin-a" --update-env
+    pm2.cmd startOrRestart ecosystem.config.cjs --only "duksan-portal-gateway,duksan-portal-user-a,duksan-portal-admin-a" --update-env
     if ($LASTEXITCODE -ne 0) { throw "pm2 startOrRestart 실패" }
     node .\scripts\prebuilt-bundle.mjs wait-slot-healthy a
     if ($LASTEXITCODE -ne 0) { throw "초기 Slot A 기동 헬스체크 실패" }
@@ -89,19 +89,19 @@
     if ($IsAdmin) {
         Write-Host "[7/7] Windows 방화벽(3000/3001) 및 서버 재부팅 자동 기동 스케줄러 등록 중..." -ForegroundColor Cyan
 
-        if (-not (Get-NetFirewallRule -DisplayName "DuksanBI User Portal (3000)" -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName "DuksanBI User Portal (3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow | Out-Null
+        if (-not (Get-NetFirewallRule -DisplayName "DUKSAN Portal User Portal (3000)" -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -DisplayName "DUKSAN Portal User Portal (3000)" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow | Out-Null
         }
-        if (-not (Get-NetFirewallRule -DisplayName "DuksanBI Admin Portal (3001 - Private)" -ErrorAction SilentlyContinue)) {
-            New-NetFirewallRule -DisplayName "DuksanBI Admin Portal (3001 - Private)" -Direction Inbound -Protocol TCP -LocalPort 3001 -Profile Domain,Private -Action Allow | Out-Null
+        if (-not (Get-NetFirewallRule -DisplayName "DUKSAN Portal Admin Portal (3001 - Private)" -ErrorAction SilentlyContinue)) {
+            New-NetFirewallRule -DisplayName "DUKSAN Portal Admin Portal (3001 - Private)" -Direction Inbound -Protocol TCP -LocalPort 3001 -Profile Domain,Private -Action Allow | Out-Null
         }
 
         $Pm2Cmd = (Get-Command pm2.cmd -ErrorAction SilentlyContinue).Source
         if (-not $Pm2Cmd) { $Pm2Cmd = "pm2.cmd" }
         $Action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"$Pm2Cmd`" resurrect" -WorkingDirectory $ProjectRoot
         $Trigger = New-ScheduledTaskTrigger -AtStartup
-        Register-ScheduledTask -TaskName "DuksanBI_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Description "Windows 재부팅 시 DuksanBI(3000/3001) PM2 프로세스 자동 복구." -Force | Out-Null
-        Write-Host "      방화벽 및 재부팅 자동 복구 작업(DuksanBI_PM2_AutoResurrect) 등록 완료!" -ForegroundColor Green
+        Register-ScheduledTask -TaskName "DUKSAN_Portal_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Description "Windows 재부팅 시 DUKSAN Portal(3000/3001) PM2 프로세스 자동 복구." -Force | Out-Null
+        Write-Host "      방화벽 및 재부팅 자동 복구 작업(DUKSAN_Portal_PM2_AutoResurrect) 등록 완료!" -ForegroundColor Green
     } else {
         Write-Host "[7/7] (참고) 관리자 권한 PowerShell이 아니므로 방화벽/재부팅 스케줄러 등록은 건너뛰었습니다." -ForegroundColor Yellow
     }
@@ -109,7 +109,7 @@
     Write-Host ""
     pm2.cmd status
     Write-Host "==========================================================" -ForegroundColor Green
-    Write-Host "  DuksanBI 운영서버 초기 구축이 완료되었습니다!" -ForegroundColor Green
+    Write-Host "  DUKSAN Portal 운영서버 초기 구축이 완료되었습니다!" -ForegroundColor Green
     Write-Host "  - 사용자 포털: http://localhost:3000" -ForegroundColor White
     Write-Host "  - 관리자 포털: http://localhost:3001" -ForegroundColor White
     Write-Host "==========================================================" -ForegroundColor Green

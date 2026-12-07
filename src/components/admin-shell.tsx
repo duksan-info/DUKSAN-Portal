@@ -134,10 +134,10 @@ export function AdminShell({
   const activeTab = tabs.find(t => t.href === activeHref) || tabs[0];
   const activeScreenTitle = activeTab?.title || "대시보드";
 
-  // 브라우저 탭 타이틀을 'DuksanBI-열려 있는 화면명'으로 실시간 동기화
+  // 브라우저 탭 타이틀을 'DUKSAN Portal-열려 있는 화면명'으로 실시간 동기화
   useEffect(() => {
     if (activeScreenTitle) {
-      document.title = `DuksanBI-${activeScreenTitle}`;
+      document.title = `DUKSAN Portal-${activeScreenTitle}`;
     }
   }, [activeScreenTitle]);
   const [refreshKeys, setRefreshKeys] = useState<Record<string, number>>({});

@@ -343,7 +343,7 @@ export function ItLedgerPanel({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `DuksanBI_${meta.sheetName}_${todayIso()}.csv`;
+    a.download = `DUKSAN_Portal_${meta.sheetName}_${todayIso()}.csv`;
     a.click();
     URL.revokeObjectURL(url);
   };

@@ -7,7 +7,7 @@ import { getDatabaseOptions } from "@/lib/db-config";
 import type { Metadata } from "next";
 
 export const metadata: Metadata = {
-  title: "DuksanBI-관리자 로그인",
+  title: "DUKSAN Portal-관리자 로그인",
 };
 
 type LoginPageProps = {
@@ -60,7 +60,7 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
 
           <div className="flex items-center gap-1.5 sm:gap-2 justify-center mb-2 sm:mb-6">
             <ShieldCheck className="size-5 sm:size-6 text-teal-400 shrink-0" />
-            <span className="text-lg sm:text-2xl font-bold tracking-tight">DuksanBI Admin</span>
+            <span className="text-lg sm:text-2xl font-bold tracking-tight">DUKSAN Portal Admin</span>
           </div>
 
           <div className="text-center mb-3.5 sm:mb-7 break-keep">

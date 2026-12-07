@@ -3,7 +3,7 @@ import { requirePageMenuPermission } from "@/lib/rbac-server";
 import { IncomeStatementForm } from "./income-statement-form";
 
 export const metadata: Metadata = {
-  title: "DuksanBI-손익계산서 입력",
+  title: "DUKSAN Portal-손익계산서 입력",
   description: "월별 손익계산서를 입력하고 관리합니다.",
 };
 

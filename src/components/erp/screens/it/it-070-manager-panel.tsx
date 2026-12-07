@@ -176,7 +176,7 @@ export function It070ManagerPanel() {
     for (const r of phoneRows) {
       lines.push([r.number, r.status, r.exts, r.detail].map(esc).join(","));
     }
-    downloadCsv(`DuksanBI_070번호목록_${new Date().toISOString().slice(0, 10)}.csv`, lines.join("\r\n"));
+    downloadCsv(`DUKSAN_Portal_070번호목록_${new Date().toISOString().slice(0, 10)}.csv`, lines.join("\r\n"));
   };
 
   const handleExportPbxCsv = (onlyNew: boolean) => {

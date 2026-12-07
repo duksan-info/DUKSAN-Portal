@@ -1,7 +1,7 @@
 import { ProgramsScreen } from "@/components/admin/screens/programs-screen";
 
 export const metadata = {
-  title: "DuksanBI-프로그램 등록 관리",
+  title: "DUKSAN Portal-프로그램 등록 관리",
   description: "시스템 프로그램 마스터 등록 및 관리",
 };
 

@@ -1,5 +1,5 @@
 ﻿<# =============================================================================
-   DuksanBI 통합 정식 릴리즈 스크립트 (03_release_to_live.ps1)
+   DUKSAN Portal 통합 정식 릴리즈 스크립트 (03_release_to_live.ps1)
    - 개발 PC에서 프로덕션 선(先)빌드 및 무소스(소스맵 제거) 패키징을 수행한 뒤:
      1) 개발용 원본 소스는 origin/main 브랜치에 커밋·태그 Push
      2) DUKSANTEST1 ➔ LIVE(DUKSAN) DB 스키마·SP·메뉴·코드 안전 이관
@@ -11,7 +11,7 @@
 ============================================================================= #>
 
 param(
-    [string]$Message = "DuksanBI 정기 릴리즈 반영"
+    [string]$Message = "DUKSAN Portal 정기 릴리즈 반영"
 )
 
 [Console]::OutputEncoding = [System.Text.Encoding]::UTF8
@@ -25,7 +25,7 @@ Set-Location $ProjectRoot
 $ReleaseTag = "v$(Get-Date -Format 'yyyy.MM.dd-HHmm')"
 
 Write-Host "==========================================================" -ForegroundColor Cyan
-Write-Host "  DuksanBI 정식 릴리즈 파이프라인 시작 ($ReleaseTag)" -ForegroundColor Cyan
+Write-Host "  DUKSAN Portal 정식 릴리즈 파이프라인 시작 ($ReleaseTag)" -ForegroundColor Cyan
 Write-Host "  내용: $Message" -ForegroundColor Cyan
 Write-Host "==========================================================" -ForegroundColor Cyan
 

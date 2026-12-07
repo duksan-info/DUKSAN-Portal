@@ -6,7 +6,7 @@ import { Metadata } from "next";
 import { ResetWorkspaceSession } from "./reset-workspace-session";
 
 export const metadata: Metadata = {
-  title: "DuksanBI-사용자 로그인",
+  title: "DUKSAN Portal-사용자 로그인",
 };
 
 type Props = {
@@ -48,7 +48,7 @@ export default async function UserLoginPage({ searchParams }: Props) {
 
           <div className="flex items-center gap-1.5 sm:gap-2 justify-center mb-2 sm:mb-6">
             <Shield className="size-5 sm:size-6 text-teal-400 shrink-0" />
-            <span className="text-lg sm:text-2xl font-bold tracking-tight">DuksanBI</span>
+            <span className="text-lg sm:text-2xl font-bold tracking-tight">DUKSAN Portal</span>
           </div>
 
           <div className="text-center mb-3.5 sm:mb-7 break-keep">

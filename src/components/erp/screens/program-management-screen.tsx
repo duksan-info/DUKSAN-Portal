@@ -685,7 +685,7 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
             <span>선택: <strong>{selectedIds.size}</strong> 건</span>
           </div>
           <div className="flex items-center gap-2 text-gray-400">
-            <span>DuksanBI Sheet Engine v2.0</span>
+            <span>DUKSAN Portal Sheet Engine v2.0</span>
           </div>
         </div>
       </div>
