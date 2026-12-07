@@ -978,8 +978,108 @@ GO
 PRINT N'[TABLE] 시스템 정의 코드(system) 모듈 테이블 2종 확인/생성 완료';
 GO
 
+/* ==============================================================================
+   18. [IT팀 전용 통합 자산·인프라·라이선스·문서 관리 모듈 테이블 3종]
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanBI_IT_Document', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_IT_Document (
+        [docId]           NVARCHAR(30)   NOT NULL,
+        [docNo]           INT            NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_docNo DEFAULT (0),
+        [category]        NVARCHAR(100)  NOT NULL,
+        [title]           NVARCHAR(500)  NOT NULL,
+        [author]          NVARCHAR(100)  NULL,
+        [regDate]         NVARCHAR(30)   NULL,
+        [version]         NVARCHAR(30)   NULL,
+        [retention]       NVARCHAR(50)   NULL,
+        [officialDocNo]   NVARCHAR(100)  NULL,
+        [summary]         NVARCHAR(MAX)  NULL,
+        [fullBody]        NVARCHAR(MAX)  NULL,
+        [rawTablesJson]   NVARCHAR(MAX)  NULL,
+        [htmlSource]      NVARCHAR(MAX)  NULL,
+        [tableCount]      INT            NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_tableCount DEFAULT (0),
+        [attachmentCount] INT            NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_attachmentCount DEFAULT (0),
+        [status]          NVARCHAR(50)   NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_status DEFAULT (N'미확인'),
+        [ownerName]       NVARCHAR(100)  NULL,
+        [checkedAt]       NVARCHAR(30)   NULL,
+        [webUrl]          NVARCHAR(1000) NULL,
+        [sheetName]       NVARCHAR(200)  NULL,
+        [createdBy]       NVARCHAR(100)  NULL,
+        [updatedBy]       NVARCHAR(100)  NULL,
+        [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_createdAt DEFAULT (GETDATE()),
+        [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_IT_Document_updatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanBI_IT_Document PRIMARY KEY CLUSTERED ([docId] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_Document_Category
+        ON dbo.DuksanBI_IT_Document ([category] ASC, [docNo] ASC);
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_Document_Status
+        ON dbo.DuksanBI_IT_Document ([status] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_IT_LedgerItem', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_IT_LedgerItem (
+        [id]             NVARCHAR(50)   NOT NULL,
+        [sheetKey]       NVARCHAR(40)   NOT NULL,
+        [sortOrder]      INT            NOT NULL CONSTRAINT DF_DuksanBI_IT_LedgerItem_sortOrder DEFAULT (0),
+        [category]       NVARCHAR(200)  NULL,
+        [subCategory]    NVARCHAR(200)  NULL,
+        [primaryKey]     NVARCHAR(300)  NULL,
+        [title]          NVARCHAR(500)  NULL,
+        [status]         NVARCHAR(50)   NOT NULL CONSTRAINT DF_DuksanBI_IT_LedgerItem_status DEFAULT (N'미확인'),
+        [ownerName]      NVARCHAR(100)  NULL,
+        [checkedAt]      NVARCHAR(30)   NULL,
+        [docId]          NVARCHAR(30)   NULL,
+        [sourceLocation] NVARCHAR(200)  NULL,
+        [sourceUrl]      NVARCHAR(1000) NULL,
+        [fieldsJson]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanBI_IT_LedgerItem_fieldsJson DEFAULT (N'{}'),
+        [searchText]     NVARCHAR(MAX)  NULL,
+        [remark]         NVARCHAR(1000) NULL,
+        [createdBy]      NVARCHAR(100)  NULL,
+        [updatedBy]      NVARCHAR(100)  NULL,
+        [createdAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_IT_LedgerItem_createdAt DEFAULT (GETDATE()),
+        [updatedAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_IT_LedgerItem_updatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanBI_IT_LedgerItem PRIMARY KEY CLUSTERED ([id] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_Sheet_Sort
+        ON dbo.DuksanBI_IT_LedgerItem ([sheetKey] ASC, [sortOrder] ASC);
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_Sheet_Status
+        ON dbo.DuksanBI_IT_LedgerItem ([sheetKey] ASC, [status] ASC);
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_DocId
+        ON dbo.DuksanBI_IT_LedgerItem ([docId] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanBI_IT_ChangeLog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanBI_IT_ChangeLog (
+        [id]          NVARCHAR(50)   NOT NULL,
+        [changedDate] NVARCHAR(30)   NOT NULL,
+        [targetSheet] NVARCHAR(60)   NOT NULL,
+        [targetId]    NVARCHAR(50)   NOT NULL,
+        [fieldName]   NVARCHAR(200)  NOT NULL,
+        [beforeValue] NVARCHAR(MAX)  NULL,
+        [afterValue]  NVARCHAR(MAX)  NULL,
+        [changedBy]   NVARCHAR(100)  NOT NULL,
+        [reason]      NVARCHAR(500)  NULL,
+        [isAuto]      BIT            NOT NULL CONSTRAINT DF_DuksanBI_IT_ChangeLog_isAuto DEFAULT (1),
+        [createdAt]   DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_IT_ChangeLog_createdAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanBI_IT_ChangeLog PRIMARY KEY CLUSTERED ([id] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_ChangeLog_Created
+        ON dbo.DuksanBI_IT_ChangeLog ([createdAt] DESC);
+    CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_ChangeLog_Target
+        ON dbo.DuksanBI_IT_ChangeLog ([targetSheet] ASC, [targetId] ASC);
+END
+GO
+
+PRINT N'[TABLE] IT관리(it) 모듈 테이블 3종 확인/생성 완료';
+GO
+
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanBI 데이터베이스 모든 테이블(22종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
+PRINT N'>>> DuksanBI 데이터베이스 모든 테이블(25종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
 PRINT N'>>> 표준원가 SP 3종 포함 전체 프로시저(7종) 일괄 배포는 Database_SP/00_DuksanBI_SP_Master.sql을 실행하세요.';
 PRINT N'==============================================================================';
 GO

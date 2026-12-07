@@ -1,0 +1,1047 @@
+"use client";
+
+import { useEffect, useMemo, useState, useTransition } from "react";
+import {
+  Search,
+  Plus,
+  Edit2,
+  Trash2,
+  CheckCircle2,
+  RefreshCw,
+  Download,
+  Copy,
+  Check,
+  Eye,
+  EyeOff,
+  ExternalLink,
+  FileText,
+  X,
+  AlertTriangle,
+  ArrowRightCircle,
+  ChevronLeft,
+  ChevronRight,
+} from "lucide-react";
+import {
+  getItLedgerItems,
+  saveItLedgerItem,
+  deleteItLedgerItem,
+  bulkUpdateItLedgerStatus,
+  promoteCompareToLicense,
+} from "@/app/actions/it/it-actions";
+import {
+  IT_SHEET_CONFIG,
+  IT_STATUS_OPTIONS,
+  IT_STATUS_STYLE,
+  type ItLedgerItemDto,
+  type ItSheetKey,
+} from "@/lib/it-asset-config";
+import { ItDocViewerModal } from "./it-doc-viewer-modal";
+import { useItGridLayout, type ItGridColumnDef } from "./use-it-grid-layout";
+import {
+  ItGridLayoutControls,
+  ItResizableTh,
+  ItRowResizeHandle,
+} from "./it-grid-layout-controls";
+
+type ItLedgerPanelProps = {
+  sheetKey: ItSheetKey;
+  extraBanner?: React.ReactNode;
+  customSummarySlot?: (items: ItLedgerItemDto[]) => React.ReactNode;
+  externalFilterFn?: (item: ItLedgerItemDto) => boolean;
+  onChanged?: () => void;
+};
+
+const PAGE_SIZE = 50;
+
+function todayIso(): string {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+export function ItLedgerPanel({
+  sheetKey,
+  extraBanner,
+  customSummarySlot,
+  externalFilterFn,
+  onChanged,
+}: ItLedgerPanelProps) {
+  const meta = IT_SHEET_CONFIG[sheetKey];
+  const [items, setItems] = useState<ItLedgerItemDto[]>([]);
+  const [currentUserName, setCurrentUserName] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+  const [isPending, startTransition] = useTransition();
+
+  // Filters & Pagination
+  const [search, setSearch] = useState("");
+  const [statusFilter, setStatusFilter] = useState<string>("ALL");
+  const [categoryFilter, setCategoryFilter] = useState<string>("ALL");
+  const [page, setPage] = useState(1);
+
+  // Selection, Secrets, Copy, Toast
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
+  const [revealedSecrets, setRevealedSecrets] = useState<Set<string>>(new Set());
+  const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [toast, setToast] = useState<string | null>(null);
+
+  // Doc Viewer Modal
+  const [viewerDocId, setViewerDocId] = useState<string | null>(null);
+
+  // Create/Edit Modal
+  const [modalOpen, setModalOpen] = useState(false);
+  const [editingId, setEditingId] = useState<string | null>(null);
+  const [formFields, setFormFields] = useState<Record<string, string>>({});
+  const [formStatus, setFormStatus] = useState("미확인");
+  const [formOwner, setFormOwner] = useState("");
+  const [formCheckedAt, setFormCheckedAt] = useState("");
+  const [formDocId, setFormDocId] = useState("");
+  const [formSourceUrl, setFormSourceUrl] = useState("");
+  const [formReason, setFormReason] = useState("");
+
+  const showToast = (msg: string) => {
+    setToast(msg);
+    setTimeout(() => setToast((prev) => (prev === msg ? null : prev)), 3000);
+  };
+
+  const loadItems = () => {
+    setLoading(true);
+    setError(null);
+    getItLedgerItems(sheetKey)
+      .then((res) => {
+        setItems(res.items);
+        setCurrentUserName(res.currentUserName);
+        setSelectedIds(new Set());
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : "데이터 조회 중 오류가 발생했습니다.");
+      })
+      .finally(() => setLoading(false));
+  };
+
+  useEffect(() => {
+    setSearch("");
+    setStatusFilter("ALL");
+    setCategoryFilter("ALL");
+    setPage(1);
+    setSelectedIds(new Set());
+    loadItems();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetKey]);
+
+  const categories = useMemo(() => {
+    const set = new Set<string>();
+    for (const it of items) {
+      if (it.category && it.category.trim()) set.add(it.category.trim());
+    }
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "ko"));
+  }, [items]);
+
+  const statusCounts = useMemo(() => {
+    const counts = { total: items.length, confirmed: 0, unconfirmed: 0, ended: 0 };
+    for (const it of items) {
+      if (it.status === "미확인") counts.unconfirmed++;
+      else if (it.status === "종료") counts.ended++;
+      else counts.confirmed++;
+    }
+    return counts;
+  }, [items]);
+
+  const filteredItems = useMemo(() => {
+    const q = search.trim().toLowerCase();
+    return items.filter((it) => {
+      if (statusFilter !== "ALL") {
+        if (statusFilter === "CONFIRMED_ANY") {
+          if (it.status === "미확인" || it.status === "종료") return false;
+        } else if (it.status !== statusFilter) {
+          return false;
+        }
+      }
+      if (categoryFilter !== "ALL" && (it.category || "") !== categoryFilter) {
+        return false;
+      }
+      if (externalFilterFn && !externalFilterFn(it)) return false;
+      if (!q) return true;
+      if (
+        it.id.toLowerCase().includes(q) ||
+        (it.docId && it.docId.toLowerCase().includes(q)) ||
+        (it.ownerName && it.ownerName.toLowerCase().includes(q)) ||
+        (it.primaryKey && it.primaryKey.toLowerCase().includes(q)) ||
+        (it.title && it.title.toLowerCase().includes(q))
+      ) {
+        return true;
+      }
+      return Object.values(it.fields).some((v) => v && v.toLowerCase().includes(q));
+    });
+  }, [items, search, statusFilter, categoryFilter, externalFilterFn]);
+
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = useMemo(
+    () => filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredItems, safePage]
+  );
+
+  const gridColumns = useMemo<ItGridColumnDef[]>(() => {
+    const cols: ItGridColumnDef[] = [
+      { id: "__id", label: "관리ID", defaultWidth: 105, minWidth: 80, defaultVisible: true },
+    ];
+    for (const f of meta.fields) {
+      const defW = f.multiline ? 240 : f.secret ? 190 : f.isUrl ? 180 : 130;
+      cols.push({
+        id: `field:${f.key}`,
+        label: f.label,
+        defaultWidth: defW,
+        minWidth: 64,
+        defaultVisible: f.showInTable !== false,
+      });
+    }
+    cols.push(
+      { id: "__status", label: "관리상태", defaultWidth: 96, minWidth: 76, defaultVisible: true },
+      { id: "__owner", label: "담당/확인일", defaultWidth: 112, minWidth: 84, defaultVisible: true },
+      { id: "__source", label: "원문", defaultWidth: 96, minWidth: 72, defaultVisible: true }
+    );
+    return cols;
+  }, [meta.fields]);
+
+  const gridLayout = useItGridLayout(`ledger:${sheetKey}`, gridColumns, 36);
+
+  const fieldMetaMap = useMemo(() => {
+    const m = new Map<string, (typeof meta.fields)[number]>();
+    for (const f of meta.fields) m.set(f.key, f);
+    return m;
+  }, [meta.fields]);
+
+  const openCreateModal = () => {
+    setEditingId(null);
+    const blank: Record<string, string> = {};
+    for (const f of meta.fields) blank[f.key] = "";
+    setFormFields(blank);
+    setFormStatus("확인완료");
+    setFormOwner(currentUserName);
+    setFormCheckedAt(todayIso());
+    setFormDocId("");
+    setFormSourceUrl("");
+    setFormReason("신규 등록");
+    setModalOpen(true);
+  };
+
+  const openEditModal = (item: ItLedgerItemDto) => {
+    setEditingId(item.id);
+    const copy: Record<string, string> = {};
+    for (const f of meta.fields) copy[f.key] = item.fields[f.key] ?? "";
+    setFormFields(copy);
+    setFormStatus(item.status || "미확인");
+    setFormOwner(item.ownerName || currentUserName);
+    setFormCheckedAt(item.checkedAt || todayIso());
+    setFormDocId(item.docId || "");
+    setFormSourceUrl(item.sourceUrl || "");
+    setFormReason("");
+    setModalOpen(true);
+  };
+
+  const handleSave = () => {
+    startTransition(async () => {
+      const res = await saveItLedgerItem({
+        id: editingId,
+        sheetKey,
+        status: formStatus,
+        ownerName: formOwner,
+        checkedAt: formCheckedAt,
+        docId: formDocId,
+        sourceUrl: formSourceUrl,
+        fields: formFields,
+        reason: formReason || (editingId ? "정보 수정" : "신규 등록"),
+      });
+      if (res.success) {
+        setModalOpen(false);
+        showToast(editingId ? `[${res.id}] 수정 및 변경이력 기록 완료` : `[${res.id}] 신규 등록 완료`);
+        loadItems();
+        onChanged?.();
+      } else {
+        alert(res.error || "저장에 실패했습니다.");
+      }
+    });
+  };
+
+  const handleDelete = (item: ItLedgerItemDto) => {
+    if (!window.confirm(`[${item.id}] ${item.title || ""} 항목을 삭제하시겠습니까?\n(삭제 내역은 변경이력에 자동 기록됩니다)`)) {
+      return;
+    }
+    startTransition(async () => {
+      const res = await deleteItLedgerItem(item.id, sheetKey);
+      if (res.success) {
+        showToast(`[${item.id}] 삭제 완료`);
+        loadItems();
+        onChanged?.();
+      } else {
+        alert(res.error || "삭제 실패");
+      }
+    });
+  };
+
+  const handleBulkStatus = (newStatus: string) => {
+    const ids = Array.from(selectedIds);
+    if (ids.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkUpdateItLedgerStatus({
+        ids,
+        sheetKey,
+        status: newStatus,
+        ownerName: currentUserName,
+      });
+      if (res.success) {
+        showToast(`${res.updatedCount}건의 상태를 [${newStatus}]로 일괄 갱신했습니다.`);
+        loadItems();
+        onChanged?.();
+      } else {
+        alert(res.error || "일괄 변경 실패");
+      }
+    });
+  };
+
+  const handlePromoteCompare = (item: ItLedgerItemDto) => {
+    if (!window.confirm(`[${item.id}] 항목을 정식 [라이선스 통합 대장]으로 반영하시겠습니까?`)) {
+      return;
+    }
+    startTransition(async () => {
+      const res = await promoteCompareToLicense(item.id);
+      if (res.success) {
+        showToast(`정식 라이선스 대장 [${res.newLicenseId}]로 반영 완료`);
+        loadItems();
+        onChanged?.();
+      } else {
+        alert(res.error || "반영 실패");
+      }
+    });
+  };
+
+  const handleExportCsv = () => {
+    const headers = [
+      "관리ID",
+      ...meta.fields.map((f) => f.label),
+      "관리상태",
+      "담당자",
+      "확인일",
+      "문서ID",
+    ];
+    const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
+    const lines = [headers.map(esc).join(",")];
+    for (const it of filteredItems) {
+      const row = [
+        it.id,
+        ...meta.fields.map((f) => it.fields[f.key] ?? ""),
+        it.status,
+        it.ownerName || "",
+        it.checkedAt || "",
+        it.docId || "",
+      ];
+      lines.push(row.map(esc).join(","));
+    }
+    const blob = new Blob(["\uFEFF" + lines.join("\r\n")], {
+      type: "text/csv;charset=utf-8;",
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `DuksanBI_${meta.sheetName}_${todayIso()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
+  const copyValue = (key: string, val: string) => {
+    navigator.clipboard.writeText(val).catch(() => {});
+    setCopiedId(key);
+    setTimeout(() => setCopiedId((p) => (p === key ? null : p)), 1500);
+  };
+
+  const toggleSecret = (key: string) => {
+    setRevealedSecrets((prev) => {
+      const next = new Set(prev);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+  };
+
+  const allPagedSelected =
+    pagedItems.length > 0 && pagedItems.every((it) => selectedIds.has(it.id));
+
+  const toggleSelectAllPage = () => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (allPagedSelected) {
+        for (const it of pagedItems) next.delete(it.id);
+      } else {
+        for (const it of pagedItems) next.add(it.id);
+      }
+      return next;
+    });
+  };
+
+  const toggleSelectOne = (id: string) => {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  };
+
+  const calcContractDDay = (endDateStr?: string): { text: string; cls: string } | null => {
+    if (!endDateStr) return null;
+    const m = endDateStr.match(/(\d{4})[-./](\d{1,2})[-./](\d{1,2})/);
+    if (!m) return null;
+    const target = new Date(Number(m[1]), Number(m[2]) - 1, Number(m[3]));
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+    const diff = Math.round((target.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
+    if (diff < 0) return { text: `만료(${Math.abs(diff)}일 경과)`, cls: "bg-rose-100 text-rose-700" };
+    if (diff <= 30) return { text: `D-${diff}`, cls: "bg-amber-100 text-amber-800" };
+    return { text: `D-${diff}`, cls: "bg-emerald-50 text-emerald-700" };
+  };
+
+  return (
+    <div className="flex flex-col h-full min-h-0">
+      {toast && (
+        <div className="fixed bottom-5 right-5 z-50 px-4 py-2.5 rounded-lg bg-slate-900 text-white text-xs font-semibold shadow-lg flex items-center gap-2">
+          <CheckCircle2 className="size-4 text-emerald-400" />
+          {toast}
+        </div>
+      )}
+
+      {/* Description & Banner */}
+      <div className="px-4 py-2.5 bg-slate-50/80 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="text-xs text-slate-600">{meta.description}</div>
+        <div className="flex items-center gap-1.5 text-[11px]">
+          <button
+            onClick={() => {
+              setStatusFilter("ALL");
+              setPage(1);
+            }}
+            className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer ${
+              statusFilter === "ALL"
+                ? "bg-slate-800 text-white border-slate-800"
+                : "bg-white text-slate-600 border-slate-200"
+            }`}
+          >
+            전체 {statusCounts.total}
+          </button>
+          <button
+            onClick={() => {
+              setStatusFilter("CONFIRMED_ANY");
+              setPage(1);
+            }}
+            className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer ${
+              statusFilter === "CONFIRMED_ANY"
+                ? "bg-emerald-600 text-white border-emerald-600"
+                : "bg-emerald-50 text-emerald-700 border-emerald-200"
+            }`}
+          >
+            확인/사용 {statusCounts.confirmed}
+          </button>
+          <button
+            onClick={() => {
+              setStatusFilter("미확인");
+              setPage(1);
+            }}
+            className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer ${
+              statusFilter === "미확인"
+                ? "bg-amber-600 text-white border-amber-600"
+                : "bg-amber-50 text-amber-700 border-amber-200"
+            }`}
+          >
+            미확인 {statusCounts.unconfirmed}
+          </button>
+          {statusCounts.ended > 0 && (
+            <button
+              onClick={() => {
+                setStatusFilter("종료");
+                setPage(1);
+              }}
+              className={`px-2 py-0.5 rounded-full border font-semibold cursor-pointer ${
+                statusFilter === "종료"
+                  ? "bg-rose-600 text-white border-rose-600"
+                  : "bg-rose-50 text-rose-700 border-rose-200"
+              }`}
+            >
+              종료 {statusCounts.ended}
+            </button>
+          )}
+        </div>
+      </div>
+
+      {extraBanner}
+      {customSummarySlot && customSummarySlot(items)}
+
+      {/* Toolbar */}
+      <div className="px-4 py-2.5 bg-white border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap items-center gap-2 flex-1 min-w-[240px]">
+          <div className="relative flex-1 max-w-sm">
+            <Search className="size-3.5 text-slate-400 absolute left-2.5 top-1/2 -translate-y-1/2" />
+            <input
+              type="text"
+              value={search}
+              onChange={(e) => {
+                setSearch(e.target.value);
+                setPage(1);
+              }}
+              placeholder={`${meta.shortLabel} 검색 (ID, IP, 이름, 모델, 비고...)`}
+              className="w-full pl-8 pr-7 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500"
+            />
+            {search && (
+              <button
+                onClick={() => {
+                  setSearch("");
+                  setPage(1);
+                }}
+                className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 cursor-pointer"
+              >
+                <X className="size-3.5" />
+              </button>
+            )}
+          </div>
+
+          {categories.length > 1 && (
+            <select
+              value={categoryFilter}
+              onChange={(e) => {
+                setCategoryFilter(e.target.value);
+                setPage(1);
+              }}
+              className="px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-700 focus:outline-none focus:border-indigo-500 max-w-[200px]"
+            >
+              <option value="ALL">분류 전체 ({categories.length})</option>
+              {categories.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                </option>
+              ))}
+            </select>
+          )}
+
+          {selectedIds.size > 0 && (
+            <div className="flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-indigo-50 border border-indigo-200">
+              <span className="text-[11px] font-bold text-indigo-800">
+                {selectedIds.size}건 선택
+              </span>
+              <button
+                disabled={isPending}
+                onClick={() => handleBulkStatus("확인완료")}
+                className="px-2 py-0.5 rounded bg-emerald-600 text-white text-[11px] font-semibold hover:bg-emerald-700 cursor-pointer"
+              >
+                확인완료
+              </button>
+              <button
+                disabled={isPending}
+                onClick={() => handleBulkStatus("사용중")}
+                className="px-2 py-0.5 rounded bg-blue-600 text-white text-[11px] font-semibold hover:bg-blue-700 cursor-pointer"
+              >
+                사용중
+              </button>
+              <button
+                disabled={isPending}
+                onClick={() => handleBulkStatus("종료")}
+                className="px-2 py-0.5 rounded bg-rose-600 text-white text-[11px] font-semibold hover:bg-rose-700 cursor-pointer"
+              >
+                종료
+              </button>
+            </div>
+          )}
+        </div>
+
+        <div className="flex items-center gap-1.5 shrink-0">
+          <ItGridLayoutControls layout={gridLayout} />
+          <button
+            onClick={loadItems}
+            disabled={loading || isPending}
+            className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
+            title="새로고침"
+          >
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+          </button>
+          <button
+            onClick={handleExportCsv}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+          >
+            <Download className="size-3.5" /> CSV
+          </button>
+          <button
+            onClick={openCreateModal}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-xs cursor-pointer"
+          >
+            <Plus className="size-3.5" /> 신규 등록
+          </button>
+        </div>
+      </div>
+
+      {/* Table */}
+      <div className="flex-1 min-h-0 overflow-auto bg-white">
+        {error ? (
+          <div className="p-8 text-center">
+            <div className="inline-flex items-center gap-2 px-4 py-3 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-xs font-medium">
+              <AlertTriangle className="size-4" /> {error}
+            </div>
+          </div>
+        ) : loading ? (
+          <div className="p-12 text-center text-xs text-slate-500">
+            데이터를 불러오는 중입니다...
+          </div>
+        ) : pagedItems.length === 0 ? (
+          <div className="p-12 text-center text-xs text-slate-400">
+            조건에 일치하는 항목이 없습니다.
+          </div>
+        ) : (
+          <table
+            data-sheet-managed="native"
+            className="text-xs border-collapse table-fixed"
+            style={{ width: `${gridLayout.totalVisibleWidth + 132}px` }}
+          >
+            <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs border-b border-slate-200 text-slate-700">
+              <tr>
+                <th className="w-9 px-2 py-2 text-center border-r border-slate-200/80">
+                  <input
+                    type="checkbox"
+                    checked={allPagedSelected}
+                    onChange={toggleSelectAllPage}
+                    className="rounded border-slate-300 cursor-pointer"
+                  />
+                </th>
+                {gridLayout.visibleColumns.map((col) => (
+                  <ItResizableTh key={col.id} col={col} layout={gridLayout} />
+                ))}
+                <th className="w-24 px-2.5 py-2 text-right font-bold whitespace-nowrap">작업</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {pagedItems.map((it) => {
+                const isSelected = selectedIds.has(it.id);
+                const contractDDay =
+                  sheetKey === "CONTRACT" ? calcContractDDay(it.fields["종료일"]) : null;
+                return (
+                  <tr
+                    key={it.id}
+                    style={{ height: `${gridLayout.rowHeight}px` }}
+                    className={`transition-colors ${
+                      isSelected ? "bg-indigo-50/60" : "hover:bg-slate-50/90"
+                    }`}
+                  >
+                    <td className="relative px-2 py-1 text-center border-r border-slate-100">
+                      <input
+                        type="checkbox"
+                        checked={isSelected}
+                        onChange={() => toggleSelectOne(it.id)}
+                        className="rounded border-slate-300 cursor-pointer"
+                      />
+                      <ItRowResizeHandle layout={gridLayout} />
+                    </td>
+
+                    {gridLayout.visibleColumns.map((col) => {
+                      const colWidth = gridLayout.widths[col.id] ?? col.defaultWidth;
+                      const cellStyle = {
+                        width: `${colWidth}px`,
+                        maxWidth: `${colWidth}px`,
+                      };
+
+                      if (col.id === "__id") {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="relative px-2.5 py-1 font-mono text-[11px] font-semibold text-indigo-700 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100"
+                          >
+                            {it.id}
+                            <ItRowResizeHandle layout={gridLayout} />
+                          </td>
+                        );
+                      }
+
+                      if (col.id === "__status") {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100"
+                          >
+                            <span
+                              className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
+                                IT_STATUS_STYLE[it.status] || IT_STATUS_STYLE["미확인"]
+                              }`}
+                            >
+                              {it.status}
+                            </span>
+                          </td>
+                        );
+                      }
+
+                      if (col.id === "__owner") {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 whitespace-nowrap overflow-hidden text-[11px] text-slate-500 border-r border-slate-100"
+                          >
+                            <div className="truncate">{it.ownerName || "-"}</div>
+                            {it.checkedAt && (
+                              <div className="text-[10px] text-slate-400 font-mono truncate">
+                                {it.checkedAt}
+                              </div>
+                            )}
+                          </td>
+                        );
+                      }
+
+                      if (col.id === "__source") {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100"
+                          >
+                            <div className="flex items-center gap-1">
+                              {it.docId && (
+                                <button
+                                  onClick={() => setViewerDocId(it.docId)}
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-slate-100 hover:bg-indigo-100 text-slate-700 hover:text-indigo-700 text-[10px] font-mono font-semibold cursor-pointer"
+                                  title={it.docTitle || it.docId}
+                                >
+                                  <FileText className="size-3" />
+                                  {it.docId}
+                                </button>
+                              )}
+                              {sheetKey === "ATTACHMENT" && it.sourceUrl && (
+                                <a
+                                  href={it.sourceUrl}
+                                  target="_blank"
+                                  rel="noopener noreferrer"
+                                  className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-indigo-50 text-indigo-700 hover:bg-indigo-100 text-[10px] font-semibold"
+                                  title="파일 다운로드"
+                                >
+                                  <ExternalLink className="size-3" /> 받기
+                                </a>
+                              )}
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      const fieldKey = col.id.replace(/^field:/, "");
+                      const f = fieldMetaMap.get(fieldKey);
+                      const rawVal = it.fields[fieldKey] ?? "";
+                      const cellKey = `${it.id}:${fieldKey}`;
+                      const isRevealed = revealedSecrets.has(cellKey);
+
+                      if (!rawVal) {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 text-slate-300 border-r border-slate-100"
+                          >
+                            -
+                          </td>
+                        );
+                      }
+
+                      if (f?.secret) {
+                        const masked =
+                          rawVal.length <= 4
+                            ? "••••"
+                            : `${rawVal.slice(0, 4)}••••••${rawVal.slice(-2)}`;
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100"
+                          >
+                            <div className="inline-flex items-center gap-1 font-mono text-[11px] bg-slate-50 px-1.5 py-0.5 rounded border border-slate-200 max-w-full">
+                              <span className="truncate" title={isRevealed ? rawVal : "마스킹됨"}>
+                                {isRevealed ? rawVal : masked}
+                              </span>
+                              <button
+                                onClick={() => toggleSecret(cellKey)}
+                                className="text-slate-400 hover:text-indigo-600 shrink-0 cursor-pointer"
+                                title={isRevealed ? "숨기기" : "보기"}
+                              >
+                                {isRevealed ? <EyeOff className="size-3" /> : <Eye className="size-3" />}
+                              </button>
+                              <button
+                                onClick={() => copyValue(cellKey, rawVal)}
+                                className="text-slate-400 hover:text-emerald-600 shrink-0 cursor-pointer"
+                                title="복사"
+                              >
+                                {copiedId === cellKey ? (
+                                  <Check className="size-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="size-3" />
+                                )}
+                              </button>
+                            </div>
+                          </td>
+                        );
+                      }
+
+                      if (f?.isUrl && /^https?:\/\//i.test(rawVal)) {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className="px-2.5 py-1 overflow-hidden border-r border-slate-100"
+                          >
+                            <a
+                              href={rawVal}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1 text-indigo-600 hover:underline truncate max-w-full"
+                              title={rawVal}
+                            >
+                              <ExternalLink className="size-3 shrink-0" />
+                              <span className="truncate">{rawVal.replace(/^https?:\/\//i, "")}</span>
+                            </a>
+                          </td>
+                        );
+                      }
+
+                      return (
+                        <td
+                          key={col.id}
+                          style={cellStyle}
+                          className="px-2.5 py-1 text-slate-800 overflow-hidden border-r border-slate-100"
+                        >
+                          <div className="flex items-center gap-1 min-w-0">
+                            <span
+                              className={
+                                f?.multiline || gridLayout.rowHeight >= 48
+                                  ? "line-clamp-3 whitespace-pre-wrap break-words"
+                                  : "truncate"
+                              }
+                              title={rawVal}
+                            >
+                              {rawVal}
+                            </span>
+                            {fieldKey === "종료일" && contractDDay && (
+                              <span
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold shrink-0 ${contractDDay.cls}`}
+                              >
+                                {contractDDay.text}
+                              </span>
+                            )}
+                            {f?.copyable && rawVal && (
+                              <button
+                                onClick={() => copyValue(cellKey, rawVal)}
+                                className="text-slate-300 hover:text-indigo-600 shrink-0 cursor-pointer"
+                                title="복사"
+                              >
+                                {copiedId === cellKey ? (
+                                  <Check className="size-3 text-emerald-600" />
+                                ) : (
+                                  <Copy className="size-3" />
+                                )}
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      );
+                    })}
+
+                    <td className="px-2.5 py-1 whitespace-nowrap text-right">
+                      <div className="inline-flex items-center gap-1">
+                        {sheetKey === "LICENSE_COMPARE" && it.status !== "반영완료" && (
+                          <button
+                            disabled={isPending}
+                            onClick={() => handlePromoteCompare(it)}
+                            className="inline-flex items-center gap-0.5 px-2 py-1 rounded bg-purple-50 text-purple-700 hover:bg-purple-100 border border-purple-200 text-[11px] font-semibold cursor-pointer"
+                            title="정식 라이선스 통합 대장으로 반영"
+                          >
+                            <ArrowRightCircle className="size-3" /> 대장반영
+                          </button>
+                        )}
+                        <button
+                          onClick={() => openEditModal(it)}
+                          className="p-1 rounded text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 cursor-pointer"
+                          title="수정"
+                        >
+                          <Edit2 className="size-3.5" />
+                        </button>
+                        <button
+                          onClick={() => handleDelete(it)}
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="삭제"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        )}
+      </div>
+
+      {/* Pagination Footer */}
+      <div className="px-4 py-2 bg-slate-50 border-t border-slate-200 flex items-center justify-between text-[11px] text-slate-600">
+        <div>
+          검색 결과 <strong className="text-slate-900">{filteredItems.length}</strong>건 (전체{" "}
+          {items.length}건)
+        </div>
+        <div className="flex items-center gap-1.5">
+          <button
+            disabled={safePage <= 1}
+            onClick={() => setPage((p) => Math.max(1, p - 1))}
+            className="p-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronLeft className="size-3.5" />
+          </button>
+          <span className="font-mono px-2">
+            {safePage} / {totalPages}
+          </span>
+          <button
+            disabled={safePage >= totalPages}
+            onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
+            className="p-1 rounded border border-slate-300 bg-white disabled:opacity-40 cursor-pointer"
+          >
+            <ChevronRight className="size-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Create / Edit Modal */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 md:p-6">
+          <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden">
+            <div className="px-5 py-3.5 border-b border-slate-200 flex items-center justify-between bg-slate-50">
+              <div>
+                <h3 className="text-sm font-bold text-slate-900">
+                  {editingId ? `[${editingId}] ${meta.shortLabel} 수정` : `${meta.shortLabel} 신규 등록`}
+                </h3>
+                <p className="text-[11px] text-slate-500 mt-0.5">
+                  저장 시 변경 전/후 내역이 [변경이력]에 자동 기록됩니다.
+                </p>
+              </div>
+              <button
+                onClick={() => setModalOpen(false)}
+                className="p-1 rounded hover:bg-slate-200 text-slate-500 cursor-pointer"
+              >
+                <X className="size-4" />
+              </button>
+            </div>
+
+            <div className="flex-1 overflow-y-auto p-5 space-y-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                {meta.fields.map((f) => (
+                  <div key={f.key} className={f.multiline ? "md:col-span-2" : ""}>
+                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                      {f.label}
+                    </label>
+                    {f.multiline ? (
+                      <textarea
+                        rows={3}
+                        value={formFields[f.key] ?? ""}
+                        onChange={(e) =>
+                          setFormFields((prev) => ({ ...prev, [f.key]: e.target.value }))
+                        }
+                        placeholder={f.placeholder}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500"
+                      />
+                    ) : (
+                      <input
+                        type="text"
+                        value={formFields[f.key] ?? ""}
+                        onChange={(e) =>
+                          setFormFields((prev) => ({ ...prev, [f.key]: e.target.value }))
+                        }
+                        placeholder={f.placeholder}
+                        className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg focus:outline-none focus:border-indigo-500"
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+
+              <div className="pt-3 border-t border-slate-200 grid grid-cols-1 md:grid-cols-3 gap-3">
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    관리상태
+                  </label>
+                  <select
+                    value={formStatus}
+                    onChange={(e) => setFormStatus(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white"
+                  >
+                    {IT_STATUS_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>
+                        {opt}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">담당자</label>
+                  <input
+                    type="text"
+                    value={formOwner}
+                    onChange={(e) => setFormOwner(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">확인일</label>
+                  <input
+                    type="date"
+                    value={formCheckedAt}
+                    onChange={(e) => setFormCheckedAt(e.target.value)}
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+                <div>
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    연결 문서ID
+                  </label>
+                  <input
+                    type="text"
+                    value={formDocId}
+                    onChange={(e) => setFormDocId(e.target.value)}
+                    placeholder="예: DOC-001"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg font-mono"
+                  />
+                </div>
+                <div className="md:col-span-2">
+                  <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    변경 사유 (변경이력 자동 기록)
+                  </label>
+                  <input
+                    type="text"
+                    value={formReason}
+                    onChange={(e) => setFormReason(e.target.value)}
+                    placeholder="예: 신규 장비 도입 / IP 재배정 / 실사 확인"
+                    className="w-full px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg"
+                  />
+                </div>
+              </div>
+            </div>
+
+            <div className="px-5 py-3 border-t border-slate-200 bg-slate-50 flex items-center justify-end gap-2">
+              <button
+                onClick={() => setModalOpen(false)}
+                className="px-3.5 py-1.5 rounded-lg border border-slate-300 text-xs font-semibold text-slate-700 hover:bg-white cursor-pointer"
+              >
+                취소
+              </button>
+              <button
+                disabled={isPending}
+                onClick={handleSave}
+                className="px-4 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 disabled:opacity-50 cursor-pointer"
+              >
+                {isPending ? "저장 중..." : "저장"}
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Linked Original Document Viewer */}
+      <ItDocViewerModal docId={viewerDocId} onClose={() => setViewerDocId(null)} />
+    </div>
+  );
+}

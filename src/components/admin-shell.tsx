@@ -569,6 +569,7 @@ export function AdminShell({
               return (
                 <div
                   key={tab.href}
+                  data-screen-code={tab.code}
                   className="h-full w-full"
                   style={{ display: isActive ? "block" : "none" }}
                 >

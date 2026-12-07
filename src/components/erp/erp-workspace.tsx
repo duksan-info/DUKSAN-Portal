@@ -28,6 +28,13 @@ import {
   Stdcost0015Screen,
   Stdcost0016Screen,
 } from "./screens/stdcost";
+import {
+  It0001Screen,
+  It0002Screen,
+  It0003Screen,
+  It0004Screen,
+  It0005Screen,
+} from "./screens/it";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
 import {
   ErpSettingsModal,
@@ -859,10 +866,32 @@ export function ErpWorkspace({
               isStdCost0014 ||
               isStdCost0015 ||
               isStdCost0016;
+            const isIt0001 =
+              effCode === "IT_0001" ||
+              effCode === "PGM_IT_0001" ||
+              Boolean(tab.path?.includes("it-0001"));
+            const isIt0002 =
+              effCode === "IT_0002" ||
+              effCode === "PGM_IT_0002" ||
+              Boolean(tab.path?.includes("it-0002"));
+            const isIt0003 =
+              effCode === "IT_0003" ||
+              effCode === "PGM_IT_0003" ||
+              Boolean(tab.path?.includes("it-0003"));
+            const isIt0004 =
+              effCode === "IT_0004" ||
+              effCode === "PGM_IT_0004" ||
+              Boolean(tab.path?.includes("it-0004"));
+            const isIt0005 =
+              effCode === "IT_0005" ||
+              effCode === "PGM_IT_0005" ||
+              Boolean(tab.path?.includes("it-0005"));
+            const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005;
 
             return (
               <div
                 key={tab.id}
+                data-screen-code={effCode || tab.code}
                 className={`h-full w-full ${isMobile ? "overflow-y-auto overflow-x-hidden" : "overflow-hidden"}`}
                 style={{ display: isActive ? "block" : "none" }}
               >
@@ -1099,6 +1128,41 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [IT관리 IT_0001] IT 통합 현황 및 변경이력 (IT팀 전용) */}
+                    {isIt0001 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0001Screen onOpenScreen={handleOpenScreen} />
+                      </div>
+                    )}
+
+                    {/* [IT관리 IT_0002] IP · 서버 · 내선 통합 관리 (IT팀 전용) */}
+                    {isIt0002 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0002Screen />
+                      </div>
+                    )}
+
+                    {/* [IT관리 IT_0003] SW 라이선스 · 구매 · 계정 관리 (IT팀 전용) */}
+                    {isIt0003 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0003Screen />
+                      </div>
+                    )}
+
+                    {/* [IT관리 IT_0004] IT 장비 · PC · 프린터 · 모바일 관리 (IT팀 전용) */}
+                    {isIt0004 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0004Screen />
+                      </div>
+                    )}
+
+                    {/* [IT관리 IT_0005] IT 문서 · 매뉴얼 · 계약 · 자료실 (IT팀 전용) */}
+                    {isIt0005 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0005Screen />
+                      </div>
+                    )}
+
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
@@ -1116,6 +1180,7 @@ export function ErpWorkspace({
                       "P_FIN_POS_02"
                     ].includes(effCode) &&
                       !isAnyStdCost &&
+                      !isAnyIt &&
                       !tab.path?.includes("system-codes") &&
                       !tab.title.includes("시스템 정의 코드") &&
                       !tab.title.includes("손익계산서") &&

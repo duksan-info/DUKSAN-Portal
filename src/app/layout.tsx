@@ -3,6 +3,7 @@ import { headers } from "next/headers";
 import { getCurrentUser, getRequestPort } from "@/lib/auth";
 import { isDevelopmentDatabase } from "@/lib/db-config";
 import { GlobalConfirmDialog } from "@/components/ui/confirm-modal";
+import { GlobalTableSheetEnhancer } from "@/components/ui/sheet-layout";
 import "./globals.css";
 
 export const metadata: Metadata = {
@@ -38,6 +39,7 @@ export default async function RootLayout({
           {children}
         </div>
         <GlobalConfirmDialog />
+        <GlobalTableSheetEnhancer />
         {/* 하단 상태바: 개발 DB인 경우 빨간색 바 적용, DB 접속정보 숨김 및 로그인 사용자명 표기 */}
         <div 
           className={`shrink-0 h-6 w-full text-[10px] px-3 flex justify-between items-center z-50 transition-colors select-none ${

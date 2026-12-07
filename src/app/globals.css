@@ -109,3 +109,56 @@ a {
 ::selection {
   background: rgba(15, 118, 110, 0.2);
 }
+
+/* ============================================================================
+ * Global Frontend Sheet Layout (전 화면 테이블 컬럼 이동·너비·숨김 · 행 높이)
+ * ========================================================================== */
+@layer base {
+  table:not([data-sheet-disable="true"]) > thead > tr > th {
+    border-right: 1px solid rgba(148, 163, 184, 0.38);
+  }
+  table:not([data-sheet-disable="true"]) > thead > tr > th:last-child {
+    border-right-color: rgba(148, 163, 184, 0.24);
+  }
+}
+
+[data-ds-col-hidden="true"] {
+  display: none !important;
+}
+
+[data-ds-resize-hover="col"],
+[data-ds-resize-hover="col"] * {
+  cursor: col-resize !important;
+}
+
+[data-ds-resize-hover="row"],
+[data-ds-resize-hover="row"] > td {
+  cursor: row-resize !important;
+}
+
+[data-ds-scroll-x="true"] {
+  overflow-x: auto !important;
+}
+
+table[data-ds-custom-widths="true"] {
+  table-layout: fixed !important;
+  max-width: none !important;
+}
+
+table[data-ds-custom-widths="true"] > thead > tr > th,
+table[data-ds-custom-widths="true"] > tbody > tr > td,
+table[data-ds-custom-widths="true"] > tfoot > tr > td,
+table[data-ds-custom-widths="true"] > thead > tr > td {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+table[data-ds-row-height="custom"] > tbody > tr {
+  height: var(--ds-row-h) !important;
+}
+
+table[data-ds-row-height="custom"] > tbody > tr > td {
+  height: var(--ds-row-h) !important;
+  padding-top: 2px !important;
+  padding-bottom: 2px !important;
+}

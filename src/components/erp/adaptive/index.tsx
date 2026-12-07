@@ -259,6 +259,10 @@ export type AdaptiveDataTableProps<T> = {
   footer?: React.ReactNode;
   detailSheetTitle?: (row: T) => React.ReactNode;
   renderExtraMobileDetail?: (row: T) => React.ReactNode;
+  /** 시트 컬럼 순서·너비·숨기기·행높이 저장용 고유 ID (생략 시 화면코드+헤더 기준으로 자동 생성) */
+  sheetId?: string;
+  /** true 지정 시 전역 시트 레이아웃 기능 비활성화 */
+  disableSheetLayout?: boolean;
 };
 
 export function AdaptiveDataTable<T>({
@@ -274,6 +278,8 @@ export function AdaptiveDataTable<T>({
   footer,
   detailSheetTitle,
   renderExtraMobileDetail,
+  sheetId,
+  disableSheetLayout,
 }: AdaptiveDataTableProps<T>) {
   const { isMobile } = useAdaptiveViewport();
   const [detailRow, setDetailRow] = useState<{ row: T; index: number } | null>(null);
@@ -281,7 +287,11 @@ export function AdaptiveDataTable<T>({
   if (!isMobile) {
     return (
       <div className="flex-1 min-h-0 overflow-auto">
-        <table className={tableClassName}>
+        <table
+          className={tableClassName}
+          data-sheet-id={sheetId}
+          data-sheet-disable={disableSheetLayout ? "true" : undefined}
+        >
           <thead className="sticky top-0 z-10">
             <tr className={theadClassName}>
               {columns.map((col) => {
@@ -291,9 +301,12 @@ export function AdaptiveDataTable<T>({
                     : col.align === "center"
                       ? "text-center"
                       : "text-left";
+                const colLabel =
+                  col.mobileLabel || (typeof col.header === "string" ? col.header : undefined);
                 return (
                   <th
                     key={col.key}
+                    data-sheet-col-label={colLabel}
                     className={`py-1.5 px-2 ${alignCls} ${col.thClassName || ""}`}
                   >
                     {col.header}
@@ -547,4 +560,15 @@ export function AdaptiveSplitView({
     </div>
   );
 }
+
+export {
+  useSheetLayout,
+  SheetLayoutControls,
+  SheetResizableTh,
+  SheetRowResizeHandle,
+  SHEET_ROW_HEIGHT_PRESETS,
+  type SheetColumnDef,
+  type SheetLayoutApi,
+} from "@/components/ui/sheet-layout";
+
 

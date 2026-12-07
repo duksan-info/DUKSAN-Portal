@@ -87,6 +87,7 @@ const DOMAIN_FALLBACK_FUNCTIONS: Record<
   cost: { id: "FN_ABC", code: "FN_ABC", name: "활동기준원가", sortOrder: 11, defaultProcessName: "실제원가(재무)" },
   stdcost: { id: "FN_STDCOST", code: "FN_STDCOST", name: "표준원가", sortOrder: 11, defaultProcessName: "표준원가" },
   budget: { id: "FN_EIS", code: "FN_EIS", name: "경영자정보", sortOrder: 12, defaultProcessName: "예산관리" },
+  it: { id: "FN_IT", code: "FN_IT", name: "IT관리", sortOrder: 12, defaultProcessName: "IT 통합 현황" },
   lab: { id: "FN_LAB", code: "FN_LAB", name: "실험실", sortOrder: 130, defaultProcessName: "OLAP" },
 };
 
@@ -119,6 +120,7 @@ function inferDomainKey(category?: string | null, parentId?: string | null, type
   if (cat === "product" || pid === "SIDE_PRODUCT") return "product";
   if (cat === "purchase" || pid === "SIDE_PURCHASE") return "purchase";
   if (cat === "hr" || pid === "SIDE_HR") return "hr";
+  if (cat === "it" || pid === "SIDE_IT") return "it";
 
   return "common";
 }
@@ -203,6 +205,8 @@ export function enrichMenusWithThreeTier<
           return code === "FN_EIS" || code === "FN_BUDGET" || name.includes("경영자") || name.includes("예산");
         case "hr":
           return code === "FN_HR" || name.includes("인사");
+        case "it":
+          return code === "FN_IT" || name.includes("IT관리") || name.includes("전산");
         case "lab":
           return code === "FN_LAB" || name.includes("실험") || name.includes("OLAP");
         case "system":
