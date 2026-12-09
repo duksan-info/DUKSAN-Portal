@@ -1,0 +1,62 @@
+# DUKSAN Portal 작업 진행 내역 및 향후 할 일 (`WORK_PROGRESS.md`)
+
+> **최종 갱신일:** `2026-12-09`  
+> **프로젝트 경로:** `D:\Rev_work\07_Project\DUKSAN-Portal`  
+> **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal (`main`)  
+> **운영 목표 서버:** `192.168.200.64` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, Hyper-V `PORTAL VM`)
+
+본 문서는 기존 `DuksanBI`를 계승하여 통합 업무 포탈로 전환한 **`DUKSAN-Portal`** 프로젝트의 현재까지 완료된 작업 내역과 앞으로 수행해야 할 잔여 작업(To-Do)을 정리한 문서입니다. 작업을 이어서 진행하기 전에 반드시 본 문서를 먼저 확인해 주세요.
+
+---
+
+## 1. 현재까지 완료된 작업 내역 (Done)
+
+### 1) 기존 `DuksanBI` Git 이력 계승 및 `DUKSAN-Portal` 독립 구축
+- [x] 기존 `DuksanBI`(릴리즈 `v2026.12.07-1135`, IT 자산관리 `IT_0001~0005` + 전역 시트 레이아웃 포함) 전체 Git 이력을 보존해 `D:\Rev_work\07_Project\DUKSAN-Portal`로 복제
+- [x] GitHub 원격 저장소(`https://github.com/duksan-info/DUKSAN-Portal.git`) 연결 및 `main` 브랜치 Push 완료
+- [x] **DB 테이블·SP 명칭(`DuksanBI_*`)을 보존한 채 앱·배포·보안 계층 전면 리브랜딩 완료 (44개 파일):**
+  - 패키지명(`duksan-portal`), 설치 경로(`C:\DUKSAN-Portal`), Git 배포 URL(`DUKSAN-Portal.git`)
+  - PM2 프로세스명(`duksan-portal-gateway`, `duksan-portal-user-a/b`, `duksan-portal-admin-a/b`), Windows 방화벽 규칙명 및 재부팅 자동복구 작업명(`DUKSAN_Portal_PM2_AutoResurrect`)
+  - **세션 쿠키 이름 분리 (`src/lib/auth.ts`, `src/proxy.ts`):** `duksan_portal_admin_session`, `duksan_portal_user_session`, `duksan_portal_session` (기존 `DuksanBI`·`Duksan-Global-Portal`과 쿠키 충돌 방지)
+  - 전체 UI 브라우저 타이틀, 로그인 화면, 대시보드, CSV 내보내기 파일명 및 배포 매뉴얼(`192.168.200.64`) 전환
+
+### 2) 글로벌 포털 서비스 접근 권한 테이블 및 관리 화면 구축
+- [x] **`DUKSANTEST1` 개발 DB에 `dbo.DuksanBI_GlobalServiceAccess` 테이블 생성 및 `admin` 기본 전체 권한 시드 완료**
+- [x] DDL SQL 등록: `Database_Table/26_DuksanBI_GlobalServiceAccess.sql` 및 `Database_Table/00_DuksanBI_Schema_Master.sql` (자체 테이블 총 26종)
+- [x] **권한 관리 서버 액션 구현 (`src/app/actions/global-access.ts`)**
+  - ERP `_TCAUser` 전체 사용자(345명) + 권한 그룹 + `DuksanBI_GlobalServiceAccess` 조인 조회
+  - 사용자별 `덕산 포탈` / `DUKSAN BI` / `Duksan WMS` 개별 ON/OFF 토글, 비고 저장, 선택 사용자 일괄 허용/차단, 기본 정책 초기화
+  - 변경 이력 감사 로그(`DuksanBI_AuditEvent`) 자동 기록 및 관리자/`GRP_IT` 전용 서버 사이드 접근 통제
+- [x] **권한 관리 화면을 사용자 포털(`:3000`)과 관리자 콘솔(`:3001`) 양쪽에 통합 배치 (`src/components/admin/screens/global-access-screen.tsx`)**
+  - 사용자 포털(`:3000`): `시스템 > 글로벌 포털 접근 권한 관리` (`SYS_GLOBAL_ACCESS`, 자동 메뉴·권한 부트스트랩 포함)
+  - 관리자 콘솔(`:3001`): `사용자 및 권한 관리 (RBAC) > 글로벌 포털 접근 권한` (`/admin/global-access`, `ADM_GLOBAL_ACCESS`)
+- [x] TypeScript 정적 타입 검증(`tsc --noEmit`) 오류 0건 통과 및 로컬 서버(`:3000`, `:3001`) 기동·글로벌 포털(`:4173`) 연동 검증 완료
+
+---
+
+## 2. 앞으로 해야 될 작업 (To-Do)
+
+### [우선순위 높음] 타 작업자 협의 및 LIVE DB · `prod-runtime` 최초 발행
+- [ ] **DB 테이블·저장 프로시저 접두사(`DuksanBI_*`) 유지 여부 최종 협의**
+  - 현재 기존 `DUKSAN` / `DUKSANTEST1` DB 무중단 호환을 위해 `DuksanBI_*` 접두사 유지 중
+  - 타 작업자(독립 `DuksanBI` 담당)와 협의 후 명칭을 유지할지, 포탈 전용 접두사로 분리할지 최종 확정 필요
+- [ ] **`DUKSAN-Portal` 전용 무소스 런타임 브랜치(`origin/prod-runtime`) 최초 발행**
+  - `DUKSANTEST1`에서 `SYS_GLOBAL_ACCESS` 권한 관리 화면 및 전체 주요 메뉴 최종 테스트 완료 후 정식 릴리즈 수행
+  - `DUKSANTEST1` ➔ `LIVE(DUKSAN)` 안전 이관(`promote-to-livedb.mjs`)으로 운영 DB에 `dbo.DuksanBI_GlobalServiceAccess` 테이블 및 `SYS_GLOBAL_ACCESS` 메뉴/프로그램 반영
+- [ ] **운영 LIVE DB(`DUKSAN`) 사용자별 글로벌 포털 접근 권한 초기 부여**
+  - 관리자 콘솔 또는 사용자 포털에서 부서/임직원별 `덕산 포탈`, `DUKSAN BI`, `Duksan WMS` 접근 권한 일괄 설정
+
+### [우선순위 중간] Hyper-V `PORTAL VM` (`192.168.200.64`) 최초 구축 및 보안 분리
+- [ ] Hyper-V `PORTAL VM`(`192.168.200.64`) 생성 및 Node.js LTS, Git 설치
+- [ ] `C:\DUKSAN-Portal` 경로에 `origin/prod-runtime` 단일 커밋 복제 (`--branch prod-runtime --single-branch --depth 1`)
+- [ ] 운영 전용 `.env` 작성 (`DUKSAN` LIVE DB 단독 연결, `DUKSAN-Portal` 전용 64자 `AUTH_SECRET` 발급)
+- [ ] `deploy/01_setup_windows_prod.ps1` 실행 (PM2 + 무중단 게이트웨이 `duksan-portal-gateway` + Slot A 기동 + 방화벽 + 재부팅 자동 복구)
+- [ ] **방화벽 관리망 분리:** `:3000`(사용자 포털)은 사내 사용자망·승인 VPN 허용, `:3001`(관리자 콘솔)은 **관리망 VLAN(IT팀 대역)만 허용**하도록 방화벽 정책 강화
+- [ ] `Duksan-Global-Portal`의 `PORTAL_URL`을 `http://127.0.0.1:3000` ➔ `http://192.168.200.64:3000`으로 전환 후 실접속 및 `05_rollback_slot.ps1` 1초 롤백 리허설 검증
+
+### [우선순위 낮음 / 후속 정리] 개발 편의성 및 독립 BI 분리 대응
+- [ ] **개발 PC 빌드 스크립트 호환성 보강 (`package.json`, `deploy/03_release_to_live.ps1`, `deploy/04_release_ui_only.ps1`)**
+  - 현재 개발 PC(`pnpm` + Node v24 환경)에서 `npm.cmd` 부재 및 Turbopack PostCSS 워커 오류를 우회해 1줄 릴리즈가 가능하도록 `node` 직접 호출 / `--webpack` 폴백 옵션 반영 검토
+- [ ] **독립 `DUKSAN BI`(`192.168.200.65`) 범위 확정 시 메뉴 정리**
+  - 타 작업자가 독립 `DUKSAN BI`의 분석·경영 리포트 범위를 확정하고 안정화한 이후, `DUKSAN-Portal` 내 중복 분석 메뉴를 숨김 처리(`isVisible = false`)할지 여부 결정
+- [ ] 기존 운영서버(`192.168.200.65`) 및 원본 `DuksanBI`와의 전환 완료 후 인수인계 문서 마감
