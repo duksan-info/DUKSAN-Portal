@@ -10,7 +10,7 @@ async function main() {
   // MSSQL 환경: 시스템 기본 설정값 확인 및 업서트
   await Promise.all(
     [
-      ["serviceName", "DuksanBI"],
+      ["serviceName", "DuksanPortal"],
       ["timeZone", "Asia/Seoul"],
       ["alertEmail", "ops@duksanbi.local"],
       ["sessionExpiry", "true"],
@@ -25,7 +25,7 @@ async function main() {
     ),
   );
 
-  console.log("DuksanBI seed completed successfully.");
+  console.log("DuksanPortal seed completed successfully.");
 }
 
 main()

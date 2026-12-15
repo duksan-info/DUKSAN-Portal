@@ -38,7 +38,7 @@ async function main() {
     // 1. Load existing PHONE ledger items
     const existingRes = await pool.request().query(`
       SELECT id, sortOrder, status, ownerName, checkedAt, docId, sourceLocation, sourceUrl, fieldsJson, remark
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE sheetKey = 'PHONE'
       ORDER BY sortOrder ASC
     `);
@@ -70,7 +70,7 @@ async function main() {
           .input("id", sql.NVarChar(50), row.id)
           .input("fj", sql.NVarChar(sql.MAX), JSON.stringify(fields))
           .query(`
-            UPDATE dbo.DuksanBI_IT_LedgerItem
+            UPDATE dbo.DuksanPortal_IT_LedgerItem
             SET status = N'종료', fieldsJson = @fj, remark = N'퇴사자 제외(state.json 반영)', updatedBy = N'MERGE_STATE', updatedAt = GETDATE()
             WHERE id = @id
           `);
@@ -126,7 +126,7 @@ async function main() {
           .input("fj", sql.NVarChar(sql.MAX), JSON.stringify(f))
           .input("st", sql.NVarChar(sql.MAX), searchText)
           .query(`
-            UPDATE dbo.DuksanBI_IT_LedgerItem
+            UPDATE dbo.DuksanPortal_IT_LedgerItem
             SET category = @cat, subCategory = @sub, primaryKey = @pk, title = @title,
                 fieldsJson = @fj, searchText = @st, updatedBy = N'MERGE_STATE', updatedAt = GETDATE()
             WHERE id = @id
@@ -164,7 +164,7 @@ async function main() {
           .input("fj", sql.NVarChar(sql.MAX), JSON.stringify(f))
           .input("st", sql.NVarChar(sql.MAX), searchText)
           .query(`
-            INSERT INTO dbo.DuksanBI_IT_LedgerItem
+            INSERT INTO dbo.DuksanPortal_IT_LedgerItem
               (id, sheetKey, sortOrder, category, subCategory, primaryKey, title, status, docId, fieldsJson, searchText, createdBy, updatedBy)
             VALUES
               (@id, 'PHONE', @sort, @cat, @sub, @pk, @title, @status, 'DOC-002', @fj, @st, N'MERGE_STATE', N'MERGE_STATE')
@@ -173,7 +173,7 @@ async function main() {
       }
     }
 
-    // 2. Save IT_AUTO_ASSIGN_CONFIG and IT_IP_SCAN_SEEN into DuksanBI_SystemSetting
+    // 2. Save IT_AUTO_ASSIGN_CONFIG and IT_IP_SCAN_SEEN into DuksanPortal_SystemSetting
     const autoConfig = {
       phoneRanges: state.phoneRanges || [
         ["070-8858-9100", "070-8858-9199"],
@@ -208,7 +208,7 @@ async function main() {
         .input("k", sql.NVarChar(100), k)
         .input("v", sql.NVarChar(sql.MAX), v)
         .query(`
-          MERGE dbo.DuksanBI_SystemSetting AS T
+          MERGE dbo.DuksanPortal_SystemSetting AS T
           USING (SELECT @k AS [key]) AS S
           ON T.[key] = S.[key]
           WHEN MATCHED THEN UPDATE SET [value] = @v, updatedAt = SYSUTCDATETIME()
@@ -216,11 +216,11 @@ async function main() {
         `);
     }
 
-    // 3. Log merge in DuksanBI_IT_ChangeLog
+    // 3. Log merge in DuksanPortal_IT_ChangeLog
     await pool.request().query(`
-      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_IT_ChangeLog WHERE id = 'CHG-MERGE-STATE-001')
+      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_IT_ChangeLog WHERE id = 'CHG-MERGE-STATE-001')
       BEGIN
-        INSERT INTO dbo.DuksanBI_IT_ChangeLog
+        INSERT INTO dbo.DuksanPortal_IT_ChangeLog
           (id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto)
         VALUES
           ('CHG-MERGE-STATE-001', '2026-12-04', N'전화번호', N'ALL', N'교환기·070 자동배정 데이터 병합',

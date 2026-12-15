@@ -95,7 +95,7 @@ export async function getStdCost0003Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -143,7 +143,7 @@ export async function getStdCost0003Data(
         erpCost.unitProdCost AS erpProdUnitCost,
         erpBuy.BuyingAccDate AS erpBuyDate,
         erpBuy.DomPrice AS erpBuyPrice
-      FROM dbo.DuksanBI_StdCostRollupResult r
+      FROM dbo.DuksanPortal_StdCostRollupResult r
       LEFT JOIN dbo._TDAItem ti WITH(NOLOCK)
         ON ti.CompanySeq = 1 AND ti.ItemNo = r.itemCode
       OUTER APPLY (
@@ -200,10 +200,10 @@ export async function getStdCost0003Data(
         b.isOutsourced,
         b.outsourceVendor,
         b.outsourceUnitCost
-      FROM dbo.DuksanBI_StdBomRouting b
-      LEFT JOIN dbo.DuksanBI_StdCostRollupResult c
+      FROM dbo.DuksanPortal_StdBomRouting b
+      LEFT JOIN dbo.DuksanPortal_StdCostRollupResult c
         ON c.versionCode = b.versionCode AND c.itemCode = b.childItemCode
-      LEFT JOIN dbo.DuksanBI_StdCostCenterRate wc
+      LEFT JOIN dbo.DuksanPortal_StdCostCenterRate wc
         ON wc.versionCode = b.versionCode AND wc.workCenterCode = b.workCenterCode
       WHERE b.versionCode = ${versionCode}
       ORDER BY b.parentItemCode ASC, b.seqNo ASC
@@ -212,7 +212,7 @@ export async function getStdCost0003Data(
       SELECT TOP 15
         id, procName, versionCode, yearMonth, status,
         processedCount, durationMs, message, executedBy, executedAt
-      FROM dbo.DuksanBI_StdBatchJobLog
+      FROM dbo.DuksanPortal_StdBatchJobLog
       WHERE versionCode = ${versionCode}
       ORDER BY executedAt DESC
     `,
@@ -354,7 +354,7 @@ export async function getStdCost0003Data(
 }
 
 /**
- * SP 2 (dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH) 호출:
+ * SP 2 (dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH) 호출:
  * 저단계 코드(Low-Level Code) 산출 및 Bottom-Up 다단계 BOM 표준원가 일괄 적상 배치 실행
  */
 export async function runStdCostRollupBatch(versionCode: string) {
@@ -366,7 +366,7 @@ export async function runStdCostRollupBatch(versionCode: string) {
   }
 
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${trimmedCode},
       @ExecutedBy = ${actor}
   `;

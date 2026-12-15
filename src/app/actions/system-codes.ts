@@ -89,9 +89,9 @@ export async function ensureSystemCodeInfrastructure(dbKey: string = "default") 
     const db = getPrisma(dbKey);
     try {
       await db.$executeRawUnsafe(`
-        IF OBJECT_ID(N'dbo.DuksanBI_SysCodeMajor', N'U') IS NULL
+        IF OBJECT_ID(N'dbo.DuksanPortal_SysCodeMajor', N'U') IS NULL
         BEGIN
-          CREATE TABLE dbo.DuksanBI_SysCodeMajor (
+          CREATE TABLE dbo.DuksanPortal_SysCodeMajor (
             [majorCode] NVARCHAR(30)   NOT NULL PRIMARY KEY,
             [majorName] NVARCHAR(200)  NOT NULL,
             [sortOrder] INT            NOT NULL DEFAULT 0,
@@ -102,9 +102,9 @@ export async function ensureSystemCodeInfrastructure(dbKey: string = "default") 
           );
         END
 
-        IF OBJECT_ID(N'dbo.DuksanBI_SysCodeMinor', N'U') IS NULL
+        IF OBJECT_ID(N'dbo.DuksanPortal_SysCodeMinor', N'U') IS NULL
         BEGIN
-          CREATE TABLE dbo.DuksanBI_SysCodeMinor (
+          CREATE TABLE dbo.DuksanPortal_SysCodeMinor (
             [id]        NVARCHAR(100)  NOT NULL PRIMARY KEY,
             [majorCode] NVARCHAR(30)   NOT NULL,
             [minorCode] NVARCHAR(50)   NOT NULL,
@@ -115,12 +115,12 @@ export async function ensureSystemCodeInfrastructure(dbKey: string = "default") 
             [isActive]  BIT            NOT NULL DEFAULT 1,
             [createdAt] DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
             [updatedAt] DATETIME2(7)   NOT NULL DEFAULT GETDATE(),
-            CONSTRAINT UQ_SysCodeMinor_Major_Minor UNIQUE ([majorCode], [minorCode]),
-            CONSTRAINT FK_SysCodeMinor_Major FOREIGN KEY ([majorCode])
-              REFERENCES dbo.DuksanBI_SysCodeMajor ([majorCode]) ON DELETE CASCADE
+            CONSTRAINT UQ_DuksanPortal_SysCodeMinor_Major_Minor UNIQUE ([majorCode], [minorCode]),
+            CONSTRAINT FK_DuksanPortal_SysCodeMinor_Major FOREIGN KEY ([majorCode])
+              REFERENCES dbo.DuksanPortal_SysCodeMajor ([majorCode]) ON DELETE CASCADE
           );
-          CREATE NONCLUSTERED INDEX IX_SysCodeMinor_Major_Sort
-            ON dbo.DuksanBI_SysCodeMinor ([majorCode] ASC, [sortOrder] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_SysCodeMinor_Major_Sort
+            ON dbo.DuksanPortal_SysCodeMinor ([majorCode] ASC, [sortOrder] ASC);
         END
       `);
 

@@ -97,7 +97,7 @@ export async function getStdCost0004Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -139,13 +139,13 @@ export async function getStdCost0004Data(
   // 해당 버전/년월의 차이분석 데이터가 없으면 SP를 자동 실행하여 즉시 조회 가능하도록 보장
   const existingCountRows = await db.$queryRaw<Array<{ cnt: number }>>`
     SELECT COUNT(*) AS cnt
-    FROM dbo.DuksanBI_StdVsActualVariance
+    FROM dbo.DuksanPortal_StdVsActualVariance
     WHERE versionCode = ${versionCode} AND yearMonth = ${yearMonth}
   `;
 
   if ((existingCountRows[0]?.cnt ?? 0) === 0) {
     await db.$executeRaw`
-      EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
+      EXEC dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH
         @VersionCode = ${versionCode},
         @YearMonth = ${yearMonth},
         @ExecutedBy = ${"SYSTEM"}
@@ -159,7 +159,7 @@ export async function getStdCost0004Data(
         actualProdQty, stdUnitCost, actualUnitCost, stdTotalCost, actualTotalCost,
         matVariance, laborVariance, overheadVariance, outsourceVariance,
         priceVariance, usageVariance, volumeVariance, totalVariance, varianceRate, analyzedAt
-      FROM dbo.DuksanBI_StdVsActualVariance
+      FROM dbo.DuksanPortal_StdVsActualVariance
       WHERE versionCode = ${versionCode} AND yearMonth = ${yearMonth}
       ORDER BY itemType ASC, itemCode ASC
     `,
@@ -167,7 +167,7 @@ export async function getStdCost0004Data(
       SELECT TOP 15
         id, procName, versionCode, yearMonth, status,
         processedCount, durationMs, message, executedBy, executedAt
-      FROM dbo.DuksanBI_StdBatchJobLog
+      FROM dbo.DuksanPortal_StdBatchJobLog
       WHERE versionCode = ${versionCode}
       ORDER BY executedAt DESC
     `,
@@ -218,7 +218,7 @@ export async function getStdCost0004Data(
 }
 
 /**
- * SP 3 (dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH) 호출:
+ * SP 3 (dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH) 호출:
  * 월별 실제 결산원가 대비 표준원가 차이(가격차이/수량차이/조업도차이) 일괄 산출 배치 실행
  */
 export async function runStdCostVarianceBatch(versionCode: string, yearMonth: string) {
@@ -232,7 +232,7 @@ export async function runStdCostVarianceBatch(versionCode: string, yearMonth: st
   }
 
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH
       @VersionCode = ${trimmedVersion},
       @YearMonth = ${trimmedYm},
       @ExecutedBy = ${actor}
@@ -356,11 +356,11 @@ export async function syncErpActualProductsToVariance(
 
     await db.$executeRaw`
       IF NOT EXISTS (
-        SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+        SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = ${trimmedVersion} AND itemCode = ${item.itemNo}
       )
       BEGIN
-        INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+        INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
           id, versionCode, itemCode, itemName, itemType, spec, unit,
           currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw,
           vendorName, remark, updatedAt
@@ -375,11 +375,11 @@ export async function syncErpActualProductsToVariance(
 
     await db.$executeRaw`
       IF NOT EXISTS (
-        SELECT 1 FROM dbo.DuksanBI_StdCostRollupResult
+        SELECT 1 FROM dbo.DuksanPortal_StdCostRollupResult
         WHERE versionCode = ${trimmedVersion} AND itemCode = ${item.itemNo}
       )
       BEGIN
-        INSERT INTO dbo.DuksanBI_StdCostRollupResult (
+        INSERT INTO dbo.DuksanPortal_StdCostRollupResult (
           id, versionCode, itemCode, itemName, itemType, spec, unit, lowLevelCode, yieldRate,
           slMaterialCost, slLaborCost, slVarOverheadCost, slFixOverheadCost, slOutsourceCost,
           mlMaterialCost, mlLaborCost, mlVarOverheadCost, mlFixOverheadCost, mlOutsourceCost,
@@ -397,7 +397,7 @@ export async function syncErpActualProductsToVariance(
   }
 
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH
       @VersionCode = ${trimmedVersion},
       @YearMonth = ${formattedYm},
       @ExecutedBy = ${actor}

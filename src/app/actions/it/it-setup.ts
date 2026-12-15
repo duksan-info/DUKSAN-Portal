@@ -52,9 +52,9 @@ export async function ensureItAssetInfrastructure(
     try {
       // 1. 3개 IT 관리 테이블 DDL 보장
       await db.$executeRawUnsafe(`
-        IF OBJECT_ID(N'dbo.DuksanBI_IT_Document', N'U') IS NULL
+        IF OBJECT_ID(N'dbo.DuksanPortal_IT_Document', N'U') IS NULL
         BEGIN
-          CREATE TABLE dbo.DuksanBI_IT_Document (
+          CREATE TABLE dbo.DuksanPortal_IT_Document (
             [docId]           NVARCHAR(30)   NOT NULL PRIMARY KEY,
             [docNo]           INT            NOT NULL DEFAULT (0),
             [category]        NVARCHAR(100)  NOT NULL,
@@ -80,15 +80,15 @@ export async function ensureItAssetInfrastructure(
             [createdAt]       DATETIME2(7)   NOT NULL DEFAULT (GETDATE()),
             [updatedAt]       DATETIME2(7)   NOT NULL DEFAULT (GETDATE())
           );
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_Document_Category ON dbo.DuksanBI_IT_Document ([category] ASC, [docNo] ASC);
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_Document_Status ON dbo.DuksanBI_IT_Document ([status] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_Document_Category ON dbo.DuksanPortal_IT_Document ([category] ASC, [docNo] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_Document_Status ON dbo.DuksanPortal_IT_Document ([status] ASC);
         END
       `);
 
       await db.$executeRawUnsafe(`
-        IF OBJECT_ID(N'dbo.DuksanBI_IT_LedgerItem', N'U') IS NULL
+        IF OBJECT_ID(N'dbo.DuksanPortal_IT_LedgerItem', N'U') IS NULL
         BEGIN
-          CREATE TABLE dbo.DuksanBI_IT_LedgerItem (
+          CREATE TABLE dbo.DuksanPortal_IT_LedgerItem (
             [id]             NVARCHAR(50)   NOT NULL PRIMARY KEY,
             [sheetKey]       NVARCHAR(40)   NOT NULL,
             [sortOrder]      INT            NOT NULL DEFAULT (0),
@@ -110,16 +110,16 @@ export async function ensureItAssetInfrastructure(
             [createdAt]      DATETIME2(7)   NOT NULL DEFAULT (GETDATE()),
             [updatedAt]      DATETIME2(7)   NOT NULL DEFAULT (GETDATE())
           );
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_Sheet_Sort ON dbo.DuksanBI_IT_LedgerItem ([sheetKey] ASC, [sortOrder] ASC);
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_Sheet_Status ON dbo.DuksanBI_IT_LedgerItem ([sheetKey] ASC, [status] ASC);
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_LedgerItem_DocId ON dbo.DuksanBI_IT_LedgerItem ([docId] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_LedgerItem_Sheet_Sort ON dbo.DuksanPortal_IT_LedgerItem ([sheetKey] ASC, [sortOrder] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_LedgerItem_Sheet_Status ON dbo.DuksanPortal_IT_LedgerItem ([sheetKey] ASC, [status] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_LedgerItem_DocId ON dbo.DuksanPortal_IT_LedgerItem ([docId] ASC);
         END
       `);
 
       await db.$executeRawUnsafe(`
-        IF OBJECT_ID(N'dbo.DuksanBI_IT_ChangeLog', N'U') IS NULL
+        IF OBJECT_ID(N'dbo.DuksanPortal_IT_ChangeLog', N'U') IS NULL
         BEGIN
-          CREATE TABLE dbo.DuksanBI_IT_ChangeLog (
+          CREATE TABLE dbo.DuksanPortal_IT_ChangeLog (
             [id]          NVARCHAR(50)   NOT NULL PRIMARY KEY,
             [changedDate] NVARCHAR(30)   NOT NULL,
             [targetSheet] NVARCHAR(60)   NOT NULL,
@@ -132,18 +132,18 @@ export async function ensureItAssetInfrastructure(
             [isAuto]      BIT            NOT NULL DEFAULT (1),
             [createdAt]   DATETIME2(7)   NOT NULL DEFAULT (GETDATE())
           );
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_ChangeLog_Created ON dbo.DuksanBI_IT_ChangeLog ([createdAt] DESC);
-          CREATE NONCLUSTERED INDEX IX_DuksanBI_IT_ChangeLog_Target ON dbo.DuksanBI_IT_ChangeLog ([targetSheet] ASC, [targetId] ASC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_ChangeLog_Created ON dbo.DuksanPortal_IT_ChangeLog ([createdAt] DESC);
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_IT_ChangeLog_Target ON dbo.DuksanPortal_IT_ChangeLog ([targetSheet] ASC, [targetId] ASC);
         END
       `);
 
       // 2. 시스템 정의 코드 1001(업무구분)에 IT관리 추가 보장
       await db.$executeRawUnsafe(`
-        IF OBJECT_ID(N'dbo.DuksanBI_SysCodeMinor', N'U') IS NOT NULL
-          AND EXISTS (SELECT 1 FROM dbo.DuksanBI_SysCodeMajor WHERE majorCode = '1001')
-          AND NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_SysCodeMinor WHERE majorCode = '1001' AND minorCode = '1001012')
+        IF OBJECT_ID(N'dbo.DuksanPortal_SysCodeMinor', N'U') IS NOT NULL
+          AND EXISTS (SELECT 1 FROM dbo.DuksanPortal_SysCodeMajor WHERE majorCode = '1001')
+          AND NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_SysCodeMinor WHERE majorCode = '1001' AND minorCode = '1001012')
         BEGIN
-          INSERT INTO dbo.DuksanBI_SysCodeMinor (id, majorCode, minorCode, minorName, sortOrder, remark, dictName, isActive)
+          INSERT INTO dbo.DuksanPortal_SysCodeMinor (id, majorCode, minorCode, minorName, sortOrder, remark, dictName, isActive)
           VALUES ('syscode_1001_1001012', '1001', '1001012', N'IT관리', 12, N'IT팀 전용 인프라·라이선스·자산·문서 통합 관리', 'it', 1);
         END
       `).catch(() => {});

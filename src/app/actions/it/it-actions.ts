@@ -67,7 +67,7 @@ async function writeAutoChangeLog(
   const id = makeChangeLogId();
   const changedDate = todayIso();
   await db.$executeRaw`
-    INSERT INTO dbo.DuksanBI_IT_ChangeLog
+    INSERT INTO dbo.DuksanPortal_IT_ChangeLog
       (id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto, createdAt)
     VALUES
       (${id}, ${changedDate}, ${params.targetSheet}, ${params.targetId}, ${params.fieldName},
@@ -211,7 +211,7 @@ export async function getItDashboardOverview(): Promise<ItDashboardOverviewDto> 
           SUM(CASE WHEN status IN (N'확인완료', N'사용중', N'반영완료') THEN 1 ELSE 0 END) AS confirmed,
           SUM(CASE WHEN status = N'미확인' THEN 1 ELSE 0 END) AS unconfirmed,
           SUM(CASE WHEN status = N'종료' THEN 1 ELSE 0 END) AS ended
-        FROM dbo.DuksanBI_IT_LedgerItem
+        FROM dbo.DuksanPortal_IT_LedgerItem
         GROUP BY sheetKey
       `,
       db.$queryRaw<any[]>`
@@ -220,29 +220,29 @@ export async function getItDashboardOverview(): Promise<ItDashboardOverviewDto> 
           SUM(CASE WHEN status IN (N'확인완료', N'사용중', N'반영완료') THEN 1 ELSE 0 END) AS confirmed,
           SUM(CASE WHEN status = N'미확인' THEN 1 ELSE 0 END) AS unconfirmed,
           SUM(CASE WHEN status = N'종료' THEN 1 ELSE 0 END) AS ended
-        FROM dbo.DuksanBI_IT_Document
+        FROM dbo.DuksanPortal_IT_Document
       `,
       db.$queryRaw<any[]>`
         SELECT
           category,
           COUNT(*) AS cnt,
           SUM(CASE WHEN status IN (N'확인완료', N'사용중') THEN 1 ELSE 0 END) AS confirmed
-        FROM dbo.DuksanBI_IT_Document
+        FROM dbo.DuksanPortal_IT_Document
         GROUP BY category
         ORDER BY cnt DESC
       `,
       db.$queryRaw<any[]>`
-        SELECT fieldsJson FROM dbo.DuksanBI_IT_LedgerItem WHERE sheetKey = 'PC_SOFTWARE'
+        SELECT fieldsJson FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = 'PC_SOFTWARE'
       `,
       db.$queryRaw<any[]>`
         SELECT TOP 30 id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto, createdAt
-        FROM dbo.DuksanBI_IT_ChangeLog
+        FROM dbo.DuksanPortal_IT_ChangeLog
         ORDER BY createdAt DESC
       `,
       db.$queryRaw<any[]>`
         SELECT a.userId, COALESCE(u.UserName, a.userId) AS userName
-        FROM dbo.DuksanBI_UserGroupAssignment a
-        INNER JOIN dbo.DuksanBI_PermissionGroup g ON a.groupId = g.id
+        FROM dbo.DuksanPortal_UserGroupAssignment a
+        INNER JOIN dbo.DuksanPortal_PermissionGroup g ON a.groupId = g.id
         LEFT JOIN dbo._TCAUser u ON u.UserId = a.userId
         WHERE g.code = 'GRP_IT'
         ORDER BY a.userId ASC
@@ -382,13 +382,13 @@ export async function searchItGlobal(query: string): Promise<ItGlobalSearchHit[]
   const [ledgerHits, docHits] = await Promise.all([
     db.$queryRaw<any[]>`
       SELECT TOP 60 id, sheetKey, category, primaryKey, title, status, docId, remark, searchText
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE searchText LIKE ${like} OR id LIKE ${like} OR primaryKey LIKE ${like} OR title LIKE ${like}
       ORDER BY sheetKey ASC, sortOrder ASC
     `,
     db.$queryRaw<any[]>`
       SELECT TOP 30 docId, category, title, summary, status, author, regDate
-      FROM dbo.DuksanBI_IT_Document
+      FROM dbo.DuksanPortal_IT_Document
       WHERE title LIKE ${like} OR summary LIKE ${like} OR fullBody LIKE ${like} OR docId LIKE ${like} OR author LIKE ${like}
       ORDER BY docNo ASC
     `,
@@ -452,8 +452,8 @@ export async function getItLedgerItems(
       L.status, L.ownerName, L.checkedAt, L.docId, L.sourceLocation, L.sourceUrl,
       L.fieldsJson, L.remark, L.updatedBy, L.updatedAt,
       D.title AS docTitle
-    FROM dbo.DuksanBI_IT_LedgerItem L
-    LEFT JOIN dbo.DuksanBI_IT_Document D ON L.docId = D.docId
+    FROM dbo.DuksanPortal_IT_LedgerItem L
+    LEFT JOIN dbo.DuksanPortal_IT_Document D ON L.docId = D.docId
     WHERE L.sheetKey = ${sheetKey}
     ORDER BY L.sortOrder ASC, L.id ASC
   `;
@@ -525,7 +525,7 @@ export async function saveItLedgerItem(input: {
     if (itemId) {
       const existingRows = await db.$queryRaw<any[]>`
         SELECT id, status, ownerName, checkedAt, docId, fieldsJson
-        FROM dbo.DuksanBI_IT_LedgerItem
+        FROM dbo.DuksanPortal_IT_LedgerItem
         WHERE id = ${itemId}
       `;
       if (existingRows.length === 0) {
@@ -536,7 +536,7 @@ export async function saveItLedgerItem(input: {
         const derived = computeDerivedLedgerFields(input.sheetKey, itemId, cleanFields, docId, status, ownerName);
 
         await db.$executeRaw`
-          UPDATE dbo.DuksanBI_IT_LedgerItem
+          UPDATE dbo.DuksanPortal_IT_LedgerItem
           SET
             category = ${derived.category},
             subCategory = ${derived.subCategory},
@@ -614,13 +614,13 @@ export async function saveItLedgerItem(input: {
       // Auto-generate next sequential ID
       const maxRows = await db.$queryRaw<any[]>`
         SELECT MAX(sortOrder) AS maxSort, COUNT(*) AS cnt
-        FROM dbo.DuksanBI_IT_LedgerItem
+        FROM dbo.DuksanPortal_IT_LedgerItem
         WHERE sheetKey = ${input.sheetKey}
       `;
       const nextSort = Number(maxRows[0]?.maxSort || 0) + 1;
       if (!itemId) {
         const existingIds = await db.$queryRaw<any[]>`
-          SELECT id FROM dbo.DuksanBI_IT_LedgerItem WHERE sheetKey = ${input.sheetKey}
+          SELECT id FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = ${input.sheetKey}
         `;
         let maxNum = existingIds.length;
         const prefixRegex = new RegExp(`^${meta.idPrefix}-(\\d+)$`);
@@ -634,7 +634,7 @@ export async function saveItLedgerItem(input: {
       const derived = computeDerivedLedgerFields(input.sheetKey, itemId, cleanFields, docId, status, ownerName);
 
       await db.$executeRaw`
-        INSERT INTO dbo.DuksanBI_IT_LedgerItem
+        INSERT INTO dbo.DuksanPortal_IT_LedgerItem
           (id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
            status, ownerName, checkedAt, docId, sourceLocation, sourceUrl,
            fieldsJson, searchText, remark, createdBy, updatedBy, createdAt, updatedAt)
@@ -679,13 +679,13 @@ export async function deleteItLedgerItem(
   const { db, actor } = await resolveItContext(meta.programCode);
   try {
     const existing = await db.$queryRaw<any[]>`
-      SELECT id, primaryKey, title FROM dbo.DuksanBI_IT_LedgerItem WHERE id = ${id} AND sheetKey = ${sheetKey}
+      SELECT id, primaryKey, title FROM dbo.DuksanPortal_IT_LedgerItem WHERE id = ${id} AND sheetKey = ${sheetKey}
     `;
     if (existing.length === 0) {
       return { success: false, error: "삭제할 항목을 찾을 수 없습니다." };
     }
     await db.$executeRaw`
-      DELETE FROM dbo.DuksanBI_IT_LedgerItem WHERE id = ${id} AND sheetKey = ${sheetKey}
+      DELETE FROM dbo.DuksanPortal_IT_LedgerItem WHERE id = ${id} AND sheetKey = ${sheetKey}
     `;
     await writeAutoChangeLog(db, {
       targetSheet: meta.sheetName,
@@ -725,7 +725,7 @@ export async function bulkUpdateItLedgerStatus(input: {
     let count = 0;
     for (const id of input.ids) {
       await db.$executeRaw`
-        UPDATE dbo.DuksanBI_IT_LedgerItem
+        UPDATE dbo.DuksanPortal_IT_LedgerItem
         SET status = ${input.status}, ownerName = ${owner}, checkedAt = ${checkedAt},
             updatedBy = ${actor}, updatedAt = GETDATE()
         WHERE id = ${id} AND sheetKey = ${input.sheetKey}
@@ -760,7 +760,7 @@ export async function promoteCompareToLicense(
   try {
     const rows = await db.$queryRaw<any[]>`
       SELECT id, docId, sourceLocation, sourceUrl, fieldsJson
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE id = ${compareId} AND sheetKey = 'LICENSE_COMPARE'
     `;
     if (rows.length === 0) {
@@ -812,7 +812,7 @@ export async function promoteCompareToLicense(
     if (!res.success) return res;
 
     await db.$executeRaw`
-      UPDATE dbo.DuksanBI_IT_LedgerItem
+      UPDATE dbo.DuksanPortal_IT_LedgerItem
       SET status = N'반영완료', ownerName = ${user.name || user.userId}, checkedAt = ${todayIso()},
           updatedBy = ${actor}, updatedAt = GETDATE()
       WHERE id = ${compareId}
@@ -840,7 +840,7 @@ export async function getItDocuments(): Promise<{
       summary, tableCount, attachmentCount,
       CASE WHEN htmlSource IS NOT NULL AND LEN(htmlSource) > 0 THEN 1 ELSE 0 END AS hasHtmlSource,
       status, ownerName, checkedAt, webUrl, sheetName, updatedAt
-    FROM dbo.DuksanBI_IT_Document
+    FROM dbo.DuksanPortal_IT_Document
     ORDER BY docNo ASC, docId ASC
   `;
 
@@ -884,20 +884,20 @@ export async function getItDocumentDetail(
         docId, docNo, category, title, author, regDate, version, retention, officialDocNo,
         summary, fullBody, rawTablesJson, htmlSource, tableCount, attachmentCount,
         status, ownerName, checkedAt, webUrl, sheetName, updatedAt
-      FROM dbo.DuksanBI_IT_Document
+      FROM dbo.DuksanPortal_IT_Document
       WHERE docId = ${docId}
     `,
     db.$queryRaw<any[]>`
       SELECT id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
              status, ownerName, checkedAt, docId, sourceLocation, sourceUrl,
              fieldsJson, remark, updatedBy, updatedAt
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE sheetKey = 'ATTACHMENT' AND docId = ${docId}
       ORDER BY sortOrder ASC, id ASC
     `,
     db.$queryRaw<any[]>`
       SELECT COUNT(*) AS cnt
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE docId = ${docId} AND sheetKey <> 'ATTACHMENT'
     `,
   ]);
@@ -972,13 +972,13 @@ export async function saveItDocument(input: {
   try {
     let docId = (input.docId || "").trim();
     const existing = docId
-      ? await db.$queryRaw<any[]>`SELECT docId, title, status, ownerName FROM dbo.DuksanBI_IT_Document WHERE docId = ${docId}`
+      ? await db.$queryRaw<any[]>`SELECT docId, title, status, ownerName FROM dbo.DuksanPortal_IT_Document WHERE docId = ${docId}`
       : [];
 
     if (existing.length > 0) {
       const prev = existing[0];
       await db.$executeRaw`
-        UPDATE dbo.DuksanBI_IT_Document
+        UPDATE dbo.DuksanPortal_IT_Document
         SET
           category = ${input.category},
           title = ${input.title},
@@ -1011,14 +1011,14 @@ export async function saveItDocument(input: {
       return { success: true, docId };
     }
 
-    const maxRows = await db.$queryRaw<any[]>`SELECT MAX(docNo) AS maxNo FROM dbo.DuksanBI_IT_Document`;
+    const maxRows = await db.$queryRaw<any[]>`SELECT MAX(docNo) AS maxNo FROM dbo.DuksanPortal_IT_Document`;
     const nextNo = Number(maxRows[0]?.maxNo || 0) + 1;
     if (!docId) {
       docId = `DOC-${String(nextNo).padStart(3, "0")}`;
     }
 
     await db.$executeRaw`
-      INSERT INTO dbo.DuksanBI_IT_Document
+      INSERT INTO dbo.DuksanPortal_IT_Document
         (docId, docNo, category, title, author, regDate, version, retention, officialDocNo,
          summary, fullBody, rawTablesJson, tableCount, attachmentCount,
          status, ownerName, checkedAt, webUrl, createdBy, updatedBy, createdAt, updatedAt)
@@ -1055,10 +1055,10 @@ export async function deleteItDocument(
   const { db, actor } = await resolveItContext("IT_0005");
   try {
     const existing = await db.$queryRaw<any[]>`
-      SELECT docId, title FROM dbo.DuksanBI_IT_Document WHERE docId = ${docId}
+      SELECT docId, title FROM dbo.DuksanPortal_IT_Document WHERE docId = ${docId}
     `;
     if (existing.length === 0) return { success: false, error: "문서를 찾을 수 없습니다." };
-    await db.$executeRaw`DELETE FROM dbo.DuksanBI_IT_Document WHERE docId = ${docId}`;
+    await db.$executeRaw`DELETE FROM dbo.DuksanPortal_IT_Document WHERE docId = ${docId}`;
     await writeAutoChangeLog(db, {
       targetSheet: "문서_매뉴얼",
       targetId: docId,
@@ -1090,7 +1090,7 @@ export async function getItChangeLogs(
 
   const rows = await db.$queryRaw<any[]>`
     SELECT TOP 200 id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto, createdAt
-    FROM dbo.DuksanBI_IT_ChangeLog
+    FROM dbo.DuksanPortal_IT_ChangeLog
     WHERE (${sheetFilter} = '' OR targetSheet = ${sheetFilter})
       AND (${q} = '' OR targetId LIKE ${like} OR fieldName LIKE ${like} OR beforeValue LIKE ${like} OR afterValue LIKE ${like} OR changedBy LIKE ${like} OR reason LIKE ${like})
     ORDER BY createdAt DESC

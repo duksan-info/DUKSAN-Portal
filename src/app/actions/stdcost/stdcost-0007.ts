@@ -181,7 +181,7 @@ export async function getStdCost0007Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -239,12 +239,12 @@ export async function getStdCost0007Data(
   const [stdItemsRaw, stdBomsRaw] = await Promise.all([
     db.$queryRaw<Array<{ itemCode: string }>>`
       SELECT itemCode
-      FROM dbo.DuksanBI_StdMaterialPrice
+      FROM dbo.DuksanPortal_StdMaterialPrice
       WHERE versionCode = ${versionCode}
     `,
     db.$queryRaw<Array<{ parentItemCode: string; childItemCode: string; netQty: number }>>`
       SELECT parentItemCode, childItemCode, netQty
-      FROM dbo.DuksanBI_StdBomRouting
+      FROM dbo.DuksanPortal_StdBomRouting
       WHERE versionCode = ${versionCode}
     `,
   ]);
@@ -520,7 +520,7 @@ export async function getStdCost0007Data(
 
 /**
  * ERP 생산실적에서 집계된 모품목/자품목/워크센터 및 단위소요량(BOM)을
- * 선택한 표준원가 버전(DuksanBI_StdMaterialPrice, DuksanBI_StdCostCenterRate, DuksanBI_StdBomRouting)에 일괄 반영
+ * 선택한 표준원가 버전(DuksanPortal_StdMaterialPrice, DuksanPortal_StdCostCenterRate, DuksanPortal_StdBomRouting)에 일괄 반영
  */
 export async function applyErpProdBomToStdCostVersion(input: {
   versionCode: string;
@@ -572,11 +572,11 @@ export async function applyErpProdBomToStdCostVersion(input: {
       const wcId = `WC_${ver}_${wcCode}`.slice(0, 95);
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdCostCenterRate
+          SELECT 1 FROM dbo.DuksanPortal_StdCostCenterRate
           WHERE versionCode = ${ver} AND workCenterCode = ${wcCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+          INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
             id, versionCode, workCenterCode, workCenterName, timeUnit,
             directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
           )
@@ -591,11 +591,11 @@ export async function applyErpProdBomToStdCostVersion(input: {
       const parentId = `MP_${ver}_${parentCode}`.slice(0, 95);
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+          SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = ${ver} AND itemCode = ${parentCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw, vendorName, remark, updatedAt
           )
@@ -611,11 +611,11 @@ export async function applyErpProdBomToStdCostVersion(input: {
       const childId = `MP_${ver}_${childCode}`.slice(0, 95);
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+          SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = ${ver} AND itemCode = ${childCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw, vendorName, remark, updatedAt
           )
@@ -627,7 +627,7 @@ export async function applyErpProdBomToStdCostVersion(input: {
         END
       `;
 
-      // 4. 표준 BOM (DuksanBI_StdBomRouting) Upsert
+      // 4. 표준 BOM (DuksanPortal_StdBomRouting) Upsert
       const netQty = Math.max(Number(it.unitNetQty) || 1, 0.000001);
       const bomId = `BOM_${ver}_${parentCode}_${childCode}`.slice(0, 95);
       const remark = `ERP 생산실적(${
@@ -635,7 +635,7 @@ export async function applyErpProdBomToStdCostVersion(input: {
       }) 연동 (${it.procName || "공정"})`.slice(0, 290);
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdBomRouting AS target
+        MERGE dbo.DuksanPortal_StdBomRouting AS target
         USING (
           SELECT ${ver} AS versionCode, ${parentCode} AS parentItemCode, ${childCode} AS childItemCode
         ) AS src

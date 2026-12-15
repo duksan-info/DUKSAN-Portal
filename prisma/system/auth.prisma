@@ -19,5 +19,5 @@ model AuditEvent {
 
   @@index([actorEmail])
   @@index([createdAt])
-  @@map("DuksanBI_AuditEvent")
+  @@map("DuksanPortal_AuditEvent")
 }

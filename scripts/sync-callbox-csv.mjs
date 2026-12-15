@@ -108,7 +108,7 @@ async function main() {
   try {
     const dbRes = await pool.request().query(`
       SELECT id, sortOrder, status, fieldsJson, remark
-      FROM dbo.DuksanBI_IT_LedgerItem
+      FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE sheetKey = 'PHONE'
       ORDER BY sortOrder ASC
     `);
@@ -175,7 +175,7 @@ async function main() {
           .input("st", sql.NVarChar(sql.MAX), searchText)
           .input("checkedAt", sql.NVarChar(30), today)
           .query(`
-            UPDATE dbo.DuksanBI_IT_LedgerItem
+            UPDATE dbo.DuksanPortal_IT_LedgerItem
             SET primaryKey = @pk, title = @title, status = N'확인완료',
                 ownerName = N'콜박스동기화', checkedAt = @checkedAt,
                 fieldsJson = @fj, searchText = @st,
@@ -217,7 +217,7 @@ async function main() {
           .input("st", sql.NVarChar(sql.MAX), searchText)
           .input("checkedAt", sql.NVarChar(30), today)
           .query(`
-            INSERT INTO dbo.DuksanBI_IT_LedgerItem
+            INSERT INTO dbo.DuksanPortal_IT_LedgerItem
               (id, sheetKey, sortOrder, subCategory, primaryKey, title, status, ownerName, checkedAt, docId, fieldsJson, searchText, createdBy, updatedBy)
             VALUES
               (@id, 'PHONE', @sort, N'정상', @pk, @title, N'확인완료', N'콜박스동기화', @checkedAt, 'DOC-002', @fj, @st, N'CALLBOX_SYNC', N'CALLBOX_SYNC')
@@ -228,10 +228,10 @@ async function main() {
 
     // 2. Remove stale state.json draft row TEL-0149 (내선 204 계은지 — 실제 콜박스에는 내선 206 계은지로 등록됨)
     const stale204 = await pool.request().query(`
-      SELECT id, fieldsJson FROM dbo.DuksanBI_IT_LedgerItem WHERE id = 'TEL-0149' AND sheetKey = 'PHONE'
+      SELECT id, fieldsJson FROM dbo.DuksanPortal_IT_LedgerItem WHERE id = 'TEL-0149' AND sheetKey = 'PHONE'
     `);
     if (stale204.recordset.length > 0) {
-      await pool.request().query(`DELETE FROM dbo.DuksanBI_IT_LedgerItem WHERE id = 'TEL-0149'`);
+      await pool.request().query(`DELETE FROM dbo.DuksanPortal_IT_LedgerItem WHERE id = 'TEL-0149'`);
       changes.push({
         id: "TEL-0149",
         ext: "204",
@@ -240,7 +240,7 @@ async function main() {
     }
 
     // 3. Clean registered IPs out of IT_IP_SCAN_SEEN
-    const seenRow = await pool.request().query(`SELECT [value] FROM dbo.DuksanBI_SystemSetting WHERE [key] = 'IT_IP_SCAN_SEEN'`);
+    const seenRow = await pool.request().query(`SELECT [value] FROM dbo.DuksanPortal_SystemSetting WHERE [key] = 'IT_IP_SCAN_SEEN'`);
     if (seenRow.recordset.length > 0) {
       const scanStore = JSON.parse(seenRow.recordset[0].value || '{"lastScanBySubnet":{},"seen":{}}');
       let cleanedSeen = 0;
@@ -254,7 +254,7 @@ async function main() {
         await pool
           .request()
           .input("v", sql.NVarChar(sql.MAX), JSON.stringify(scanStore))
-          .query(`UPDATE dbo.DuksanBI_SystemSetting SET [value] = @v, updatedAt = SYSUTCDATETIME() WHERE [key] = 'IT_IP_SCAN_SEEN'`);
+          .query(`UPDATE dbo.DuksanPortal_SystemSetting SET [value] = @v, updatedAt = SYSUTCDATETIME() WHERE [key] = 'IT_IP_SCAN_SEEN'`);
         console.log(`✓ Cleaned ${cleanedSeen} now-registered IPs from IT_IP_SCAN_SEEN`);
       }
     }
@@ -269,7 +269,7 @@ async function main() {
         .input("tid", sql.NVarChar(50), ch.id)
         .input("afterVal", sql.NVarChar(sql.MAX), `[내선 ${ch.ext}] ${ch.summary}`)
         .query(`
-          INSERT INTO dbo.DuksanBI_IT_ChangeLog
+          INSERT INTO dbo.DuksanPortal_IT_ChangeLog
             (id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto)
           VALUES
             (@id, @date, N'전화번호', @tid, N'콜박스 CSV 보정', NULL, @afterVal, N'CALLBOX_SYNC', N'user_info.csv 실제 콜박스 기준 동기화', 1)
@@ -278,7 +278,7 @@ async function main() {
 
     // 5. Verify next free 070 & free 192.168.1.x IPs
     const finalPhones = await pool.request().query(`
-      SELECT fieldsJson FROM dbo.DuksanBI_IT_LedgerItem WHERE sheetKey = 'PHONE' AND status <> N'종료'
+      SELECT fieldsJson FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = 'PHONE' AND status <> N'종료'
     `);
     const used070 = new Set();
     const usedIps = new Set();

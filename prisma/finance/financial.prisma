@@ -14,7 +14,7 @@ model MonthlyIncomeStatement {
   updatedAt            DateTime @default(now()) @updatedAt
 
   @@index([yearMonth])
-  @@map("DuksanBI_MonthlyIncomeStatement")
+  @@map("DuksanPortal_MonthlyIncomeStatement")
 }
 
 model MonthlyFinancialPosition {
@@ -35,5 +35,5 @@ model MonthlyFinancialPosition {
   updatedAt             DateTime @default(now()) @updatedAt
 
   @@index([yearMonth])
-  @@map("DuksanBI_MonthlyFinancialPosition")
+  @@map("DuksanPortal_MonthlyFinancialPosition")
 }

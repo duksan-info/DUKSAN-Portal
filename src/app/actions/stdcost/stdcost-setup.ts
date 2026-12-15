@@ -5,12 +5,12 @@ import { assertStdCostDatabaseAccess } from "@/lib/stdcost-auth";
 
 const initializedDatabases = new Set<string>();
 const initializingPromises = new Map<string, Promise<void>>();
-const STDCOST_SETUP_VERSION = "v20261119_duksanbi_sp_rename";
+const STDCOST_SETUP_VERSION = "v20261215_duksanportal_sp_rename";
 
 /**
  * 표준원가 모듈(stdcost) Step 1 기반 구축:
  * 1) 7개 표준원가 테이블 자동 생성 보장 (DDL)
- * 2) 3개 MSSQL 저장 프로시저(SP) 생성/보장 (DuksanBI_SP_STDCOST_SYNC_MASTER, DuksanBI_SP_STDCOST_ROLLUP_BATCH, DuksanBI_SP_STDCOST_VARIANCE_BATCH)
+ * 2) 3개 MSSQL 저장 프로시저(SP) 생성/보장 (DuksanPortal_SP_STDCOST_SYNC_MASTER, DuksanPortal_SP_STDCOST_ROLLUP_BATCH, DuksanPortal_SP_STDCOST_VARIANCE_BATCH)
  * 3) 3-Tier 메뉴(표준원가 -> 기준정보 관리 / 원가계산 및 분석 / ERP자료 조회) 및 7개 프로그램(STDCOST_0001 ~ 0007) 등록 보장
  * 4) 초기 샘플 데이터 시드 및 SP 최초 1회 배치 실행
  */
@@ -39,9 +39,9 @@ export async function ensureStdCostInfrastructure(
     try {
     // 1. 7개 표준원가 테이블 DDL 보장
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdCostVersion', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdCostVersion', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdCostVersion (
+        CREATE TABLE dbo.DuksanPortal_StdCostVersion (
           versionCode NVARCHAR(50) NOT NULL PRIMARY KEY,
           versionName NVARCHAR(200) NOT NULL,
           baseYear NVARCHAR(10) NOT NULL,
@@ -62,9 +62,9 @@ export async function ensureStdCostInfrastructure(
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdMaterialPrice', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdMaterialPrice', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdMaterialPrice (
+        CREATE TABLE dbo.DuksanPortal_StdMaterialPrice (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           versionCode NVARCHAR(50) NOT NULL,
           itemCode NVARCHAR(50) NOT NULL,
@@ -80,16 +80,16 @@ export async function ensureStdCostInfrastructure(
           vendorName NVARCHAR(200) NULL,
           remark NVARCHAR(500) NULL,
           updatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
-          CONSTRAINT UQ_StdMaterialPrice_Ver_Item UNIQUE (versionCode, itemCode)
+          CONSTRAINT UQ_DuksanPortal_StdMaterialPrice_Ver_Item UNIQUE (versionCode, itemCode)
         );
-        CREATE INDEX IX_StdMaterialPrice_Ver ON dbo.DuksanBI_StdMaterialPrice(versionCode);
+        CREATE INDEX IX_DuksanPortal_StdMaterialPrice_Ver ON dbo.DuksanPortal_StdMaterialPrice(versionCode);
       END
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdCostCenterRate', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdCostCenterRate', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdCostCenterRate (
+        CREATE TABLE dbo.DuksanPortal_StdCostCenterRate (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           versionCode NVARCHAR(50) NOT NULL,
           workCenterCode NVARCHAR(50) NOT NULL,
@@ -101,16 +101,16 @@ export async function ensureStdCostInfrastructure(
           stdMonthlyHours FLOAT NOT NULL DEFAULT 1600,
           remark NVARCHAR(500) NULL,
           updatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
-          CONSTRAINT UQ_StdCostCenterRate_Ver_WC UNIQUE (versionCode, workCenterCode)
+          CONSTRAINT UQ_DuksanPortal_StdCostCenterRate_Ver_WC UNIQUE (versionCode, workCenterCode)
         );
-        CREATE INDEX IX_StdCostCenterRate_Ver ON dbo.DuksanBI_StdCostCenterRate(versionCode);
+        CREATE INDEX IX_DuksanPortal_StdCostCenterRate_Ver ON dbo.DuksanPortal_StdCostCenterRate(versionCode);
       END
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdBomRouting', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdBomRouting', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdBomRouting (
+        CREATE TABLE dbo.DuksanPortal_StdBomRouting (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           versionCode NVARCHAR(50) NOT NULL,
           parentItemCode NVARCHAR(50) NOT NULL,
@@ -127,16 +127,16 @@ export async function ensureStdCostInfrastructure(
           outsourceUnitCost FLOAT NOT NULL DEFAULT 0,
           remark NVARCHAR(500) NULL,
           updatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
-          CONSTRAINT UQ_StdBomRouting_Ver_Parent_Child UNIQUE (versionCode, parentItemCode, childItemCode)
+          CONSTRAINT UQ_DuksanPortal_StdBomRouting_Ver_Parent_Child UNIQUE (versionCode, parentItemCode, childItemCode)
         );
-        CREATE INDEX IX_StdBomRouting_Ver_Parent ON dbo.DuksanBI_StdBomRouting(versionCode, parentItemCode);
+        CREATE INDEX IX_DuksanPortal_StdBomRouting_Ver_Parent ON dbo.DuksanPortal_StdBomRouting(versionCode, parentItemCode);
       END
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdCostRollupResult', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdCostRollupResult', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdCostRollupResult (
+        CREATE TABLE dbo.DuksanPortal_StdCostRollupResult (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           versionCode NVARCHAR(50) NOT NULL,
           itemCode NVARCHAR(50) NOT NULL,
@@ -158,16 +158,16 @@ export async function ensureStdCostInfrastructure(
           mlOutsourceCost FLOAT NOT NULL DEFAULT 0,
           totalStdUnitCost FLOAT NOT NULL DEFAULT 0,
           calculatedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
-          CONSTRAINT UQ_StdCostRollupResult_Ver_Item UNIQUE (versionCode, itemCode)
+          CONSTRAINT UQ_DuksanPortal_StdCostRollupResult_Ver_Item UNIQUE (versionCode, itemCode)
         );
-        CREATE INDEX IX_StdCostRollupResult_Ver ON dbo.DuksanBI_StdCostRollupResult(versionCode);
+        CREATE INDEX IX_DuksanPortal_StdCostRollupResult_Ver ON dbo.DuksanPortal_StdCostRollupResult(versionCode);
       END
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdVsActualVariance', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdVsActualVariance', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdVsActualVariance (
+        CREATE TABLE dbo.DuksanPortal_StdVsActualVariance (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           versionCode NVARCHAR(50) NOT NULL,
           yearMonth NVARCHAR(20) NOT NULL,
@@ -190,16 +190,16 @@ export async function ensureStdCostInfrastructure(
           totalVariance FLOAT NOT NULL DEFAULT 0,
           varianceRate FLOAT NOT NULL DEFAULT 0,
           analyzedAt DATETIME2 NOT NULL DEFAULT GETDATE(),
-          CONSTRAINT UQ_StdVsActualVariance_Ver_YM_Item UNIQUE (versionCode, yearMonth, itemCode)
+          CONSTRAINT UQ_DuksanPortal_StdVsActualVariance_Ver_YM_Item UNIQUE (versionCode, yearMonth, itemCode)
         );
-        CREATE INDEX IX_StdVsActualVariance_Ver_YM ON dbo.DuksanBI_StdVsActualVariance(versionCode, yearMonth);
+        CREATE INDEX IX_DuksanPortal_StdVsActualVariance_Ver_YM ON dbo.DuksanPortal_StdVsActualVariance(versionCode, yearMonth);
       END
     `);
 
     await db.$executeRawUnsafe(`
-      IF OBJECT_ID('dbo.DuksanBI_StdBatchJobLog', 'U') IS NULL
+      IF OBJECT_ID('dbo.DuksanPortal_StdBatchJobLog', 'U') IS NULL
       BEGIN
-        CREATE TABLE dbo.DuksanBI_StdBatchJobLog (
+        CREATE TABLE dbo.DuksanPortal_StdBatchJobLog (
           id NVARCHAR(100) NOT NULL PRIMARY KEY,
           procName NVARCHAR(100) NOT NULL,
           versionCode NVARCHAR(50) NOT NULL,
@@ -211,7 +211,7 @@ export async function ensureStdCostInfrastructure(
           executedBy NVARCHAR(100) NULL,
           executedAt DATETIME2 NOT NULL DEFAULT GETDATE()
         );
-        CREATE INDEX IX_StdBatchJobLog_Ver_Exec ON dbo.DuksanBI_StdBatchJobLog(versionCode, executedAt DESC);
+        CREATE INDEX IX_DuksanPortal_StdBatchJobLog_Ver_Exec ON dbo.DuksanPortal_StdBatchJobLog(versionCode, executedAt DESC);
       END
     `);
 
@@ -246,14 +246,14 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
     IF OBJECT_ID(N'dbo.USP_STDCOST_VARIANCE_BATCH', N'P') IS NOT NULL
       DROP PROCEDURE dbo.USP_STDCOST_VARIANCE_BATCH;
 
-    UPDATE dbo.DuksanBI_StdBatchJobLog
-    SET procName = REPLACE(procName, N'USP_STDCOST_', N'DuksanBI_SP_STDCOST_')
+    UPDATE dbo.DuksanPortal_StdBatchJobLog
+    SET procName = REPLACE(procName, N'USP_STDCOST_', N'DuksanPortal_SP_STDCOST_')
     WHERE procName LIKE N'USP_STDCOST_%';
   `);
 
-  // SP 1: DuksanBI_SP_STDCOST_SYNC_MASTER (버전 간 기준정보 복사 및 환율 기준 원화단가 일괄 재계산)
+  // SP 1: DuksanPortal_SP_STDCOST_SYNC_MASTER (버전 간 기준정보 복사 및 환율 기준 원화단가 일괄 재계산)
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_SYNC_MASTER
+    CREATE OR ALTER PROCEDURE dbo.DuksanPortal_SP_STDCOST_SYNC_MASTER
       @TargetVersionCode NVARCHAR(50),
       @SourceVersionCode NVARCHAR(50),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
@@ -270,17 +270,17 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           @EurRate = eurRate,
           @JpyRate = jpyRate,
           @CnyRate = cnyRate
-        FROM dbo.DuksanBI_StdCostVersion
+        FROM dbo.DuksanPortal_StdCostVersion
         WHERE versionCode = @TargetVersionCode;
 
         IF @SourceVersionCode IS NOT NULL AND @SourceVersionCode <> '' AND @SourceVersionCode <> @TargetVersionCode
         BEGIN
           -- 기존 대상 버전 데이터 초기화 후 원본 버전에서 복사
-          DELETE FROM dbo.DuksanBI_StdMaterialPrice WHERE versionCode = @TargetVersionCode;
-          DELETE FROM dbo.DuksanBI_StdCostCenterRate WHERE versionCode = @TargetVersionCode;
-          DELETE FROM dbo.DuksanBI_StdBomRouting WHERE versionCode = @TargetVersionCode;
+          DELETE FROM dbo.DuksanPortal_StdMaterialPrice WHERE versionCode = @TargetVersionCode;
+          DELETE FROM dbo.DuksanPortal_StdCostCenterRate WHERE versionCode = @TargetVersionCode;
+          DELETE FROM dbo.DuksanPortal_StdBomRouting WHERE versionCode = @TargetVersionCode;
 
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw, vendorName, remark, updatedAt
           )
@@ -307,10 +307,10 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
               END) * (1.0 + importDutyRate / 100.0), 2
             ),
             vendorName, remark, GETDATE()
-          FROM dbo.DuksanBI_StdMaterialPrice
+          FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = @SourceVersionCode;
 
-          INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+          INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
             id, versionCode, workCenterCode, workCenterName, timeUnit,
             directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
           )
@@ -318,10 +318,10 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             CONCAT('WC_', @TargetVersionCode, '_', workCenterCode),
             @TargetVersionCode, workCenterCode, workCenterName, timeUnit,
             directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, GETDATE()
-          FROM dbo.DuksanBI_StdCostCenterRate
+          FROM dbo.DuksanPortal_StdCostCenterRate
           WHERE versionCode = @SourceVersionCode;
 
-          INSERT INTO dbo.DuksanBI_StdBomRouting (
+          INSERT INTO dbo.DuksanPortal_StdBomRouting (
             id, versionCode, parentItemCode, childItemCode, seqNo,
             netQty, lossRate, yieldRate, stdInputQty,
             workCenterCode, stdWorkHours, isOutsourced, outsourceVendor, outsourceUnitCost, remark, updatedAt
@@ -332,13 +332,13 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             netQty, lossRate, yieldRate,
             ROUND(netQty * (1.0 + lossRate / 100.0) / NULLIF(yieldRate / 100.0, 0), 6),
             workCenterCode, stdWorkHours, isOutsourced, outsourceVendor, outsourceUnitCost, remark, GETDATE()
-          FROM dbo.DuksanBI_StdBomRouting
+          FROM dbo.DuksanPortal_StdBomRouting
           WHERE versionCode = @SourceVersionCode;
         END
         ELSE
         BEGIN
           -- 동일 버전 내 환율 변경에 따른 원화 표준단가 일괄 재산출
-          UPDATE dbo.DuksanBI_StdMaterialPrice
+          UPDATE dbo.DuksanPortal_StdMaterialPrice
           SET
             exchangeRate = CASE currency
               WHEN 'USD' THEN @UsdRate
@@ -361,15 +361,15 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           WHERE versionCode = @TargetVersionCode AND itemType IN ('RAW', 'SUB');
         END
 
-        SELECT @ProcessedCount = COUNT(*) FROM dbo.DuksanBI_StdMaterialPrice WHERE versionCode = @TargetVersionCode;
+        SELECT @ProcessedCount = COUNT(*) FROM dbo.DuksanPortal_StdMaterialPrice WHERE versionCode = @TargetVersionCode;
         DECLARE @DurationMs INT = DATEDIFF(MILLISECOND, @StartTime, SYSDATETIME());
 
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'DuksanBI_SP_STDCOST_SYNC_MASTER',
+          'DuksanPortal_SP_STDCOST_SYNC_MASTER',
           @TargetVersionCode,
           NULL,
           'SUCCESS',
@@ -381,12 +381,12 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         );
       END TRY
       BEGIN CATCH
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'DuksanBI_SP_STDCOST_SYNC_MASTER',
+          'DuksanPortal_SP_STDCOST_SYNC_MASTER',
           @TargetVersionCode,
           NULL,
           'FAILED',
@@ -401,9 +401,9 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
     END
   `);
 
-  // SP 2: DuksanBI_SP_STDCOST_ROLLUP_BATCH (저단계 코드 산출 및 다단계 BOM 표준원가 일괄 적상)
+  // SP 2: DuksanPortal_SP_STDCOST_ROLLUP_BATCH (저단계 코드 산출 및 다단계 BOM 표준원가 일괄 적상)
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+    CREATE OR ALTER PROCEDURE dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
       @VersionCode NVARCHAR(50),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
     AS
@@ -420,10 +420,10 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           @EurRate = eurRate,
           @JpyRate = jpyRate,
           @CnyRate = cnyRate
-        FROM dbo.DuksanBI_StdCostVersion
+        FROM dbo.DuksanPortal_StdCostVersion
         WHERE versionCode = @VersionCode;
 
-        UPDATE dbo.DuksanBI_StdMaterialPrice
+        UPDATE dbo.DuksanPortal_StdMaterialPrice
         SET
           exchangeRate = CASE currency
             WHEN 'USD' THEN @UsdRate
@@ -444,7 +444,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           )
         WHERE versionCode = @VersionCode AND itemType IN ('RAW', 'SUB');
 
-        UPDATE dbo.DuksanBI_StdBomRouting
+        UPDATE dbo.DuksanPortal_StdBomRouting
         SET stdInputQty = ROUND(netQty * (1.0 + lossRate / 100.0) / NULLIF(yieldRate / 100.0, 0), 6)
         WHERE versionCode = @VersionCode;
 
@@ -461,7 +461,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
 
         INSERT INTO #ItemLevel (itemCode, itemName, itemType, spec, unit, stdUnitPriceKrw, lowLevelCode)
         SELECT itemCode, itemName, itemType, spec, unit, stdUnitPriceKrw, 0
-        FROM dbo.DuksanBI_StdMaterialPrice
+        FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = @VersionCode;
 
         DECLARE @Depth INT = 0;
@@ -470,7 +470,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           UPDATE child
           SET child.lowLevelCode = parent.lowLevelCode + 1
           FROM #ItemLevel child
-          INNER JOIN dbo.DuksanBI_StdBomRouting bom
+          INNER JOIN dbo.DuksanPortal_StdBomRouting bom
             ON bom.versionCode = @VersionCode AND bom.childItemCode = child.itemCode
           INNER JOIN #ItemLevel parent
             ON bom.parentItemCode = parent.itemCode
@@ -481,9 +481,9 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         END
 
         -- 3. 기존 Roll-up 결과 초기화 및 기초 행 생성 (원부재료는 구매표준단가로 초기화)
-        DELETE FROM dbo.DuksanBI_StdCostRollupResult WHERE versionCode = @VersionCode;
+        DELETE FROM dbo.DuksanPortal_StdCostRollupResult WHERE versionCode = @VersionCode;
 
-        INSERT INTO dbo.DuksanBI_StdCostRollupResult (
+        INSERT INTO dbo.DuksanPortal_StdCostRollupResult (
           id, versionCode, itemCode, itemName, itemType, spec, unit, lowLevelCode, yieldRate,
           slMaterialCost, slLaborCost, slVarOverheadCost, slFixOverheadCost, slOutsourceCost,
           mlMaterialCost, mlLaborCost, mlVarOverheadCost, mlFixOverheadCost, mlOutsourceCost,
@@ -498,7 +498,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           il.spec,
           il.unit,
           il.lowLevelCode,
-          ISNULL((SELECT MIN(b.yieldRate) FROM dbo.DuksanBI_StdBomRouting b WHERE b.versionCode = @VersionCode AND b.parentItemCode = il.itemCode), 100),
+          ISNULL((SELECT MIN(b.yieldRate) FROM dbo.DuksanPortal_StdBomRouting b WHERE b.versionCode = @VersionCode AND b.parentItemCode = il.itemCode), 100),
           CASE WHEN il.itemType IN ('RAW', 'SUB') THEN il.stdUnitPriceKrw ELSE 0 END,
           0, 0, 0, 0,
           CASE WHEN il.itemType IN ('RAW', 'SUB') THEN il.stdUnitPriceKrw ELSE 0 END,
@@ -529,12 +529,12 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
               SUM(ROUND( ISNULL(c.mlVarOverheadCost, 0) * b.stdInputQty + b.stdWorkHours * ISNULL(wc.varOverheadRate, 0), 2 )) AS mlVarOh,
               SUM(ROUND( ISNULL(c.mlFixOverheadCost, 0) * b.stdInputQty + b.stdWorkHours * ISNULL(wc.fixOverheadRate, 0), 2 )) AS mlFixOh,
               SUM(ROUND( ISNULL(c.mlOutsourceCost, 0) * b.stdInputQty + (CASE WHEN b.isOutsourced = 1 THEN b.outsourceUnitCost ELSE 0 END), 2 )) AS mlOut
-            FROM dbo.DuksanBI_StdBomRouting b
-            INNER JOIN dbo.DuksanBI_StdCostRollupResult p
+            FROM dbo.DuksanPortal_StdBomRouting b
+            INNER JOIN dbo.DuksanPortal_StdCostRollupResult p
               ON p.versionCode = @VersionCode AND p.itemCode = b.parentItemCode AND p.lowLevelCode = @CurrLevel
-            INNER JOIN dbo.DuksanBI_StdCostRollupResult c
+            INNER JOIN dbo.DuksanPortal_StdCostRollupResult c
               ON c.versionCode = @VersionCode AND c.itemCode = b.childItemCode
-            LEFT JOIN dbo.DuksanBI_StdCostCenterRate wc
+            LEFT JOIN dbo.DuksanPortal_StdCostCenterRate wc
               ON wc.versionCode = @VersionCode AND wc.workCenterCode = b.workCenterCode
             WHERE b.versionCode = @VersionCode
             GROUP BY b.parentItemCode
@@ -553,7 +553,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             target.mlOutsourceCost = pc.mlOut,
             target.totalStdUnitCost = ROUND(pc.mlMat + pc.mlLab + pc.mlVarOh + pc.mlFixOh + pc.mlOut, 2),
             target.calculatedAt = GETDATE()
-          FROM dbo.DuksanBI_StdCostRollupResult target
+          FROM dbo.DuksanPortal_StdCostRollupResult target
           INNER JOIN ParentCalc pc ON target.itemCode = pc.parentItemCode
           WHERE target.versionCode = @VersionCode;
 
@@ -566,28 +566,28 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
           mp.stdUnitPriceKrw = r.totalStdUnitCost,
           mp.foreignUnitPrice = r.totalStdUnitCost,
           mp.updatedAt = GETDATE()
-        FROM dbo.DuksanBI_StdMaterialPrice mp
-        INNER JOIN dbo.DuksanBI_StdCostRollupResult r
+        FROM dbo.DuksanPortal_StdMaterialPrice mp
+        INNER JOIN dbo.DuksanPortal_StdCostRollupResult r
           ON r.versionCode = mp.versionCode AND r.itemCode = mp.itemCode
         WHERE mp.versionCode = @VersionCode AND mp.itemType IN ('HALF', 'FIN');
 
         -- 버전 상태 갱신
-        UPDATE dbo.DuksanBI_StdCostVersion
+        UPDATE dbo.DuksanPortal_StdCostVersion
         SET
           status = CASE WHEN status = 'CONFIRMED' THEN 'CONFIRMED' ELSE 'CALCULATED' END,
           lastCalculatedAt = GETDATE(),
           updatedAt = GETDATE()
         WHERE versionCode = @VersionCode;
 
-        SELECT @ProcessedCount = COUNT(*) FROM dbo.DuksanBI_StdCostRollupResult WHERE versionCode = @VersionCode;
+        SELECT @ProcessedCount = COUNT(*) FROM dbo.DuksanPortal_StdCostRollupResult WHERE versionCode = @VersionCode;
         DECLARE @DurationMs INT = DATEDIFF(MILLISECOND, @StartTime, SYSDATETIME());
 
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'DuksanBI_SP_STDCOST_ROLLUP_BATCH',
+          'DuksanPortal_SP_STDCOST_ROLLUP_BATCH',
           @VersionCode,
           NULL,
           'SUCCESS',
@@ -602,12 +602,12 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
       END TRY
       BEGIN CATCH
         IF OBJECT_ID('tempdb..#ItemLevel') IS NOT NULL DROP TABLE #ItemLevel;
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'DuksanBI_SP_STDCOST_ROLLUP_BATCH',
+          'DuksanPortal_SP_STDCOST_ROLLUP_BATCH',
           @VersionCode,
           NULL,
           'FAILED',
@@ -622,9 +622,9 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
     END
   `);
 
-  // SP 3: DuksanBI_SP_STDCOST_VARIANCE_BATCH (표준원가 대 실제원가(재무) 차이분석 일괄 배치)
+  // SP 3: DuksanPortal_SP_STDCOST_VARIANCE_BATCH (표준원가 대 실제원가(재무) 차이분석 일괄 배치)
   await db.$executeRawUnsafe(`
-    CREATE OR ALTER PROCEDURE dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH
+    CREATE OR ALTER PROCEDURE dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH
       @VersionCode NVARCHAR(50),
       @YearMonth NVARCHAR(20),
       @ExecutedBy NVARCHAR(100) = 'SYSTEM'
@@ -636,12 +636,12 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
 
       BEGIN TRY
         -- 만약 해당 버전의 Roll-up 결과가 없다면 먼저 Roll-up 실행
-        IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_StdCostRollupResult WHERE versionCode = @VersionCode)
+        IF NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_StdCostRollupResult WHERE versionCode = @VersionCode)
         BEGIN
-          EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode, @ExecutedBy;
+          EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH @VersionCode, @ExecutedBy;
         END
 
-        DELETE FROM dbo.DuksanBI_StdVsActualVariance
+        DELETE FROM dbo.DuksanPortal_StdVsActualVariance
         WHERE versionCode = @VersionCode AND yearMonth = @YearMonth;
 
         -- ERP 실제원가(_SESMZItemListQuery / _TESMCProdFGoodCostResult) 연동용 원가년월(YYYYMM) 결정
@@ -737,7 +737,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
               WHEN r.itemCode = 'FP-OLED-202' THEN 1.000
               ELSE 1.010
             END AS outFactor
-          FROM dbo.DuksanBI_StdCostRollupResult r
+          FROM dbo.DuksanPortal_StdCostRollupResult r
           LEFT JOIN ErpActualItemCost erp ON erp.itemCode = r.itemCode
           WHERE r.versionCode = @VersionCode AND r.itemType IN ('FIN', 'HALF')
         ),
@@ -787,7 +787,7 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
             END AS outsourceVariance
           FROM BaseItems
         )
-        INSERT INTO dbo.DuksanBI_StdVsActualVariance (
+        INSERT INTO dbo.DuksanPortal_StdVsActualVariance (
           id, versionCode, yearMonth, itemCode, itemName, itemType, unit,
           actualProdQty, stdUnitCost, actualUnitCost, stdTotalCost, actualTotalCost,
           matVariance, laborVariance, overheadVariance, outsourceVariance,
@@ -824,17 +824,17 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         FROM VarianceCalc;
 
         SELECT @ProcessedCount = COUNT(*)
-        FROM dbo.DuksanBI_StdVsActualVariance
+        FROM dbo.DuksanPortal_StdVsActualVariance
         WHERE versionCode = @VersionCode AND yearMonth = @YearMonth;
 
         DECLARE @DurationMs INT = DATEDIFF(MILLISECOND, @StartTime, SYSDATETIME());
 
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff'), '_', LEFT(NEWID(), 6)),
-          'DuksanBI_SP_STDCOST_VARIANCE_BATCH',
+          'DuksanPortal_SP_STDCOST_VARIANCE_BATCH',
           @VersionCode,
           @YearMonth,
           'SUCCESS',
@@ -846,12 +846,12 @@ async function createOrAlterStoredProcedures(db: ReturnType<typeof getPrisma>) {
         );
       END TRY
       BEGIN CATCH
-        INSERT INTO dbo.DuksanBI_StdBatchJobLog (
+        INSERT INTO dbo.DuksanPortal_StdBatchJobLog (
           id, procName, versionCode, yearMonth, status, processedCount, durationMs, message, executedBy, executedAt
         )
         VALUES (
           CONCAT('JOB_ERR_', FORMAT(SYSDATETIME(), 'yyyyMMddHHmmssfff')),
-          'DuksanBI_SP_STDCOST_VARIANCE_BATCH',
+          'DuksanPortal_SP_STDCOST_VARIANCE_BATCH',
           @VersionCode,
           @YearMonth,
           'FAILED',
@@ -941,14 +941,14 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
       Array<{ id: string; functionId: string | null; processId: string | null }>
     >`
       SELECT id, functionId, processId
-      FROM dbo.DuksanBI_Menu
+      FROM dbo.DuksanPortal_Menu
       WHERE code = 'STDCOST_0001'
     `;
     const erpDataProcRows = await db.$queryRaw<
       Array<{ processId: string; functionId: string }>
     >`
       SELECT TOP 1 processId, functionId
-      FROM dbo.DuksanBI_MenuProcess
+      FROM dbo.DuksanPortal_MenuProcess
       WHERE processName LIKE N'%ERP자료%'
       ORDER BY processSort ASC
     `;
@@ -1180,7 +1180,7 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
         menuId = existingMenu.id;
         if (!existingMenu.functionId || !existingMenu.processId) {
           await db.$executeRaw`
-            UPDATE dbo.DuksanBI_Menu
+            UPDATE dbo.DuksanPortal_Menu
             SET
               functionId = COALESCE(functionId, ${def.functionId}),
               processId = COALESCE(processId, ${def.processId})
@@ -1189,14 +1189,14 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
         }
         if (def.code === "STDCOST_0005" && existingMenu.sortOrder === 3) {
           await db.$executeRaw`
-            UPDATE dbo.DuksanBI_Menu
+            UPDATE dbo.DuksanPortal_Menu
             SET sortOrder = 1
             WHERE id = ${menuId} AND sortOrder = 3
           `;
         }
         if (def.code === "STDCOST_0007" && existingMenu.name === "ERP 생산 실적 조회") {
           await db.$executeRaw`
-            UPDATE dbo.DuksanBI_Menu
+            UPDATE dbo.DuksanPortal_Menu
             SET
               name = ${def.name},
               path = ${def.path},
@@ -1222,23 +1222,23 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
       if (std0001MenuRows[0]?.id && std0001MenuRows[0].id !== menuId) {
         const refMenuId = std0001MenuRows[0].id;
         await db.$executeRaw`
-          INSERT INTO dbo.DuksanBI_GroupMenuPermission (id, groupId, menuId, createdAt)
+          INSERT INTO dbo.DuksanPortal_GroupMenuPermission (id, groupId, menuId, createdAt)
           SELECT CONCAT('GMP_', LEFT(NEWID(), 18)), gmp.groupId, ${menuId}, GETDATE()
-          FROM dbo.DuksanBI_GroupMenuPermission gmp
+          FROM dbo.DuksanPortal_GroupMenuPermission gmp
           WHERE gmp.menuId = ${refMenuId}
             AND NOT EXISTS (
-              SELECT 1 FROM dbo.DuksanBI_GroupMenuPermission x
+              SELECT 1 FROM dbo.DuksanPortal_GroupMenuPermission x
               WHERE x.groupId = gmp.groupId AND x.menuId = ${menuId}
             )
         `.catch(() => {});
 
         await db.$executeRaw`
-          INSERT INTO dbo.DuksanBI_UserMenuPermission (id, userId, menuId, canRead, canWrite, createdAt)
+          INSERT INTO dbo.DuksanPortal_UserMenuPermission (id, userId, menuId, canRead, canWrite, createdAt)
           SELECT CONCAT('UMP_', LEFT(NEWID(), 18)), ump.userId, ${menuId}, ump.canRead, ump.canWrite, GETDATE()
-          FROM dbo.DuksanBI_UserMenuPermission ump
+          FROM dbo.DuksanPortal_UserMenuPermission ump
           WHERE ump.menuId = ${refMenuId}
             AND NOT EXISTS (
-              SELECT 1 FROM dbo.DuksanBI_UserMenuPermission x
+              SELECT 1 FROM dbo.DuksanPortal_UserMenuPermission x
               WHERE x.userId = ump.userId AND x.menuId = ${menuId}
             )
         `.catch(() => {});
@@ -1252,13 +1252,13 @@ async function ensureStdCostMenusAndPrograms(db: ReturnType<typeof getPrisma>) {
 async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
   try {
     const rows = await db.$queryRawUnsafe<{ cnt: number }[]>(
-      `SELECT COUNT(*) AS cnt FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = '2026-H1-STD'`
+      `SELECT COUNT(*) AS cnt FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = '2026-H1-STD'`
     );
     if (rows && rows[0] && Number(rows[0].cnt) > 0) return;
 
     // 1. 표준원가 버전 2건 생성 (Pure SQL)
     await db.$executeRawUnsafe(`
-      INSERT INTO dbo.DuksanBI_StdCostVersion (
+      INSERT INTO dbo.DuksanPortal_StdCostVersion (
         versionCode, versionName, baseYear, baseHalf, status, usdRate, eurRate, jpyRate, cnyRate, remark, createdAt, updatedAt
       )
       VALUES
@@ -1268,7 +1268,7 @@ async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
 
     // 2. 공정(작업장)별 표준 임율 및 제조경비 배부율 (4개 공정)
     await db.$executeRawUnsafe(`
-      INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+      INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
         id, versionCode, workCenterCode, workCenterName, timeUnit, directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
       )
       VALUES
@@ -1280,7 +1280,7 @@ async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
 
     // 3. 품목 및 원부재료 표준단가 마스터 (10품목)
     await db.$executeRawUnsafe(`
-      INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+      INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
         id, versionCode, itemCode, itemName, itemType, spec, unit, currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw, vendorName, remark, updatedAt
       )
       VALUES
@@ -1298,7 +1298,7 @@ async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
 
     // 4. 표준 BOM 및 공정/외주가공 라우팅
     await db.$executeRawUnsafe(`
-      INSERT INTO dbo.DuksanBI_StdBomRouting (
+      INSERT INTO dbo.DuksanPortal_StdBomRouting (
         id, versionCode, parentItemCode, childItemCode, seqNo, netQty, lossRate, yieldRate, stdInputQty,
         workCenterCode, stdWorkHours, isOutsourced, outsourceVendor, outsourceUnitCost, remark, updatedAt
       )
@@ -1319,11 +1319,11 @@ async function ensureStdCostSeedData(db: ReturnType<typeof getPrisma>) {
     `);
 
     // 5. 2026-Q2-SIM 버전으로 기준정보 복제 SP 호출 (환율 1,420원 자동 적용)
-    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${"2026-Q2-SIM"}, @SourceVersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanPortal_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${"2026-Q2-SIM"}, @SourceVersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
 
     // 6. 2026-H1-STD 버전 표준원가 Roll-up 배치 SP 및 차이분석 배치 SP 최초 실행
-    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
-    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_VARIANCE_BATCH @VersionCode = ${"2026-H1-STD"}, @YearMonth = ${"2026-04"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH @VersionCode = ${"2026-H1-STD"}, @ExecutedBy = ${"SYSTEM"}`;
+    await db.$executeRaw`EXEC dbo.DuksanPortal_SP_STDCOST_VARIANCE_BATCH @VersionCode = ${"2026-H1-STD"}, @YearMonth = ${"2026-04"}, @ExecutedBy = ${"SYSTEM"}`;
   } catch (err) {
     console.error("ensureStdCostSeedData error:", err);
   }

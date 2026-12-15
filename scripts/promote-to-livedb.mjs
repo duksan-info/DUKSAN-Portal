@@ -43,27 +43,27 @@ async function runSqlMasterFile(pool, relPath) {
 
 async function cleanupRetiredTestMetadata(pool, label) {
   await pool.request().query(`
-    IF OBJECT_ID(N'dbo.DuksanBI_Menu', N'U') IS NOT NULL
+    IF OBJECT_ID(N'dbo.DuksanPortal_Menu', N'U') IS NOT NULL
     BEGIN
       DECLARE @RetiredMenuIds TABLE (id NVARCHAR(100));
       INSERT INTO @RetiredMenuIds (id)
-      SELECT [id] FROM [dbo].[DuksanBI_Menu]
+      SELECT [id] FROM [dbo].[DuksanPortal_Menu]
       WHERE [code] IN (N'OLAP_TEST', N'SIDE_SUB_OLAP_TEST', N'SIDE_OLAP')
          OR [path] = N'/user-dashboard/lab/olap-test';
 
       IF EXISTS (SELECT 1 FROM @RetiredMenuIds)
       BEGIN
-        IF OBJECT_ID(N'dbo.DuksanBI_GroupMenuPermission', N'U') IS NOT NULL
-          DELETE FROM [dbo].[DuksanBI_GroupMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
-        IF OBJECT_ID(N'dbo.DuksanBI_UserMenuPermission', N'U') IS NOT NULL
-          DELETE FROM [dbo].[DuksanBI_UserMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
-        DELETE FROM [dbo].[DuksanBI_Menu] WHERE [id] IN (SELECT id FROM @RetiredMenuIds);
+        IF OBJECT_ID(N'dbo.DuksanPortal_GroupMenuPermission', N'U') IS NOT NULL
+          DELETE FROM [dbo].[DuksanPortal_GroupMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
+        IF OBJECT_ID(N'dbo.DuksanPortal_UserMenuPermission', N'U') IS NOT NULL
+          DELETE FROM [dbo].[DuksanPortal_UserMenuPermission] WHERE [menuId] IN (SELECT id FROM @RetiredMenuIds);
+        DELETE FROM [dbo].[DuksanPortal_Menu] WHERE [id] IN (SELECT id FROM @RetiredMenuIds);
       END
     END
 
-    IF OBJECT_ID(N'dbo.DuksanBI_Program', N'U') IS NOT NULL
+    IF OBJECT_ID(N'dbo.DuksanPortal_Program', N'U') IS NOT NULL
     BEGIN
-      DELETE FROM [dbo].[DuksanBI_Program]
+      DELETE FROM [dbo].[DuksanPortal_Program]
       WHERE [programCode] = N'OLAP_TEST'
          OR [programId] = N'PGM_OLAP_TEST'
          OR [path] = N'/user-dashboard/lab/olap-test';
@@ -186,29 +186,29 @@ async function main() {
   const livePool = await new sql.ConnectionPool(liveConfig).connect();
 
   console.log('1. LIVE DB 신규 테이블/뷰 DDL 점검 및 반영 중 (기존 데이터 보존)...');
-  await runSqlMasterFile(livePool, 'Database_Table/00_DuksanBI_Schema_Master.sql');
+  await runSqlMasterFile(livePool, 'Database_Table/00_DuksanPortal_Schema_Master.sql');
 
   console.log('2. LIVE DB 저장 프로시저(SP 7종) 최신본 반영 중...');
-  await runSqlMasterFile(livePool, 'Database_SP/00_DuksanBI_SP_Master.sql');
+  await runSqlMasterFile(livePool, 'Database_SP/00_DuksanPortal_SP_Master.sql');
 
   console.log('3. 폐기된 개발 TEST 메타데이터(OLAP_TEST) 사전 정리 중...');
   await cleanupRetiredTestMetadata(devPool, devConfig.database);
   await cleanupRetiredTestMetadata(livePool, liveConfig.database);
 
   console.log('4. 개발 DB에서 구성한 시스템 정의 코드·프로그램·메뉴 메타데이터 LIVE 이관 중...');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_SysCodeMajor', 'majorCode');
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_SysCodeMinor', 'id', ['majorCode', 'minorCode']);
-  const funcIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuFunction', 'functionId', ['functionCode']);
-  const procIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_MenuProcess', 'processId', [], {
+  await upsertMetadataTable(devPool, livePool, 'DuksanPortal_SysCodeMajor', 'majorCode');
+  await upsertMetadataTable(devPool, livePool, 'DuksanPortal_SysCodeMinor', 'id', ['majorCode', 'minorCode']);
+  const funcIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanPortal_MenuFunction', 'functionId', ['functionCode']);
+  const procIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanPortal_MenuProcess', 'processId', [], {
     functionId: funcIdMap,
   });
-  const progIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanBI_Program', 'programId', ['programCode']);
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_Menu', 'id', ['code'], {
+  const progIdMap = await upsertMetadataTable(devPool, livePool, 'DuksanPortal_Program', 'programId', ['programCode']);
+  await upsertMetadataTable(devPool, livePool, 'DuksanPortal_Menu', 'id', ['code'], {
     functionId: funcIdMap,
     processId: procIdMap,
     programId: progIdMap,
   });
-  await upsertMetadataTable(devPool, livePool, 'DuksanBI_PermissionGroup', 'id', ['code']);
+  await upsertMetadataTable(devPool, livePool, 'DuksanPortal_PermissionGroup', 'id', ['code']);
 
   await devPool.close();
   await livePool.close();

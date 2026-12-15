@@ -197,7 +197,7 @@ export async function getStdCost0009Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -298,7 +298,7 @@ export async function getStdCost0009Data(
         CAST(mlVarOverheadCost AS FLOAT) AS mlVarOverheadCost,
         CAST(mlFixOverheadCost AS FLOAT) AS mlFixOverheadCost,
         CAST(mlOutsourceCost AS FLOAT) AS mlOutsourceCost
-      FROM dbo.DuksanBI_StdCostRollupResult
+      FROM dbo.DuksanPortal_StdCostRollupResult
       WHERE versionCode = ${selectedVersionCode}
     `;
     for (const r of stdRows) {
@@ -669,9 +669,9 @@ export async function applyErpItemCostToStdCostVersion(input: {
     const mpId = `MP_${input.versionCode}_${item.itemNo}`;
     const remarkText = `ERP 계정별원가(_SESMZItemListQuery, ${formattedYM}) 실제단가 연동`;
 
-    // 1. Upsert into DuksanBI_StdMaterialPrice
+    // 1. Upsert into DuksanPortal_StdMaterialPrice
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdMaterialPrice AS target
+      MERGE dbo.DuksanPortal_StdMaterialPrice AS target
       USING (SELECT ${input.versionCode} AS versionCode, ${item.itemNo} AS itemCode) AS src
       ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
       WHEN MATCHED THEN
@@ -688,7 +688,7 @@ export async function applyErpItemCostToStdCostVersion(input: {
     `;
     syncedItemCount += 1;
 
-    // 2. Check or seed DuksanBI_StdCostRollupResult
+    // 2. Check or seed DuksanPortal_StdCostRollupResult
     const existingRollup = await db.$queryRaw<
       Array<{
         totalStdUnitCost: number;
@@ -706,7 +706,7 @@ export async function applyErpItemCostToStdCostVersion(input: {
         CAST(mlVarOverheadCost AS FLOAT) AS mlVarOverheadCost,
         CAST(mlFixOverheadCost AS FLOAT) AS mlFixOverheadCost,
         CAST(mlOutsourceCost AS FLOAT) AS mlOutsourceCost
-      FROM dbo.DuksanBI_StdCostRollupResult
+      FROM dbo.DuksanPortal_StdCostRollupResult
       WHERE versionCode = ${input.versionCode} AND itemCode = ${item.itemNo}
     `;
 
@@ -727,7 +727,7 @@ export async function applyErpItemCostToStdCostVersion(input: {
       const rollId = `ROLL_${input.versionCode}_${item.itemNo}`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdCostRollupResult AS target
+        MERGE dbo.DuksanPortal_StdCostRollupResult AS target
         USING (SELECT ${input.versionCode} AS versionCode, ${item.itemNo} AS itemCode) AS src
         ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
         WHEN MATCHED THEN
@@ -756,7 +756,7 @@ export async function applyErpItemCostToStdCostVersion(input: {
       `;
     }
 
-    // 3. Upsert actual vs standard record into DuksanBI_StdVsActualVariance for STDCOST_0004
+    // 3. Upsert actual vs standard record into DuksanPortal_StdVsActualVariance for STDCOST_0004
     const prodQty = item.prodQty > 0 ? item.prodQty : 1;
     const actUnitCost = Math.round(item.unitActualCost * 100) / 100;
     const stdTotalCost = Math.round(stdTotal * prodQty);
@@ -781,7 +781,7 @@ export async function applyErpItemCostToStdCostVersion(input: {
     const varId = `VAR_${input.versionCode}_${formattedYM}_${item.itemNo}`;
 
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdVsActualVariance AS target
+      MERGE dbo.DuksanPortal_StdVsActualVariance AS target
       USING (SELECT ${input.versionCode} AS versionCode, ${formattedYM} AS yearMonth, ${item.itemNo} AS itemCode) AS src
       ON (target.versionCode = src.versionCode AND target.yearMonth = src.yearMonth AND target.itemCode = src.itemCode)
       WHEN MATCHED THEN

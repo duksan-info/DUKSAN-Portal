@@ -3,5 +3,5 @@ model SystemSetting {
   value     String
   updatedAt DateTime @default(now()) @updatedAt
 
-  @@map("DuksanBI_SystemSetting")
+  @@map("DuksanPortal_SystemSetting")
 }

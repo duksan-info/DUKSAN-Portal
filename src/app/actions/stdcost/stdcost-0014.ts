@@ -182,7 +182,7 @@ export async function getStdCost0014Data(
         CAST(jpyRate AS FLOAT) AS jpyRate,
         CAST(cnyRate AS FLOAT) AS cnyRate,
         remark, lastCalculatedAt, confirmedBy, confirmedAt
-      FROM dbo.DuksanBI_StdCostVersion
+      FROM dbo.DuksanPortal_StdCostVersion
       ORDER BY baseYear DESC, versionCode ASC
     `),
     db
@@ -331,7 +331,7 @@ export async function getStdCost0014Data(
     db
       .$queryRawUnsafe<any[]>(
         `SELECT itemCode, CAST(stdUnitPriceKrw AS FLOAT) AS stdUnitPriceKrw
-         FROM dbo.DuksanBI_StdMaterialPrice
+         FROM dbo.DuksanPortal_StdMaterialPrice
          WHERE versionCode = @p1`,
         selectedVersionCode,
       )
@@ -653,7 +653,7 @@ export async function applyErpMatConsumptionCostToStdCostVersion(input: {
 
     await db.$executeRawUnsafe(
       `
-      MERGE dbo.DuksanBI_StdMaterialPrice AS T
+      MERGE dbo.DuksanPortal_StdMaterialPrice AS T
       USING (SELECT @p1 AS versionCode, @p2 AS itemCode) AS S
       ON (T.versionCode = S.versionCode AND T.itemCode = S.itemCode)
       WHEN MATCHED THEN
@@ -692,7 +692,7 @@ export async function applyErpMatConsumptionCostToStdCostVersion(input: {
   if (input.runRollupAfterSync !== false && upsertedCount > 0) {
     const rollupRes = await db
       .$queryRawUnsafe<any[]>(
-        `EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH @VersionCode = @p1, @ExecutedBy = @p2`,
+        `EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH @VersionCode = @p1, @ExecutedBy = @p2`,
         versionCode,
         actor,
       )

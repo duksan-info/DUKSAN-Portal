@@ -349,7 +349,7 @@ async function loadActivePhonePeople(
 ): Promise<PhonePersonDto[]> {
   const rows = await db.$queryRaw<any[]>`
     SELECT id, status, fieldsJson
-    FROM dbo.DuksanBI_IT_LedgerItem
+    FROM dbo.DuksanPortal_IT_LedgerItem
     WHERE sheetKey = 'PHONE' AND status <> N'종료'
     ORDER BY sortOrder ASC
   `;
@@ -388,7 +388,7 @@ async function loadSubnetLedgerMap(
 ): Promise<Map<string, { id: string; label: string }>> {
   const rows = await db.$queryRaw<any[]>`
     SELECT id, sheetKey, title, primaryKey, status, fieldsJson
-    FROM dbo.DuksanBI_IT_LedgerItem
+    FROM dbo.DuksanPortal_IT_LedgerItem
     WHERE sheetKey IN ('PHONE', 'IP_ASSIGN', 'PUBLIC_IP') AND status <> N'종료'
   `;
   const map = new Map<string, { id: string; label: string }>();
@@ -427,7 +427,7 @@ async function appendItChangeLog(
 ) {
   const id = `CHG-${Date.now().toString(36).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
   await db.$executeRaw`
-    INSERT INTO dbo.DuksanBI_IT_ChangeLog
+    INSERT INTO dbo.DuksanPortal_IT_ChangeLog
       (id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto, createdAt)
     VALUES
       (${id}, ${todayIso()}, ${params.targetSheet}, ${params.targetId}, ${params.fieldName},
@@ -942,7 +942,7 @@ export async function autoAssignEmployeeResources(
 
   if (input.assignPhoneSystem && assignedExt !== undefined) {
     const existingIds = await db.$queryRaw<any[]>`
-      SELECT id, sortOrder FROM dbo.DuksanBI_IT_LedgerItem WHERE sheetKey = 'PHONE'
+      SELECT id, sortOrder FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = 'PHONE'
     `;
     let maxNum = existingIds.length;
     let maxSort = existingIds.length;
@@ -975,7 +975,7 @@ export async function autoAssignEmployeeResources(
       .join(" ");
 
     await db.$executeRaw`
-      INSERT INTO dbo.DuksanBI_IT_LedgerItem
+      INSERT INTO dbo.DuksanPortal_IT_LedgerItem
         (id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
          status, ownerName, checkedAt, docId, fieldsJson, searchText, remark,
          createdBy, updatedBy, createdAt, updatedAt)
@@ -1004,7 +1004,7 @@ export async function autoAssignEmployeeResources(
   if (input.assignPcIp && assignedPcIp) {
     const preset = IT_SUBNET_PRESETS.find((p) => p.prefix === pcSubnet);
     const existingIds = await db.$queryRaw<any[]>`
-      SELECT id, sortOrder FROM dbo.DuksanBI_IT_LedgerItem WHERE sheetKey = 'IP_ASSIGN'
+      SELECT id, sortOrder FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = 'IP_ASSIGN'
     `;
     let maxNum = existingIds.length;
     let maxSort = existingIds.length;
@@ -1039,7 +1039,7 @@ export async function autoAssignEmployeeResources(
       .join(" ");
 
     await db.$executeRaw`
-      INSERT INTO dbo.DuksanBI_IT_LedgerItem
+      INSERT INTO dbo.DuksanPortal_IT_LedgerItem
         (id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
          status, ownerName, checkedAt, docId, fieldsJson, searchText, remark,
          createdBy, updatedBy, createdAt, updatedAt)
@@ -1136,7 +1136,7 @@ export async function updatePerson070Numbers(
     }
 
     const row = await db.$queryRaw<any[]>`
-      SELECT fieldsJson FROM dbo.DuksanBI_IT_LedgerItem WHERE id = ${itemId}
+      SELECT fieldsJson FROM dbo.DuksanPortal_IT_LedgerItem WHERE id = ${itemId}
     `;
     const fields = parseJsonSafe<Record<string, string>>(row[0]?.fieldsJson, {});
     fields["070 전체번호"] = normalized.join(", ");
@@ -1151,7 +1151,7 @@ export async function updatePerson070Numbers(
 
     const searchText = [itemId, ...Object.values(fields).filter(Boolean)].join(" ");
     await db.$executeRaw`
-      UPDATE dbo.DuksanBI_IT_LedgerItem
+      UPDATE dbo.DuksanPortal_IT_LedgerItem
       SET fieldsJson = ${JSON.stringify(fields)}, searchText = ${searchText},
           updatedBy = ${actor}, updatedAt = GETDATE()
       WHERE id = ${itemId}

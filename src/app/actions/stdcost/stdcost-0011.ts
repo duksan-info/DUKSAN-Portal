@@ -110,7 +110,7 @@ export async function getStdCost0011Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -149,7 +149,7 @@ export async function getStdCost0011Data(
   if (selectedVersionCode) {
     const stdBomParents = await db.$queryRaw<Array<{ parentItemCode: string }>>`
       SELECT DISTINCT parentItemCode
-      FROM dbo.DuksanBI_StdBomRouting
+      FROM dbo.DuksanPortal_StdBomRouting
       WHERE versionCode = ${selectedVersionCode}
     `;
     for (const p of stdBomParents) {
@@ -623,7 +623,7 @@ export async function applyErpBomToStdCostVersion(input: {
       const remark = `ERP BOM조회(_SPDBOMTreeQuery) 연동 (${n.erpPriceSource})`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdMaterialPrice AS target
+        MERGE dbo.DuksanPortal_StdMaterialPrice AS target
         USING (SELECT ${input.versionCode} AS versionCode, ${n.itemNo} AS itemCode) AS src
         ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
         WHEN MATCHED AND (target.stdUnitPriceKrw <= 0 AND ${price} > 0) THEN
@@ -639,7 +639,7 @@ export async function applyErpBomToStdCostVersion(input: {
       syncedItemCount += 1;
     }
 
-    // 모-자 관계(Level >= 2)를 DuksanBI_StdBomRouting에 저장
+    // 모-자 관계(Level >= 2)를 DuksanPortal_StdBomRouting에 저장
     let seqIdx = 1;
     for (const childNode of treeRes.nodes) {
       if (childNode.level <= 1) continue;
@@ -660,7 +660,7 @@ export async function applyErpBomToStdCostVersion(input: {
       const remark = `ERP BOM조회(_SPDBOMTreeQuery 차수:${childNode.itemBomRevTree}) 연동`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdBomRouting AS target
+        MERGE dbo.DuksanPortal_StdBomRouting AS target
         USING (
           SELECT
             ${input.versionCode} AS versionCode,
@@ -700,7 +700,7 @@ export async function applyErpBomToStdCostVersion(input: {
 
   // 다단계 표준원가 적상 SP 실행
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${input.versionCode},
       @ExecutedBy = ${actor}
   `;

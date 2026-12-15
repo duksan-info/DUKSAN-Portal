@@ -75,7 +75,7 @@ export async function getStdCost0002Data(requestedVersionCode?: string): Promise
         versionCode, versionName, baseYear, baseHalf, status,
         usdRate, eurRate, jpyRate, cnyRate, remark,
         lastCalculatedAt, confirmedBy, confirmedAt
-      FROM dbo.DuksanBI_StdCostVersion
+      FROM dbo.DuksanPortal_StdCostVersion
       ORDER BY baseYear DESC, versionCode ASC
     `;
 
@@ -118,7 +118,7 @@ export async function getStdCost0002Data(requestedVersionCode?: string): Promise
           id, versionCode, itemCode, itemName, itemType, spec, unit,
           currency, foreignUnitPrice, exchangeRate, importDutyRate,
           stdUnitPriceKrw, vendorName, remark
-        FROM dbo.DuksanBI_StdMaterialPrice
+        FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = ${verCode}
         ORDER BY
           CASE itemType
@@ -134,7 +134,7 @@ export async function getStdCost0002Data(requestedVersionCode?: string): Promise
         SELECT
           id, versionCode, workCenterCode, workCenterName, timeUnit,
           directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark
-        FROM dbo.DuksanBI_StdCostCenterRate
+        FROM dbo.DuksanPortal_StdCostCenterRate
         WHERE versionCode = ${verCode}
         ORDER BY workCenterCode ASC
       `,
@@ -167,14 +167,14 @@ export async function getStdCost0002Data(requestedVersionCode?: string): Promise
           b.outsourceVendor,
           b.outsourceUnitCost,
           b.remark
-        FROM dbo.DuksanBI_StdBomRouting b
-        LEFT JOIN dbo.DuksanBI_StdMaterialPrice p
+        FROM dbo.DuksanPortal_StdBomRouting b
+        LEFT JOIN dbo.DuksanPortal_StdMaterialPrice p
           ON p.versionCode = b.versionCode AND p.itemCode = b.parentItemCode
-        LEFT JOIN dbo.DuksanBI_StdMaterialPrice c
+        LEFT JOIN dbo.DuksanPortal_StdMaterialPrice c
           ON c.versionCode = b.versionCode AND c.itemCode = b.childItemCode
-        LEFT JOIN dbo.DuksanBI_StdCostRollupResult r
+        LEFT JOIN dbo.DuksanPortal_StdCostRollupResult r
           ON r.versionCode = b.versionCode AND r.itemCode = b.childItemCode
-        LEFT JOIN dbo.DuksanBI_StdCostCenterRate wc
+        LEFT JOIN dbo.DuksanPortal_StdCostCenterRate wc
           ON wc.versionCode = b.versionCode AND wc.workCenterCode = b.workCenterCode
         WHERE b.versionCode = ${verCode}
         ORDER BY b.parentItemCode ASC, b.seqNo ASC, b.childItemCode ASC
@@ -277,7 +277,7 @@ export async function saveStdBomRouting(data: {
 
   try {
     const verRows = await db.$queryRaw<any[]>`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${data.versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${data.versionCode}
     `;
     const version = verRows[0];
     if (!version) {
@@ -317,13 +317,13 @@ export async function saveStdBomRouting(data: {
 
     await db.$executeRaw`
       IF EXISTS (
-        SELECT 1 FROM dbo.DuksanBI_StdBomRouting
+        SELECT 1 FROM dbo.DuksanPortal_StdBomRouting
         WHERE versionCode = ${data.versionCode}
           AND parentItemCode = ${parentItemCode}
           AND childItemCode = ${childItemCode}
       )
       BEGIN
-        UPDATE dbo.DuksanBI_StdBomRouting
+        UPDATE dbo.DuksanPortal_StdBomRouting
         SET
           seqNo = ${seqNo},
           netQty = ${netQty},
@@ -343,7 +343,7 @@ export async function saveStdBomRouting(data: {
       END
       ELSE
       BEGIN
-        INSERT INTO dbo.DuksanBI_StdBomRouting (
+        INSERT INTO dbo.DuksanPortal_StdBomRouting (
           id, versionCode, parentItemCode, childItemCode, seqNo,
           netQty, lossRate, yieldRate, stdInputQty,
           workCenterCode, stdWorkHours, isOutsourced, outsourceVendor, outsourceUnitCost, remark, updatedAt
@@ -374,8 +374,8 @@ export async function deleteStdBomRouting(
   try {
     const rows = await db.$queryRaw<any[]>`
       SELECT b.id, v.status
-      FROM dbo.DuksanBI_StdBomRouting b
-      INNER JOIN dbo.DuksanBI_StdCostVersion v ON v.versionCode = b.versionCode
+      FROM dbo.DuksanPortal_StdBomRouting b
+      INNER JOIN dbo.DuksanPortal_StdCostVersion v ON v.versionCode = b.versionCode
       WHERE b.id = ${id}
     `;
     if (rows.length === 0) return { success: true };
@@ -383,7 +383,7 @@ export async function deleteStdBomRouting(
       return { success: false, error: "확정 마감된 버전은 삭제할 수 없습니다." };
     }
 
-    await db.$executeRaw`DELETE FROM dbo.DuksanBI_StdBomRouting WHERE id = ${id}`;
+    await db.$executeRaw`DELETE FROM dbo.DuksanPortal_StdBomRouting WHERE id = ${id}`;
     revalidatePath("/user-dashboard");
     return { success: true };
   } catch (err) {
@@ -394,7 +394,7 @@ export async function deleteStdBomRouting(
 
 /**
  * ERP 자료 조회(STDCOST_0006 입고단가 / STDCOST_0007 자재투입 / STDCOST_0008 생산실적 / STDCOST_0010 제품별실제원가 / _TPDBOM)를
- * 참조하여 표준 BOM 및 공정/작업장 기준을 자동 생성·동기화하고 다단계 원가 적상(DuksanBI_SP_STDCOST_ROLLUP_BATCH)까지 실행합니다.
+ * 참조하여 표준 BOM 및 공정/작업장 기준을 자동 생성·동기화하고 다단계 원가 적상(DuksanPortal_SP_STDCOST_ROLLUP_BATCH)까지 실행합니다.
  */
 export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
   success: boolean;
@@ -411,7 +411,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
     const verRows = await db.$queryRaw<
       Array<{ versionCode: string; status: string }>
     >`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${versionCode}
     `;
     if (!verRows[0]) {
       return {
@@ -492,7 +492,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
         GROUP BY wr.GoodItemSeq, mi.MatItemSeq
         ORDER BY
           CASE WHEN EXISTS (
-            SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice mp
+            SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice mp
             WHERE mp.versionCode = '${versionCode.replace(/'/g, "''")}'
               AND mp.itemCode = gi.ItemNo
           ) THEN 0 ELSE 1 END,
@@ -594,7 +594,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
       // 1) 모품목 마스터 보장
       const parentMpId = `MP_${versionCode}_${r.parentItemNo}`;
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdMaterialPrice AS target
+        MERGE dbo.DuksanPortal_StdMaterialPrice AS target
         USING (SELECT ${versionCode} AS versionCode, ${r.parentItemNo} AS itemCode) AS src
         ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
         WHEN MATCHED AND target.stdUnitPriceKrw <= 0 AND ${parentPrice} > 0 THEN
@@ -610,7 +610,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
       // 2) 자품목 마스터 보장 (입고정산단가 또는 반제품 제조단가 반영)
       const childMpId = `MP_${versionCode}_${r.childItemNo}`;
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdMaterialPrice AS target
+        MERGE dbo.DuksanPortal_StdMaterialPrice AS target
         USING (SELECT ${versionCode} AS versionCode, ${r.childItemNo} AS itemCode) AS src
         ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
         WHEN MATCHED AND target.stdUnitPriceKrw <= 0 AND ${childPrice} > 0 THEN
@@ -631,11 +631,11 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
         const wcId = `WC_${versionCode}_${wcCode}`;
         await db.$executeRaw`
           IF NOT EXISTS (
-            SELECT 1 FROM dbo.DuksanBI_StdCostCenterRate
+            SELECT 1 FROM dbo.DuksanPortal_StdCostCenterRate
             WHERE versionCode = ${versionCode} AND workCenterCode = ${wcCode}
           )
           BEGIN
-            INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+            INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
               id, versionCode, workCenterCode, workCenterName, timeUnit,
               directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
             )
@@ -682,7 +682,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
       const remark = `ERP 생산투입실적(${latestYM}) 연동 (생산:${Math.round(prodQty).toLocaleString()} / 투입:${Math.round(r.totalMatQty).toLocaleString()})`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdBomRouting AS target
+        MERGE dbo.DuksanPortal_StdBomRouting AS target
         USING (
           SELECT
             ${versionCode} AS versionCode,
@@ -722,7 +722,7 @@ export async function syncStdBomFromErpActuals(versionCode: string): Promise<{
 
     // 5) 다단계 원가 적상 SP 자동 실행하여 STDCOST_0003에 즉시 반영
     await db.$executeRaw`
-      EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+      EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
         @VersionCode = ${versionCode},
         @ExecutedBy = ${actor}
     `;

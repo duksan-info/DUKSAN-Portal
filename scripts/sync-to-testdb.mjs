@@ -108,25 +108,25 @@ async function main() {
   const targetPool = await new sql.ConnectionPool(targetConfig).connect();
 
   console.log('1. 대상 테스트 DB에 마스터 테이블(22종) 및 뷰(3종) DDL 적용 중...');
-  await runSqlMasterFile(targetPool, 'Database_Table/00_DuksanBI_Schema_Master.sql');
+  await runSqlMasterFile(targetPool, 'Database_Table/00_DuksanPortal_Schema_Master.sql');
 
   console.log('2. 대상 테스트 DB에 마스터 저장 프로시저(7종) 적용 중...');
-  await runSqlMasterFile(targetPool, 'Database_SP/00_DuksanBI_SP_Master.sql');
+  await runSqlMasterFile(targetPool, 'Database_SP/00_DuksanPortal_SP_Master.sql');
 
   console.log('3. 시스템 기준정보(메뉴·프로그램·권한·시스템정의코드) 최신 상태 동기화 중...');
   // FK 순서 고려하여 Upsert
   const metadataTables = [
-    { name: 'DuksanBI_SystemSetting', pk: 'key', refresh: true },
-    { name: 'DuksanBI_SysCodeMajor', pk: 'majorCode', refresh: true },
-    { name: 'DuksanBI_SysCodeMinor', pk: 'id', refresh: true },
-    { name: 'DuksanBI_MenuFunction', pk: 'functionId', refresh: true },
-    { name: 'DuksanBI_MenuProcess', pk: 'processId', refresh: true },
-    { name: 'DuksanBI_Program', pk: 'programId', refresh: true },
-    { name: 'DuksanBI_Menu', pk: 'id', refresh: true },
-    { name: 'DuksanBI_PermissionGroup', pk: 'id', refresh: true },
-    { name: 'DuksanBI_UserGroupAssignment', pk: 'id', refresh: true },
-    { name: 'DuksanBI_GroupMenuPermission', pk: 'id', refresh: true },
-    { name: 'DuksanBI_UserMenuPermission', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_SystemSetting', pk: 'key', refresh: true },
+    { name: 'DuksanPortal_SysCodeMajor', pk: 'majorCode', refresh: true },
+    { name: 'DuksanPortal_SysCodeMinor', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_MenuFunction', pk: 'functionId', refresh: true },
+    { name: 'DuksanPortal_MenuProcess', pk: 'processId', refresh: true },
+    { name: 'DuksanPortal_Program', pk: 'programId', refresh: true },
+    { name: 'DuksanPortal_Menu', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_PermissionGroup', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_UserGroupAssignment', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_GroupMenuPermission', pk: 'id', refresh: true },
+    { name: 'DuksanPortal_UserMenuPermission', pk: 'id', refresh: true },
   ];
   for (const t of metadataTables) {
     await syncTableExact(sourcePool, targetPool, t.name, t.pk, t.refresh);
@@ -134,15 +134,15 @@ async function main() {
 
   console.log('4. 업무/표준원가 초기 데이터 확인 중 (비어 있는 테이블만 초기 복제)...');
   const dataTables = [
-    { name: 'DuksanBI_RevenueChannel', pk: 'id' },
-    { name: 'DuksanBI_MonthlyIncomeStatement', pk: 'id' },
-    { name: 'DuksanBI_MonthlyFinancialPosition', pk: 'id' },
-    { name: 'DuksanBI_StdCostVersion', pk: 'versionCode' },
-    { name: 'DuksanBI_StdMaterialPrice', pk: 'id' },
-    { name: 'DuksanBI_StdCostCenterRate', pk: 'id' },
-    { name: 'DuksanBI_StdBomRouting', pk: 'id' },
-    { name: 'DuksanBI_StdCostRollupResult', pk: 'id' },
-    { name: 'DuksanBI_StdVsActualVariance', pk: 'id' },
+    { name: 'DuksanPortal_RevenueChannel', pk: 'id' },
+    { name: 'DuksanPortal_MonthlyIncomeStatement', pk: 'id' },
+    { name: 'DuksanPortal_MonthlyFinancialPosition', pk: 'id' },
+    { name: 'DuksanPortal_StdCostVersion', pk: 'versionCode' },
+    { name: 'DuksanPortal_StdMaterialPrice', pk: 'id' },
+    { name: 'DuksanPortal_StdCostCenterRate', pk: 'id' },
+    { name: 'DuksanPortal_StdBomRouting', pk: 'id' },
+    { name: 'DuksanPortal_StdCostRollupResult', pk: 'id' },
+    { name: 'DuksanPortal_StdVsActualVariance', pk: 'id' },
   ];
   for (const t of dataTables) {
     await syncTableExact(sourcePool, targetPool, t.name, t.pk, false);

@@ -84,7 +84,7 @@ export async function changeUserPassword(
       UserId: string;
       LoginStatus: number;
     }>
-  >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${targetUserId}, @InputPWD = ${currentPassword}, @UserName = '', @IsReturn = 1`;
+  >`EXEC [dbo].[DuksanPortal_USER] @InputUserid = ${targetUserId}, @InputPWD = ${currentPassword}, @UserName = '', @IsReturn = 1`;
 
   if (!spCheck || spCheck.length === 0 || spCheck[0].LoginStatus !== 1) {
     return {

@@ -37,12 +37,13 @@
 ## 2. 앞으로 해야 될 작업 (To-Do)
 
 ### [우선순위 높음] 타 작업자 협의 및 LIVE DB · `prod-runtime` 최초 발행
-- [ ] **DB 테이블·저장 프로시저 접두사(`DuksanBI_*`) 유지 여부 최종 협의**
-  - 현재 기존 `DUKSAN` / `DUKSANTEST1` DB 무중단 호환을 위해 `DuksanBI_*` 접두사 유지 중
-  - 타 작업자(독립 `DuksanBI` 담당)와 협의 후 명칭을 유지할지, 포탈 전용 접두사로 분리할지 최종 확정 필요
+- [x] **DB 테이블·뷰·저장 프로시저 접두사 `DuksanBI_*` ➔ `DuksanPortal_*` 전면 전환 완료 (2026-12-15)**
+  - SQL 파일(`Database_Table/`, `Database_SP/`), Prisma 스키마(`prisma/`), 서버 액션(`src/`), 이관 스크립트(`scripts/`) 일괄 전환
+  - `DUKSANTEST1`(개발) 및 `DUKSAN`(운영) 양쪽 DB에 `DuksanPortal_*` 테이블 26종·뷰 3종·SP 7종 신규 생성 및 기존 `DuksanBI_*` 데이터 전량 복제 완료 (기존 `DuksanBI_*` 객체 무중단 보존)
+  - ⚠️ 후속: `Duksan-Global-Portal` 프로젝트의 `DuksanBI_GlobalServiceAccess` / `DuksanBI_USER` 참조도 `DuksanPortal_*`로 맞춰 전환 필요
 - [ ] **`DUKSAN-Portal` 전용 무소스 런타임 브랜치(`origin/prod-runtime`) 최초 발행**
   - `DUKSANTEST1`에서 `SYS_GLOBAL_ACCESS` 권한 관리 화면 및 전체 주요 메뉴 최종 테스트 완료 후 정식 릴리즈 수행
-  - `DUKSANTEST1` ➔ `LIVE(DUKSAN)` 안전 이관(`promote-to-livedb.mjs`)으로 운영 DB에 `dbo.DuksanBI_GlobalServiceAccess` 테이블 및 `SYS_GLOBAL_ACCESS` 메뉴/프로그램 반영
+  - `DUKSANTEST1` ➔ `LIVE(DUKSAN)` 안전 이관(`promote-to-livedb.mjs`)으로 운영 DB에 `dbo.DuksanPortal_GlobalServiceAccess` 테이블 및 `SYS_GLOBAL_ACCESS` 메뉴/프로그램 반영
 - [ ] **운영 LIVE DB(`DUKSAN`) 사용자별 글로벌 포털 접근 권한 초기 부여**
   - 관리자 콘솔 또는 사용자 포털에서 부서/임직원별 `덕산 포탈`, `DUKSAN BI`, `Duksan WMS` 접근 권한 일괄 설정
 

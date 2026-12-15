@@ -1,5 +1,5 @@
 /****** 
-    DuksanBI - 영림원 ERP(K-System) 연동 호출 저장 프로시저(SP) 카탈로그 및 검증 스크립트
+    DuksanPortal - 영림원 ERP(K-System) 연동 호출 저장 프로시저(SP) 카탈로그 및 검증 스크립트
     주의사항 : 본 파일의 SP 16종은 영림원 ERP 표준/사이트 커스텀 프로시저이므로 CREATE/ALTER 하지 않으며,
                운영/테스트 DB에서 필수 연동 SP 16종의 존재 여부만 안전하게 점검(SELECT)합니다.
 ******/

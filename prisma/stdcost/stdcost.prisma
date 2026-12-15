@@ -15,7 +15,7 @@ model StdCostVersion {
   createdAt        DateTime  @default(now())
   updatedAt        DateTime  @default(now()) @updatedAt
 
-  @@map("DuksanBI_StdCostVersion")
+  @@map("DuksanPortal_StdCostVersion")
 }
 
 model StdMaterialPrice {
@@ -37,7 +37,7 @@ model StdMaterialPrice {
 
   @@unique([versionCode, itemCode])
   @@index([versionCode])
-  @@map("DuksanBI_StdMaterialPrice")
+  @@map("DuksanPortal_StdMaterialPrice")
 }
 
 model StdCostCenterRate {
@@ -55,7 +55,7 @@ model StdCostCenterRate {
 
   @@unique([versionCode, workCenterCode])
   @@index([versionCode])
-  @@map("DuksanBI_StdCostCenterRate")
+  @@map("DuksanPortal_StdCostCenterRate")
 }
 
 model StdBomRouting {
@@ -78,7 +78,7 @@ model StdBomRouting {
 
   @@unique([versionCode, parentItemCode, childItemCode])
   @@index([versionCode, parentItemCode])
-  @@map("DuksanBI_StdBomRouting")
+  @@map("DuksanPortal_StdBomRouting")
 }
 
 model StdCostRollupResult {
@@ -106,7 +106,7 @@ model StdCostRollupResult {
 
   @@unique([versionCode, itemCode])
   @@index([versionCode])
-  @@map("DuksanBI_StdCostRollupResult")
+  @@map("DuksanPortal_StdCostRollupResult")
 }
 
 model StdVsActualVariance {
@@ -135,12 +135,12 @@ model StdVsActualVariance {
 
   @@unique([versionCode, yearMonth, itemCode])
   @@index([versionCode, yearMonth])
-  @@map("DuksanBI_StdVsActualVariance")
+  @@map("DuksanPortal_StdVsActualVariance")
 }
 
 model StdBatchJobLog {
   id             String   @id @default(cuid())
-  procName       String   // DuksanBI_SP_STDCOST_SYNC_MASTER | DuksanBI_SP_STDCOST_ROLLUP_BATCH | DuksanBI_SP_STDCOST_VARIANCE_BATCH
+  procName       String   // DuksanPortal_SP_STDCOST_SYNC_MASTER | DuksanPortal_SP_STDCOST_ROLLUP_BATCH | DuksanPortal_SP_STDCOST_VARIANCE_BATCH
   versionCode    String
   yearMonth      String?
   status         String   // SUCCESS | FAILED
@@ -151,6 +151,6 @@ model StdBatchJobLog {
   executedAt     DateTime @default(now())
 
   @@index([versionCode, executedAt])
-  @@map("DuksanBI_StdBatchJobLog")
+  @@map("DuksanPortal_StdBatchJobLog")
 }
 

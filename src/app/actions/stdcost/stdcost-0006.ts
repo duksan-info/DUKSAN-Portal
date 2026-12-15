@@ -169,7 +169,7 @@ export async function getStdCost0006Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -226,7 +226,7 @@ export async function getStdCost0006Data(
     Array<{ itemCode: string; stdUnitPriceKrw: number }>
   >`
     SELECT itemCode, stdUnitPriceKrw
-    FROM dbo.DuksanBI_StdMaterialPrice
+    FROM dbo.DuksanPortal_StdMaterialPrice
     WHERE versionCode = ${versionCode}
   `;
   const stdPriceMap = new Map<string, number>();
@@ -470,7 +470,7 @@ export async function getStdCost0006Data(
 
 /**
  * ERP 구매외주 입고정산 실적에서 선택한 품목 및 구매단가를
- * 지정된 표준원가 버전(DuksanBI_StdMaterialPrice)에 일괄 등록/업데이트
+ * 지정된 표준원가 버전(DuksanPortal_StdMaterialPrice)에 일괄 등록/업데이트
  */
 export async function applyErpPurchasePricesToStdCostVersion(params: {
   versionCode: string;
@@ -492,7 +492,7 @@ export async function applyErpPurchasePricesToStdCostVersion(params: {
 
   try {
     const verRows = await db.$queryRaw<any[]>`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${params.versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${params.versionCode}
     `;
     const version = verRows[0];
     if (!version) {
@@ -528,11 +528,11 @@ export async function applyErpPurchasePricesToStdCostVersion(params: {
 
       await db.$executeRaw`
         IF EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+          SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = ${params.versionCode} AND itemCode = ${itemCode}
         )
         BEGIN
-          UPDATE dbo.DuksanBI_StdMaterialPrice
+          UPDATE dbo.DuksanPortal_StdMaterialPrice
           SET
             itemName = ${itemName},
             itemType = ${itemType},
@@ -549,7 +549,7 @@ export async function applyErpPurchasePricesToStdCostVersion(params: {
         END
         ELSE
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw,
             vendorName, remark, updatedAt
@@ -564,11 +564,11 @@ export async function applyErpPurchasePricesToStdCostVersion(params: {
 
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdCostRollupResult
+          SELECT 1 FROM dbo.DuksanPortal_StdCostRollupResult
           WHERE versionCode = ${params.versionCode} AND itemCode = ${itemCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdCostRollupResult (
+          INSERT INTO dbo.DuksanPortal_StdCostRollupResult (
             id, versionCode, itemCode, itemName, itemType, spec, unit, lowLevelCode, yieldRate,
             slMaterialCost, slLaborCost, slVarOverheadCost, slFixOverheadCost, slOutsourceCost,
             mlMaterialCost, mlLaborCost, mlVarOverheadCost, mlFixOverheadCost, mlOutsourceCost,

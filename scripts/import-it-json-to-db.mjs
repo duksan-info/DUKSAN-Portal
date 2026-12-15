@@ -42,9 +42,9 @@ async function main() {
 
   try {
     // 1. Ensure tables exist
-    const ddlPath = path.resolve(process.cwd(), "Database_Table/25_DuksanBI_IT_AssetManagement.sql");
+    const ddlPath = path.resolve(process.cwd(), "Database_Table/25_DuksanPortal_IT_AssetManagement.sql");
     await runSqlBatches(pool, ddlPath);
-    console.log("✓ DDL ensured (DuksanBI_IT_Document, DuksanBI_IT_LedgerItem, DuksanBI_IT_ChangeLog)");
+    console.log("✓ DDL ensured (DuksanPortal_IT_Document, DuksanPortal_IT_LedgerItem, DuksanPortal_IT_ChangeLog)");
 
     const payload = JSON.parse(fs.readFileSync(jsonPath, "utf-8"));
     const documents = payload.documents || [];
@@ -76,7 +76,7 @@ async function main() {
         .input("webUrl", sql.NVarChar(1000), d.webUrl || null)
         .input("sheetName", sql.NVarChar(200), d.sheetName || null)
         .query(`
-          MERGE dbo.DuksanBI_IT_Document AS T
+          MERGE dbo.DuksanPortal_IT_Document AS T
           USING (SELECT @docId AS docId) AS S
           ON T.docId = S.docId
           WHEN MATCHED THEN
@@ -99,7 +99,7 @@ async function main() {
         `);
       docCount++;
     }
-    console.log(`✓ Upserted ${docCount} documents into dbo.DuksanBI_IT_Document`);
+    console.log(`✓ Upserted ${docCount} documents into dbo.DuksanPortal_IT_Document`);
 
     // 3. Upsert Ledger Items
     let itemCount = 0;
@@ -123,7 +123,7 @@ async function main() {
         .input("searchText", sql.NVarChar(sql.MAX), it.searchText || null)
         .input("remark", sql.NVarChar(1000), it.remark || null)
         .query(`
-          MERGE dbo.DuksanBI_IT_LedgerItem AS T
+          MERGE dbo.DuksanPortal_IT_LedgerItem AS T
           USING (SELECT @id AS id) AS S
           ON T.id = S.id
           WHEN MATCHED THEN
@@ -148,13 +148,13 @@ async function main() {
         console.log(`  ... ${itemCount} / ${ledgerItems.length}`);
       }
     }
-    console.log(`✓ Upserted ${itemCount} ledger items into dbo.DuksanBI_IT_LedgerItem`);
+    console.log(`✓ Upserted ${itemCount} ledger items into dbo.DuksanPortal_IT_LedgerItem`);
 
     // 4. Initial change log entry (idempotent)
     await pool.request().query(`
-      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_IT_ChangeLog WHERE id = 'CHG-INIT-0001')
+      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_IT_ChangeLog WHERE id = 'CHG-INIT-0001')
       BEGIN
-        INSERT INTO dbo.DuksanBI_IT_ChangeLog
+        INSERT INTO dbo.DuksanPortal_IT_ChangeLog
           (id, changedDate, targetSheet, targetId, fieldName, beforeValue, afterValue, changedBy, reason, isAuto)
         VALUES
           ('CHG-INIT-0001', '2026-12-04', N'전체 대장', N'ALL', N'초기 데이터 이관',

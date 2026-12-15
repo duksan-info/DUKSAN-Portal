@@ -8,5 +8,5 @@ model RevenueChannel {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @default(now()) @updatedAt
 
-  @@map("DuksanBI_RevenueChannel")
+  @@map("DuksanPortal_RevenueChannel")
 }

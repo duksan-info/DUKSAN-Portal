@@ -227,7 +227,7 @@ export async function getStdCost0016Data(params?: {
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -737,9 +737,9 @@ export async function syncErpOperationRateToStdCost(input: {
     const wcId = `WC_${versionCode}_${workCenterCode}`.slice(0, 60);
     const wcRemark = `ERP 생산가동율 조회(${g.count}건, 작업시간 ${g.sumWorkHour.toFixed(1)}h / 공수 ${g.sumProcHour.toFixed(1)}MH)`;
 
-    // 1. Ensure WorkCenter Rate exists in DuksanBI_StdCostCenterRate
+    // 1. Ensure WorkCenter Rate exists in DuksanPortal_StdCostCenterRate
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdCostCenterRate AS target
+      MERGE dbo.DuksanPortal_StdCostCenterRate AS target
       USING (SELECT ${versionCode} AS versionCode, ${workCenterCode} AS workCenterCode) AS source
       ON target.versionCode = source.versionCode AND target.workCenterCode = source.workCenterCode
       WHEN MATCHED THEN
@@ -760,10 +760,10 @@ export async function syncErpOperationRateToStdCost(input: {
         );
     `;
 
-    // 2. Ensure Product exists in DuksanBI_StdMaterialPrice
+    // 2. Ensure Product exists in DuksanPortal_StdMaterialPrice
     const mpId = `MP_${versionCode}_${g.goodItemNo}`.slice(0, 60);
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdMaterialPrice AS target
+      MERGE dbo.DuksanPortal_StdMaterialPrice AS target
       USING (SELECT ${versionCode} AS versionCode, ${g.goodItemNo} AS itemCode) AS source
       ON target.versionCode = source.versionCode AND target.itemCode = source.itemCode
       WHEN NOT MATCHED THEN
@@ -779,11 +779,11 @@ export async function syncErpOperationRateToStdCost(input: {
         );
     `;
 
-    // 3. Update or Insert Routing in DuksanBI_StdBomRouting
+    // 3. Update or Insert Routing in DuksanPortal_StdBomRouting
     const bomId = `BOM_${versionCode}_${g.goodItemNo}_OPER`.slice(0, 60);
     const bomRemark = `ERP 가동율 실적반영 (양품합:${g.sumOkQty.toLocaleString()}, 공수합:${g.sumProcHour.toFixed(1)}MH, 작업시간:${g.sumWorkHour.toFixed(1)}H)`;
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdBomRouting AS target
+      MERGE dbo.DuksanPortal_StdBomRouting AS target
       USING (SELECT ${versionCode} AS versionCode, ${g.goodItemNo} AS parentItemCode) AS source
       ON target.versionCode = source.versionCode AND target.parentItemCode = source.parentItemCode AND target.seqNo = 1
       WHEN MATCHED THEN
@@ -810,7 +810,7 @@ export async function syncErpOperationRateToStdCost(input: {
   }
 
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${versionCode},
       @ExecutedBy = ${actor};
   `;

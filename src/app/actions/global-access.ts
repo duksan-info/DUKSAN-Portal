@@ -29,6 +29,7 @@ export type GlobalServiceAccessSummary = {
 };
 
 const initializedGlobalDbs = new Set<string>();
+const inflightGlobalPromises = new Map<string, Promise<void>>();
 const GLOBAL_SETUP_VERSION = "v20261207_global_access_v1";
 
 async function resolveActiveUser(): Promise<AuthUser | null> {
@@ -95,76 +96,94 @@ export async function ensureGlobalAccessInfrastructure(
   const cacheKey = `${normDb}:${GLOBAL_SETUP_VERSION}`;
   if (!force && initializedGlobalDbs.has(cacheKey)) return;
 
-  const db = getPrisma(normDb);
-  try {
-    // 1. 테이블 DDL 보장
-    await db.$executeRawUnsafe(`
-      IF OBJECT_ID(N'dbo.DuksanBI_GlobalServiceAccess', N'U') IS NULL
-      BEGIN
-        CREATE TABLE dbo.DuksanBI_GlobalServiceAccess (
-          [userId]          NVARCHAR(100)  NOT NULL,
-          [canAccessPortal] BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Portal    DEFAULT (1),
-          [canAccessBi]     BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Bi        DEFAULT (0),
-          [canAccessWms]    BIT            NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_Wms       DEFAULT (0),
-          [remark]          NVARCHAR(500)  NULL,
-          [updatedBy]       NVARCHAR(100)  NULL,
-          [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_CreatedAt DEFAULT (GETDATE()),
-          [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanBI_GlobalServiceAccess_UpdatedAt DEFAULT (GETDATE()),
-          CONSTRAINT PK_DuksanBI_GlobalServiceAccess PRIMARY KEY CLUSTERED ([userId] ASC)
-        );
-        CREATE NONCLUSTERED INDEX IX_DuksanBI_GlobalServiceAccess_Flags
-          ON dbo.DuksanBI_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms]);
-      END
-    `);
+  const existingPromise = inflightGlobalPromises.get(cacheKey);
+  if (!force && existingPromise) {
+    await existingPromise;
+    return;
+  }
 
-    // 2. admin 기본 전체 권한 시드
-    await db.$executeRawUnsafe(`
-      IF NOT EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = N'admin')
-      BEGIN
-        INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
-        VALUES (N'admin', 1, 1, 1, N'슈퍼 관리자 기본 전체 권한', N'SYSTEM');
-      END
-    `);
+  const runPromise = (async () => {
+    const db = getPrisma(normDb);
+    try {
+      // 1. 테이블 DDL 보장
+      await db.$executeRawUnsafe(`
+        IF OBJECT_ID(N'dbo.DuksanPortal_GlobalServiceAccess', N'U') IS NULL
+        BEGIN
+          CREATE TABLE dbo.DuksanPortal_GlobalServiceAccess (
+            [userId]          NVARCHAR(100)  NOT NULL,
+            [canAccessPortal] BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Portal    DEFAULT (1),
+            [canAccessBi]     BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Bi        DEFAULT (0),
+            [canAccessWms]    BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Wms       DEFAULT (0),
+            [remark]          NVARCHAR(500)  NULL,
+            [updatedBy]       NVARCHAR(100)  NULL,
+            [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_CreatedAt DEFAULT (GETDATE()),
+            [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_UpdatedAt DEFAULT (GETDATE()),
+            CONSTRAINT PK_DuksanPortal_GlobalServiceAccess PRIMARY KEY CLUSTERED ([userId] ASC)
+          );
+          CREATE NONCLUSTERED INDEX IX_DuksanPortal_GlobalServiceAccess_Flags
+            ON dbo.DuksanPortal_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms]);
+        END
+      `);
 
-    // 3. 사용자 포탈 시스템 메뉴 등록 (PGM_SYS_GLOBAL_ACCESS / SYS_GLOBAL_ACCESS)
-    await db.program.upsert({
-      where: { programCode: "SYS_GLOBAL_ACCESS" },
-      update: {
+      // 2. admin 기본 전체 권한 시드
+      await db.$executeRawUnsafe(`
+        IF NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = N'admin')
+        BEGIN
+          INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
+          VALUES (N'admin', 1, 1, 1, N'슈퍼 관리자 기본 전체 권한', N'SYSTEM');
+        END
+      `);
+
+      // 3. 사용자 포탈 시스템 메뉴 등록 (PGM_SYS_GLOBAL_ACCESS / SYS_GLOBAL_ACCESS)
+      const programUpdateData = {
         programName: "글로벌 포털 접근 권한 관리",
         path: "/user-dashboard/system/global-access",
         category: "system",
         isActive: true,
-      },
-      create: {
-        programId: "PGM_SYS_GLOBAL_ACCESS",
-        programCode: "SYS_GLOBAL_ACCESS",
-        programName: "글로벌 포털 접근 권한 관리",
-        path: "/user-dashboard/system/global-access",
-        category: "system",
-        isActive: true,
-      },
-    });
+      };
+      try {
+        await db.program.upsert({
+          where: { programCode: "SYS_GLOBAL_ACCESS" },
+          update: programUpdateData,
+          create: {
+            programId: "PGM_SYS_GLOBAL_ACCESS",
+            programCode: "SYS_GLOBAL_ACCESS",
+            ...programUpdateData,
+          },
+        });
+      } catch {
+        const existingProgram = await db.program.findFirst({
+          where: {
+            OR: [{ programCode: "SYS_GLOBAL_ACCESS" }, { programId: "PGM_SYS_GLOBAL_ACCESS" }],
+          },
+          select: { programId: true },
+        });
+        if (existingProgram) {
+          await db.program.update({
+            where: { programId: existingProgram.programId },
+            data: programUpdateData,
+          });
+        }
+      }
 
-    const sysFunc = await db.menuFunction.findFirst({
-      where: {
-        OR: [{ functionCode: "FN_SYS" }, { functionName: { contains: "시스템" } }],
-      },
-      select: { functionId: true },
-    });
-
-    let sysProcId: string | null = null;
-    if (sysFunc) {
-      const existingProc = await db.menuProcess.findFirst({
-        where: { functionId: sysFunc.functionId },
-        orderBy: { processId: "asc" },
-        select: { processId: true },
+      const sysFunc = await db.menuFunction.findFirst({
+        where: {
+          OR: [{ functionCode: "FN_SYS" }, { functionName: { contains: "시스템" } }],
+        },
+        select: { functionId: true },
       });
-      sysProcId = existingProc?.processId ?? null;
-    }
 
-    const menuRecord = await db.menu.upsert({
-      where: { code: "SYS_GLOBAL_ACCESS" },
-      update: {
+      let sysProcId: string | null = null;
+      if (sysFunc) {
+        const existingProc = await db.menuProcess.findFirst({
+          where: { functionId: sysFunc.functionId },
+          orderBy: { processId: "asc" },
+          select: { processId: true },
+        });
+        sysProcId = existingProc?.processId ?? null;
+      }
+
+      const menuUpdateData = {
         name: "글로벌 포털 접근 권한 관리",
         path: "/user-dashboard/system/global-access",
         category: "system",
@@ -172,64 +191,90 @@ export async function ensureGlobalAccessInfrastructure(
         functionId: sysFunc?.functionId ?? undefined,
         processId: sysProcId ?? undefined,
         isVisible: true,
-        isSystemOnly: true,
-      },
-      create: {
-        id: "MENU_SYS_GLOBAL_ACCESS",
-        code: "SYS_GLOBAL_ACCESS",
-        name: "글로벌 포털 접근 권한 관리",
-        type: "PROGRAM",
-        appType: "Web",
-        category: "system",
-        path: "/user-dashboard/system/global-access",
-        icon: "Globe",
-        sortOrder: 95,
-        isVisible: true,
-        isSystemOnly: true,
-        programId: "PGM_SYS_GLOBAL_ACCESS",
-        functionId: sysFunc?.functionId ?? null,
-        processId: sysProcId,
-      },
-    });
+      };
 
-    // 4. 관리자/IT팀 그룹에 해당 메뉴 권한 자동 부여
-    const managerGroups = await db.permissionGroup.findMany({
-      where: {
-        OR: [
-          { code: "GRP_SYSTEM" },
-          { code: "GRP_ADMIN" },
-          { code: "ADMIN" },
-          { code: "GRP_IT" },
-          { code: { startsWith: "GRP_ADMIN_" } },
-        ],
-      },
-      select: { id: true },
-    });
+      let menuRecord = await db.menu.findFirst({
+        where: {
+          OR: [{ code: "SYS_GLOBAL_ACCESS" }, { id: "MENU_SYS_GLOBAL_ACCESS" }],
+        },
+      });
 
-    for (const grp of managerGroups) {
-      const existsPerm = await db.groupMenuPermission.findFirst({
-        where: { groupId: grp.id, menuId: menuRecord.id },
+      if (menuRecord) {
+        menuRecord = await db.menu.update({
+          where: { id: menuRecord.id },
+          data: menuUpdateData,
+        });
+      } else {
+        try {
+          menuRecord = await db.menu.create({
+            data: {
+              id: "MENU_SYS_GLOBAL_ACCESS",
+              code: "SYS_GLOBAL_ACCESS",
+              name: "글로벌 포털 접근 권한 관리",
+              type: "PROGRAM",
+              category: "system",
+              path: "/user-dashboard/system/global-access",
+              icon: "Globe",
+              sortOrder: 95,
+              isVisible: true,
+              programId: "PGM_SYS_GLOBAL_ACCESS",
+              functionId: sysFunc?.functionId ?? null,
+              processId: sysProcId,
+            },
+          });
+        } catch {
+          const raced = await db.menu.findFirst({
+            where: {
+              OR: [{ code: "SYS_GLOBAL_ACCESS" }, { id: "MENU_SYS_GLOBAL_ACCESS" }],
+            },
+          });
+          if (!raced) throw new Error("Failed to ensure SYS_GLOBAL_ACCESS menu");
+          menuRecord = await db.menu.update({
+            where: { id: raced.id },
+            data: menuUpdateData,
+          });
+        }
+      }
+
+      // 4. 관리자/IT팀 그룹에 해당 메뉴 권한 자동 부여
+      const managerGroups = await db.permissionGroup.findMany({
+        where: {
+          OR: [
+            { code: "GRP_SYSTEM" },
+            { code: "GRP_ADMIN" },
+            { code: "ADMIN" },
+            { code: "GRP_IT" },
+            { code: { startsWith: "GRP_ADMIN_" } },
+          ],
+        },
         select: { id: true },
       });
-      if (!existsPerm) {
-        await db.groupMenuPermission.create({
-          data: {
-            groupId: grp.id,
-            menuId: menuRecord.id,
-            canView: true,
-            canCreate: true,
-            canUpdate: true,
-            canDelete: true,
-            canExport: true,
-          },
-        });
-      }
-    }
 
-    invalidateRbacCache(normDb);
-    initializedGlobalDbs.add(cacheKey);
-  } catch (err) {
-    console.error("ensureGlobalAccessInfrastructure failed:", err);
+      for (const grp of managerGroups) {
+        await db.groupMenuPermission
+          .upsert({
+            where: { groupId_menuId: { groupId: grp.id, menuId: menuRecord.id } },
+            update: {},
+            create: {
+              groupId: grp.id,
+              menuId: menuRecord.id,
+            },
+          })
+          .catch(() => {});
+      }
+
+      invalidateRbacCache(normDb);
+      initializedGlobalDbs.add(cacheKey);
+    } catch (err) {
+      console.error("ensureGlobalAccessInfrastructure failed:", err);
+    }
+  })();
+
+  inflightGlobalPromises.set(cacheKey, runPromise);
+  try {
+    await runPromise;
+  } finally {
+    inflightGlobalPromises.delete(cacheKey);
   }
 }
 
@@ -261,7 +306,7 @@ export async function getGlobalServiceAccessData(): Promise<{
           updatedBy: string | null;
           updatedAt: Date | null;
         }>
-      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy], [updatedAt] FROM dbo.DuksanBI_GlobalServiceAccess`,
+      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy], [updatedAt] FROM dbo.DuksanPortal_GlobalServiceAccess`,
       db.userGroupAssignment.findMany({
         select: {
           userId: true,
@@ -394,9 +439,9 @@ export async function saveGlobalServiceAccess(input: {
     const updatedBy = (actor.name ? `${actor.name}(${actor.userId})` : actor.userId).slice(0, 100);
 
     await db.$executeRaw`
-      IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${targetId})
+      IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${targetId})
       BEGIN
-        UPDATE dbo.DuksanBI_GlobalServiceAccess
+        UPDATE dbo.DuksanPortal_GlobalServiceAccess
         SET [canAccessPortal] = ${portalBit},
             [canAccessBi]     = ${biBit},
             [canAccessWms]    = ${wmsBit},
@@ -407,7 +452,7 @@ export async function saveGlobalServiceAccess(input: {
       END
       ELSE
       BEGIN
-        INSERT INTO dbo.DuksanBI_GlobalServiceAccess
+        INSERT INTO dbo.DuksanPortal_GlobalServiceAccess
           ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
         VALUES
           (${targetId}, ${portalBit}, ${biBit}, ${wmsBit}, ${remark || null}, ${updatedBy});
@@ -464,26 +509,26 @@ export async function bulkUpdateGlobalServiceAccess(input: {
 
       if (input.service === "portal") {
         await db.$executeRaw`
-          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
-            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessPortal] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessPortal] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
             VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
         `;
       } else if (input.service === "bi") {
         await db.$executeRaw`
-          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
-            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessBi] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessBi] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
             VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
         `;
       } else {
         await db.$executeRaw`
-          IF EXISTS (SELECT 1 FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${uid})
-            UPDATE dbo.DuksanBI_GlobalServiceAccess SET [canAccessWms] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessWms] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanBI_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
             VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
         `;
       }
@@ -521,7 +566,7 @@ export async function resetGlobalServiceAccess(
     if (!targetId) return { success: false, error: "사용자 ID가 필요합니다." };
 
     await db.$executeRaw`
-      DELETE FROM dbo.DuksanBI_GlobalServiceAccess WHERE [userId] = ${targetId}
+      DELETE FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${targetId}
     `;
 
     revalidatePath("/admin/global-access");

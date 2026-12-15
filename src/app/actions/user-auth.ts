@@ -37,7 +37,7 @@ export async function signInUser(formData: FormData) {
         LoginStatus: number;
         EmpSeq: number;
       }>
-    >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
+    >`EXEC [dbo].[DuksanPortal_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
 
     if (!result || result.length === 0) {
       recordLoginFailure(lockoutKey);

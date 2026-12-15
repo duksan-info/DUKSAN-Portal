@@ -13,7 +13,7 @@ model MenuFunction {
   processes MenuProcess[]
   menus     Menu[]
 
-  @@map("DuksanBI_MenuFunction")
+  @@map("DuksanPortal_MenuFunction")
 }
 
 model MenuProcess {
@@ -31,7 +31,7 @@ model MenuProcess {
 
   @@index([functionId])
   @@index([parentProcessId])
-  @@map("DuksanBI_MenuProcess")
+  @@map("DuksanPortal_MenuProcess")
 }
 
 model Program {
@@ -46,7 +46,7 @@ model Program {
 
   menus Menu[]
 
-  @@map("DuksanBI_Program")
+  @@map("DuksanPortal_Program")
 }
 
 model Menu {
@@ -76,5 +76,5 @@ model Menu {
   @@index([functionId])
   @@index([processId])
   @@index([programId])
-  @@map("DuksanBI_Menu")
+  @@map("DuksanPortal_Menu")
 }

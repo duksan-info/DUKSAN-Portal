@@ -121,7 +121,7 @@ export async function getStdCost0012Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -391,7 +391,7 @@ export async function getStdCost0012Data(
       Array<{ parentItemCode: string; childItemCode: string }>
     >`
       SELECT parentItemCode, childItemCode
-      FROM dbo.DuksanBI_StdBomRouting
+      FROM dbo.DuksanPortal_StdBomRouting
       WHERE versionCode = ${selectedVersionCode}
     `;
     for (const b of stdBoms) {
@@ -573,7 +573,7 @@ export async function applyReverseBomToStdCostVersion(input: {
   const matRemark = `ERP BOM역전개(_SPDReversBOMQuery) 자재연동 (${input.material.erpPriceSource})`;
 
   await db.$executeRaw`
-    MERGE dbo.DuksanBI_StdMaterialPrice AS target
+    MERGE dbo.DuksanPortal_StdMaterialPrice AS target
     USING (SELECT ${input.versionCode} AS versionCode, ${input.material.itemNo} AS itemCode) AS src
     ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
     WHEN MATCHED THEN
@@ -603,7 +603,7 @@ export async function applyReverseBomToStdCostVersion(input: {
     const prodMpId = `MP_${input.versionCode}_${prod.itemNo}`;
 
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdMaterialPrice AS target
+      MERGE dbo.DuksanPortal_StdMaterialPrice AS target
       USING (SELECT ${input.versionCode} AS versionCode, ${prod.itemNo} AS itemCode) AS src
       ON (target.versionCode = src.versionCode AND target.itemCode = src.itemCode)
       WHEN MATCHED AND target.stdUnitPriceKrw <= 0 AND ${prodPrice} > 0 THEN
@@ -627,7 +627,7 @@ export async function applyReverseBomToStdCostVersion(input: {
     const bomRemark = `ERP BOM역전개 연동 (자재1단위당 생산량: ${prod.prodQtyPerMatUnit})`;
 
     await db.$executeRaw`
-      MERGE dbo.DuksanBI_StdBomRouting AS target
+      MERGE dbo.DuksanPortal_StdBomRouting AS target
       USING (
         SELECT
           ${input.versionCode} AS versionCode,
@@ -664,7 +664,7 @@ export async function applyReverseBomToStdCostVersion(input: {
 
   // 3) 다단계 원가 적상 SP 실행
   await db.$executeRaw`
-    EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+    EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
       @VersionCode = ${input.versionCode},
       @ExecutedBy = ${actor}
   `;

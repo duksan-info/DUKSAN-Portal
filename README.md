@@ -9,7 +9,7 @@
 
 Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma (`@prisma/adapter-mssql`), Microsoft SQL Server(영림원 K-System ERP 직접 연동) 기반의 고성능 엔터프라이즈 통합 업무 포탈 및 시스템 관리자 콘솔입니다.
 
-> **DB 호환성 참고:** 기존 `DUKSAN` / `DUKSANTEST1` 데이터베이스와의 무중단 호환을 위해 테이블·저장 프로시저 접두사(`DuksanBI_*`)는 현 시점에 그대로 유지합니다 (추후 팀 협의 결과에 따라 변경 여부 결정).
+> **DB 접두사 정책:** 모든 자체 생성 테이블·뷰·저장 프로시저는 **`DuksanPortal_*`** 접두사로 분리 운영하며, 기존 독립 `DuksanBI` 무중단 호환을 위해 `DUKSAN` / `DUKSANTEST1` 내 기존 `DuksanBI_*` 객체는 삭제하지 않고 그대로 보존합니다.
 
 ---
 
@@ -23,7 +23,7 @@ Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma
   - **사용자 포털 (PC / 모바일 공통):** 로컬 `http://localhost:3000` / 운영 `http://192.168.200.64:3000` (`/user-login`)
   - **시스템 관리자 콘솔:** 로컬 `http://localhost:3001` / 운영 `http://192.168.200.64:3001` (`/login`)
 - **핵심 관리 모듈:**
-  - **글로벌 포털 접근 권한 관리 (`SYS_GLOBAL_ACCESS` / `/admin/global-access`):** `Duksan-Global-Portal` 로그인 사용자의 서비스별(`덕산 포탈` · `DUKSAN BI` · `Duksan WMS`) 접근 허용/차단 통합 제어 (`dbo.DuksanBI_GlobalServiceAccess`)
+  - **글로벌 포털 접근 권한 관리 (`SYS_GLOBAL_ACCESS` / `/admin/global-access`):** `Duksan-Global-Portal` 로그인 사용자의 서비스별(`덕산 포탈` · `DUKSAN BI` · `Duksan WMS`) 접근 허용/차단 통합 제어 (`dbo.DuksanPortal_GlobalServiceAccess`)
   - **IT팀 전용 통합 자산·인프라·문서 관리 (`IT_0001`~`IT_0005`):** `GRP_IT` 그룹 전용 서버 사이드 RBAC, IP 스캔·자동 배정·070/내선 관리·라이선스·장비·문서 자료실
   - **표준원가·재무·경영정보 (`STDCOST_0001`~`0016`, 손익/재무상태표 등):** 영림원 K-System ERP 실시간 조회 및 원가 산출·차이 분석
 - **운영 프로세스 매니저:** Windows Server + PM2 (`ecosystem.config.cjs`) **무소스(Zero-Source) + 완전 무중단 Blue-Green 교대 기동** 지원 (`duksan-portal-gateway`)
@@ -89,8 +89,8 @@ npm run dev
 
 #### Step 3. 신규 DB 객체(테이블/뷰/SP) 추가 시 마스터 SQL 등록
 개발 중 `DUKSANTEST1`에 새로운 테이블이나 저장 프로시저를 추가한 경우, 릴리즈 시 `LIVE(DUKSAN)`에도 자동 반영되도록 아래 폴더에 SQL을 함께 등록합니다.
-- **신규 테이블/뷰:** `Database_Table/` 폴더에 개별 SQL 추가 및 `Database_Table/00_DuksanBI_Schema_Master.sql` 반영
-- **신규/수정 프로시저:** `Database_SP/` 폴더에 개별 SQL 추가 및 `Database_SP/00_DuksanBI_SP_Master.sql` 반영
+- **신규 테이블/뷰:** `Database_Table/` 폴더에 개별 SQL 추가 및 `Database_Table/00_DuksanPortal_Schema_Master.sql` 반영
+- **신규/수정 프로시저:** `Database_SP/` 폴더에 개별 SQL 추가 및 `Database_SP/00_DuksanPortal_SP_Master.sql` 반영
 
 #### Step 4. 테스트 완료 후 릴리즈 실행 (상황별 2가지 명령어)
 ```powershell
@@ -170,27 +170,27 @@ DB_OPTIONS="default:덕산 포탈 (DUKSAN)"
 | **운영 LIVE 이관** | `npm run db:promote-live` (`scripts/promote-to-livedb.mjs`) | `DEV (DUKSANTEST1)` ➔ `LIVE (DUKSAN)` | 신규 테이블/뷰 DDL(`IF NOT EXISTS`) + 최신 SP 7종 반영 + **메타데이터 7개 테이블만 안전 Upsert** (현업 업무 데이터 보존) |
 
 > **`db:promote-live` 자동 Upsert 대상 메타데이터 테이블 (7종):**  
-> `DuksanBI_SysCodeMajor`, `DuksanBI_SysCodeMinor`, `DuksanBI_MenuFunction`, `DuksanBI_MenuProcess`, `DuksanBI_Program`, `DuksanBI_Menu`, `DuksanBI_PermissionGroup`
+> `DuksanPortal_SysCodeMajor`, `DuksanPortal_SysCodeMinor`, `DuksanPortal_MenuFunction`, `DuksanPortal_MenuProcess`, `DuksanPortal_Program`, `DuksanPortal_Menu`, `DuksanPortal_PermissionGroup`
 
-### 2. 자체 데이터베이스 객체 현황 (기존 `DuksanBI_*` 접두사 유지)
+### 2. 자체 데이터베이스 객체 현황 (`DuksanPortal_*` 접두사)
 
 상세 명세는 [Database_Table/README.md](./Database_Table/README.md) 및 [Database_SP/README.md](./Database_SP/README.md)에서 확인할 수 있습니다.
 
 1. **자체 관리 테이블 (26종, `Database_Table/`):**
-   - **시스템 정의 코드 (2종):** `DuksanBI_SysCodeMajor`, `DuksanBI_SysCodeMinor`
-   - **3-Tier 메뉴 및 프로그램 체계 (4종):** `DuksanBI_MenuFunction`, `DuksanBI_MenuProcess`, `DuksanBI_Program`, `DuksanBI_Menu` (`AppType`: `Web`/`Mobile`/`Common`)
-   - **RBAC 역할 기반 권한 (4종):** `DuksanBI_PermissionGroup`, `DuksanBI_UserGroupAssignment`, `DuksanBI_GroupMenuPermission`, `DuksanBI_UserMenuPermission`
-   - **글로벌 포털 서비스 접근 권한 (1종):** `DuksanBI_GlobalServiceAccess` (`userId`별 `덕산 포탈`·`DUKSAN BI`·`Duksan WMS` 접근 허용 여부)
-   - **시스템 설정·감사·개인화 (5종):** `DuksanBI_SystemSetting`, `DuksanBI_AuditEvent`, `DuksanBI_UserFavorite`, `DuksanBI_RecentProgram`, `DuksanBI_SavedCondition`
-   - **경영·재무·표준원가 분석 (7종):** `DuksanBI_RevenueChannel`, `DuksanBI_MonthlyIncomeStatement`, `DuksanBI_MonthlyFinancialPosition`, `DuksanBI_StdCost_BaseInfo`, `DuksanBI_StdCost_Yield`, `DuksanBI_StdCost_LossRate`, `DuksanBI_StdCost_Result`
-   - **IT팀 통합 자산·인프라·문서 관리 (3종):** `DuksanBI_IT_Document`, `DuksanBI_IT_LedgerItem`, `DuksanBI_IT_ChangeLog`
+   - **시스템 정의 코드 (2종):** `DuksanPortal_SysCodeMajor`, `DuksanPortal_SysCodeMinor`
+   - **3-Tier 메뉴 및 프로그램 체계 (4종):** `DuksanPortal_MenuFunction`, `DuksanPortal_MenuProcess`, `DuksanPortal_Program`, `DuksanPortal_Menu` (`AppType`: `Web`/`Mobile`/`Common`)
+   - **RBAC 역할 기반 권한 (4종):** `DuksanPortal_PermissionGroup`, `DuksanPortal_UserGroupAssignment`, `DuksanPortal_GroupMenuPermission`, `DuksanPortal_UserMenuPermission`
+   - **글로벌 포털 서비스 접근 권한 (1종):** `DuksanPortal_GlobalServiceAccess` (`userId`별 `덕산 포탈`·`DUKSAN BI`·`Duksan WMS` 접근 허용 여부)
+   - **시스템 설정·감사 (2종):** `DuksanPortal_SystemSetting`, `DuksanPortal_AuditEvent`
+   - **경영·재무·표준원가 분석 (10종):** `DuksanPortal_RevenueChannel`, `DuksanPortal_MonthlyIncomeStatement`, `DuksanPortal_MonthlyFinancialPosition`, `DuksanPortal_StdCostVersion`, `DuksanPortal_StdMaterialPrice`, `DuksanPortal_StdCostCenterRate`, `DuksanPortal_StdBomRouting`, `DuksanPortal_StdCostRollupResult`, `DuksanPortal_StdVsActualVariance`, `DuksanPortal_StdBatchJobLog`
+   - **IT팀 통합 자산·인프라·문서 관리 (3종):** `DuksanPortal_IT_Document`, `DuksanPortal_IT_LedgerItem`, `DuksanPortal_IT_ChangeLog`
 2. **전용 저장 프로시저 (7종, `Database_SP/`):**
-   - `DuksanBI_USER` (ERP 계정 연동 로그인 검증 — `Duksan-Global-Portal`과 공동 사용)
-   - `DuksanBI_SP_GetAccessibleMenus` (사용자/그룹별 접근 가능 메뉴 실시간 조회)
-   - `DuksanBI_SP_GetMonthlyFinancialPosition` / `DuksanBI_SP_GetMonthlyIncomeStatement`
-   - `DuksanBI_SP_StdCost_GetItemList` / `DuksanBI_SP_StdCost_Calculate` / `DuksanBI_SP_StdCost_CompareActual`
+   - `DuksanPortal_USER` (ERP 계정 연동 로그인 검증)
+   - `DuksanPortal_SP_GetAccessibleMenus` (사용자/그룹별 접근 가능 메뉴 실시간 조회)
+   - `DuksanPortal_SP_GetMonthlyFinancialPosition` / `DuksanPortal_SP_GetMonthlyIncomeStatement`
+   - `DuksanPortal_SP_STDCOST_SYNC_MASTER` / `DuksanPortal_SP_STDCOST_ROLLUP_BATCH` / `DuksanPortal_SP_STDCOST_VARIANCE_BATCH`
 3. **데이터베이스 뷰 (3종):**
-   - `DuksanBI_V_ActiveMenuTree`, `DuksanBI_V_UserMenuAccessible`, `DuksanBI_V_MonthlyFinancialSummary`
+   - `DuksanPortal_V_ActiveMenuTree`, `DuksanPortal_V_UserMenuAccessible`, `DuksanPortal_V_MonthlyFinancialSummary`
 4. **영림원 K-System ERP 원천 연동 (Read-Only 원칙):**
    - ERP 원천 테이블/뷰 **23종** (`_TCAUser`, `_TDADept`, `_TDAItem`, `_TESMBDStdCost*` 등) 및 ERP 표준 SP **14종** 직접 호출·참조
 
@@ -332,9 +332,9 @@ DUKSAN-Portal/
 
 ### 3. 명명 규칙 및 Git 보안 수칙
 
-1. **데이터베이스 명명 규칙 (현행 유지 · 협의 후 변경 검토):**
-   - 모든 자체 생성 테이블은 현재 **`DuksanBI_`** 접두사로 관리합니다 (영림원 ERP 기본 `_T*` 테이블과 엄격히 구분).
-   - 모든 자체 생성 저장 프로시저는 **`DuksanBI_SP_`** 접두사로 관리합니다 (기존 호환용 `DuksanBI_USER` 제외).
+1. **데이터베이스 명명 규칙 (`DuksanPortal_*`):**
+   - 모든 자체 생성 테이블은 **`DuksanPortal_`** 접두사로 관리합니다 (영림원 ERP 기본 `_T*` 테이블 및 기존 `DuksanBI_*` 테이블과 엄격히 구분).
+   - 모든 자체 생성 저장 프로시저는 **`DuksanPortal_SP_`** 접두사로 관리합니다 (로그인 인증용 `DuksanPortal_USER` 제외).
 2. **프론트엔드 / 백엔드 파일 명명 규칙:**
    - **프로그램 코드:** 영문 대문자, 숫자, `_` 사용 (예: `SYS_GLOBAL_ACCESS`, `IT_0001`, `STDCOST_0004`)
    - **프론트엔드 화면:** `src/components/erp/screens/{module}/{slug}-screen.tsx` (`PascalCase` 컴포넌트)

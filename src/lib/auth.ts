@@ -145,7 +145,7 @@ export async function authenticateAdmin(
         LoginStatus: number;
         EmpSeq: number;
       }>
-    >`EXEC [dbo].[DuksanBI_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
+    >`EXEC [dbo].[DuksanPortal_USER] @InputUserid = ${userId}, @InputPWD = ${password}, @UserName = '', @IsReturn = 1`;
 
     const user = result[0];
 
@@ -159,7 +159,7 @@ export async function authenticateAdmin(
     // 1. 슈퍼 관리자 계정('admin')은 기본 허용
     const isSuperAdmin = user.UserId.toLowerCase() === "admin";
 
-    // 2. DB 권한 그룹(DuksanBI_UserGroupAssignment)에서 관리자 권한 부여 여부 확인
+    // 2. DB 권한 그룹(DuksanPortal_UserGroupAssignment)에서 관리자 권한 부여 여부 확인
     // 대상 그룹: code가 GRP_SYSTEM, GRP_ADMIN 이거나 명칭에 관리자가 포함된 그룹
     const adminAssignment = isSuperAdmin
       ? true

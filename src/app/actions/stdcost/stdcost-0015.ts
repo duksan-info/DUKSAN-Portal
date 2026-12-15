@@ -206,7 +206,7 @@ export async function getStdCost0015Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -271,7 +271,7 @@ export async function getStdCost0015Data(
       Array<{ itemCode: string; totalStdUnitCost: number }>
     >`
       SELECT itemCode, CAST(totalStdUnitCost AS FLOAT) AS totalStdUnitCost
-      FROM dbo.DuksanBI_StdCostRollupResult
+      FROM dbo.DuksanPortal_StdCostRollupResult
       WHERE versionCode = ${selectedVersionCode}
     `;
     for (const r of stdRows) {
@@ -793,7 +793,7 @@ export async function syncErpProcCostToStdCost(input: {
       ).toLocaleString()} 경비:${Math.round(item.unitExpCost).toLocaleString()}`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdMaterialPrice AS target
+        MERGE dbo.DuksanPortal_StdMaterialPrice AS target
         USING (SELECT ${versionCode} AS versionCode, ${itemCode} AS itemCode) AS source
         ON target.versionCode = source.versionCode AND target.itemCode = source.itemCode
         WHEN MATCHED THEN
@@ -819,7 +819,7 @@ export async function syncErpProcCostToStdCost(input: {
     }
 
     await db.$executeRaw`
-      EXEC dbo.DuksanBI_SP_STDCOST_ROLLUP_BATCH
+      EXEC dbo.DuksanPortal_SP_STDCOST_ROLLUP_BATCH
         @VersionCode = ${versionCode},
         @ExecutedBy = ${actor};
     `;

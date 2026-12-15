@@ -9,7 +9,7 @@ model SysCodeMajor {
 
   minors SysCodeMinor[]
 
-  @@map("DuksanBI_SysCodeMajor")
+  @@map("DuksanPortal_SysCodeMajor")
 }
 
 model SysCodeMinor {
@@ -28,6 +28,6 @@ model SysCodeMinor {
 
   @@unique([majorCode, minorCode])
   @@index([majorCode, sortOrder])
-  @@map("DuksanBI_SysCodeMinor")
+  @@map("DuksanPortal_SysCodeMinor")
 }
 

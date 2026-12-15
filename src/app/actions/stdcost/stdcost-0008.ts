@@ -179,7 +179,7 @@ export async function getStdCost0008Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -240,12 +240,12 @@ export async function getStdCost0008Data(
   const [stdItemsRaw, stdWcsRaw, stdBomsRaw] = await Promise.all([
     db.$queryRaw<Array<{ itemCode: string }>>`
       SELECT itemCode
-      FROM dbo.DuksanBI_StdMaterialPrice
+      FROM dbo.DuksanPortal_StdMaterialPrice
       WHERE versionCode = ${versionCode}
     `,
     db.$queryRaw<Array<{ workCenterCode: string; workCenterName: string }>>`
       SELECT workCenterCode, workCenterName
-      FROM dbo.DuksanBI_StdCostCenterRate
+      FROM dbo.DuksanPortal_StdCostCenterRate
       WHERE versionCode = ${versionCode}
     `,
     db.$queryRaw<
@@ -256,7 +256,7 @@ export async function getStdCost0008Data(
       }>
     >`
       SELECT parentItemCode, workCenterCode, stdWorkHours
-      FROM dbo.DuksanBI_StdBomRouting
+      FROM dbo.DuksanPortal_StdBomRouting
       WHERE versionCode = ${versionCode}
     `,
   ]);
@@ -573,7 +573,7 @@ export async function getStdCost0008Data(
 
 /**
  * ERP 생산실적(작업일보)에서 집계된 생산품·워크센터 및 단위당 작업시간/투입공수를
- * 선택한 표준원가 버전(DuksanBI_StdMaterialPrice, DuksanBI_StdCostCenterRate, DuksanBI_StdBomRouting)에 반영
+ * 선택한 표준원가 버전(DuksanPortal_StdMaterialPrice, DuksanPortal_StdCostCenterRate, DuksanPortal_StdBomRouting)에 반영
  */
 export async function applyErpWorkReportToStdCostVersion(input: {
   versionCode: string;
@@ -631,11 +631,11 @@ export async function applyErpWorkReportToStdCostVersion(input: {
       const wcId = `WC_${ver}_${wcCode}`.slice(0, 95);
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdCostCenterRate
+          SELECT 1 FROM dbo.DuksanPortal_StdCostCenterRate
           WHERE versionCode = ${ver} AND workCenterCode = ${wcCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+          INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
             id, versionCode, workCenterCode, workCenterName, timeUnit,
             directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
           )
@@ -650,11 +650,11 @@ export async function applyErpWorkReportToStdCostVersion(input: {
       const itemId = `MP_${ver}_${parentCode}`.slice(0, 95);
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+          SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = ${ver} AND itemCode = ${parentCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw, vendorName, remark, updatedAt
           )
@@ -670,7 +670,7 @@ export async function applyErpWorkReportToStdCostVersion(input: {
       const hours = Math.max(Number(it.stdWorkHours) || 0.01, 0.0001);
       const yieldVal = Math.min(Math.max(Number(it.yieldRate) || 100, 1), 100);
       await db.$executeRaw`
-        UPDATE dbo.DuksanBI_StdBomRouting
+        UPDATE dbo.DuksanPortal_StdBomRouting
         SET
           workCenterCode = ${wcCode},
           stdWorkHours = ${hours},

@@ -33,7 +33,7 @@ export {
  *
  * - 이 파일은 "use server" 모듈이 아니므로 클라이언트에서 직접 호출할 수 없습니다.
  * - 모든 Server Actions 및 직접 URL 라우트(Page)에서 로그인 여부뿐 아니라
- *   DB(DuksanBI_GroupMenuPermission / DuksanBI_UserMenuPermission)에 부여된
+ *   DB(DuksanPortal_GroupMenuPermission / DuksanPortal_UserMenuPermission)에 부여된
  *   실제 메뉴·프로그램 접근 권한을 서버 측에서 강제 검증합니다.
  */
 

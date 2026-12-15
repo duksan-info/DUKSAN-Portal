@@ -125,7 +125,7 @@ export async function getStdCost0005Data(
       versionCode, versionName, baseYear, baseHalf, status,
       usdRate, eurRate, jpyRate, cnyRate, remark,
       lastCalculatedAt, confirmedBy, confirmedAt
-    FROM dbo.DuksanBI_StdCostVersion
+    FROM dbo.DuksanPortal_StdCostVersion
     ORDER BY baseYear DESC, versionCode ASC
   `;
 
@@ -174,7 +174,7 @@ export async function getStdCost0005Data(
           SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq = 6 THEN 1 ELSE 0 END) AS rawCount,
           SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq IN (7, 10) THEN 1 ELSE 0 END) AS subCount,
           SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq = 1 THEN 1 ELSE 0 END) AS goodsCount,
-          (SELECT COUNT(*) FROM dbo.DuksanBI_StdMaterialPrice WHERE versionCode = ${versionCode}) AS stdCostRegisteredCount
+          (SELECT COUNT(*) FROM dbo.DuksanPortal_StdMaterialPrice WHERE versionCode = ${versionCode}) AS stdCostRegisteredCount
         FROM dbo.duksan_TDAItem
       `,
       db.$queryRaw<Array<{ ItemClassLName: string }>>`
@@ -215,7 +215,7 @@ export async function getStdCost0005Data(
         SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq = 6 THEN 1 ELSE 0 END) AS rawCount,
         SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq IN (7, 10) THEN 1 ELSE 0 END) AS subCount,
         SUM(CASE WHEN SMStatus = 2001001 AND AssetSeq = 1 THEN 1 ELSE 0 END) AS goodsCount,
-        (SELECT COUNT(*) FROM dbo.DuksanBI_StdMaterialPrice WHERE versionCode = ${versionCode}) AS stdCostRegisteredCount
+        (SELECT COUNT(*) FROM dbo.DuksanPortal_StdMaterialPrice WHERE versionCode = ${versionCode}) AS stdCostRegisteredCount
       FROM dbo.duksan_TDAItem
     `,
     db.$queryRaw<Array<{ ItemClassLName: string }>>`
@@ -227,7 +227,7 @@ export async function getStdCost0005Data(
     db.$queryRaw<Array<{ cnt: number }>>`
       SELECT COUNT(*) AS cnt
       FROM dbo.duksan_TDAItem t
-      LEFT JOIN dbo.DuksanBI_StdMaterialPrice mp
+      LEFT JOIN dbo.DuksanPortal_StdMaterialPrice mp
         ON mp.versionCode = ${versionCode} AND mp.itemCode = t.ItemNo
       WHERE t.ItemNo IS NOT NULL
         AND LTRIM(RTRIM(t.ItemNo)) <> ''
@@ -325,7 +325,7 @@ export async function getStdCost0005Data(
         mp.id AS stdPriceId,
         mp.stdUnitPriceKrw
       FROM dbo.duksan_TDAItem t
-      LEFT JOIN dbo.DuksanBI_StdMaterialPrice mp
+      LEFT JOIN dbo.DuksanPortal_StdMaterialPrice mp
         ON mp.versionCode = ${versionCode} AND mp.itemCode = t.ItemNo
       WHERE t.ItemNo IS NOT NULL
         AND LTRIM(RTRIM(t.ItemNo)) <> ''

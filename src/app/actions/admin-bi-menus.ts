@@ -372,7 +372,7 @@ export async function getBiMenuProgramTree(functionId?: string): Promise<{
     const isAll = !functionId || functionId === "ALL";
 
     await db.$executeRaw`
-      UPDATE dbo.DuksanBI_Menu
+      UPDATE dbo.DuksanPortal_Menu
       SET sortOrder = 1
       WHERE code = 'STDCOST_0005' AND sortOrder = 3
     `.catch(() => {});

@@ -9,7 +9,7 @@ model PermissionGroup {
   users       UserGroupAssignment[]
   menus       GroupMenuPermission[]
 
-  @@map("DuksanBI_PermissionGroup")
+  @@map("DuksanPortal_PermissionGroup")
 }
 
 model UserGroupAssignment {
@@ -22,7 +22,7 @@ model UserGroupAssignment {
   @@unique([userId, groupId])
   @@index([userId])
   @@index([groupId])
-  @@map("DuksanBI_UserGroupAssignment")
+  @@map("DuksanPortal_UserGroupAssignment")
 }
 
 model GroupMenuPermission {
@@ -35,7 +35,7 @@ model GroupMenuPermission {
   @@unique([groupId, menuId])
   @@index([groupId])
   @@index([menuId])
-  @@map("DuksanBI_GroupMenuPermission")
+  @@map("DuksanPortal_GroupMenuPermission")
 }
 
 model UserMenuPermission {
@@ -48,5 +48,5 @@ model UserMenuPermission {
   @@unique([userId, menuId])
   @@index([userId])
   @@index([menuId])
-  @@map("DuksanBI_UserMenuPermission")
+  @@map("DuksanPortal_UserMenuPermission")
 }

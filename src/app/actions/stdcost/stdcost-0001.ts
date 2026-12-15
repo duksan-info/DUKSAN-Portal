@@ -102,7 +102,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         versionCode, versionName, baseYear, baseHalf, status,
         usdRate, eurRate, jpyRate, cnyRate, remark,
         lastCalculatedAt, confirmedBy, confirmedAt
-      FROM dbo.DuksanBI_StdCostVersion
+      FROM dbo.DuksanPortal_StdCostVersion
       ORDER BY baseYear DESC, versionCode ASC
     `;
 
@@ -145,7 +145,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
           id, versionCode, itemCode, itemName, itemType, spec, unit,
           currency, foreignUnitPrice, exchangeRate, importDutyRate,
           stdUnitPriceKrw, vendorName, remark
-        FROM dbo.DuksanBI_StdMaterialPrice
+        FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = ${verCode}
         ORDER BY
           CASE itemType
@@ -161,7 +161,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         SELECT
           id, versionCode, workCenterCode, workCenterName, timeUnit,
           directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark
-        FROM dbo.DuksanBI_StdCostCenterRate
+        FROM dbo.DuksanPortal_StdCostCenterRate
         WHERE versionCode = ${verCode}
         ORDER BY workCenterCode ASC
       `,
@@ -169,7 +169,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         SELECT TOP 15
           id, procName, versionCode, yearMonth, status,
           processedCount, durationMs, message, executedBy, executedAt
-        FROM dbo.DuksanBI_StdBatchJobLog
+        FROM dbo.DuksanPortal_StdBatchJobLog
         WHERE versionCode = ${verCode}
         ORDER BY executedAt DESC
       `,
@@ -232,7 +232,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
 }
 
 /**
- * 신규 표준원가 버전 생성 및 기존 버전 기준정보 복제 SP(DuksanBI_SP_STDCOST_SYNC_MASTER) 실행
+ * 신규 표준원가 버전 생성 및 기존 버전 기준정보 복제 SP(DuksanPortal_SP_STDCOST_SYNC_MASTER) 실행
  */
 export async function createOrCopyStdCostVersion(data: {
   versionCode: string;
@@ -256,7 +256,7 @@ export async function createOrCopyStdCostVersion(data: {
     }
 
     const existing = await db.$queryRaw<any[]>`
-      SELECT versionCode FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${versionCode}
+      SELECT versionCode FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${versionCode}
     `;
     if (existing.length > 0) {
       return { success: false, error: `이미 존재하는 버전 코드입니다: ${versionCode}` };
@@ -271,7 +271,7 @@ export async function createOrCopyStdCostVersion(data: {
     const remark = data.remark?.trim() || null;
 
     await db.$executeRaw`
-      INSERT INTO dbo.DuksanBI_StdCostVersion (
+      INSERT INTO dbo.DuksanPortal_StdCostVersion (
         versionCode, versionName, baseYear, baseHalf, status,
         usdRate, eurRate, jpyRate, cnyRate, remark, createdAt, updatedAt
       )
@@ -284,7 +284,7 @@ export async function createOrCopyStdCostVersion(data: {
     // 원본 버전이 지정되어 있거나 기본 버전(2026-H1-STD)이 있으면 SP 복제 실행
     const srcVer = data.sourceVersionCode?.trim() || "";
     if (srcVer) {
-      await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${versionCode}, @SourceVersionCode = ${srcVer}, @ExecutedBy = ${actor}`;
+      await db.$executeRaw`EXEC dbo.DuksanPortal_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${versionCode}, @SourceVersionCode = ${srcVer}, @ExecutedBy = ${actor}`;
     }
 
     revalidatePath("/user-dashboard");
@@ -299,7 +299,7 @@ export async function createOrCopyStdCostVersion(data: {
 }
 
 /**
- * 버전 환율/기본정보 저장 및 SP(DuksanBI_SP_STDCOST_SYNC_MASTER) 호출로 외화 품목 원화표준단가 일괄 재산출
+ * 버전 환율/기본정보 저장 및 SP(DuksanPortal_SP_STDCOST_SYNC_MASTER) 호출로 외화 품목 원화표준단가 일괄 재산출
  */
 export async function updateStdCostVersionAndSyncRates(data: {
   versionCode: string;
@@ -315,7 +315,7 @@ export async function updateStdCostVersionAndSyncRates(data: {
   try {
     const rows = await db.$queryRaw<any[]>`
       SELECT versionCode, versionName, status, remark
-      FROM dbo.DuksanBI_StdCostVersion
+      FROM dbo.DuksanPortal_StdCostVersion
       WHERE versionCode = ${data.versionCode}
     `;
     const existing = rows[0];
@@ -334,7 +334,7 @@ export async function updateStdCostVersionAndSyncRates(data: {
     const remark = data.remark !== undefined ? data.remark : existing.remark;
 
     await db.$executeRaw`
-      UPDATE dbo.DuksanBI_StdCostVersion
+      UPDATE dbo.DuksanPortal_StdCostVersion
       SET
         versionName = ${versionName},
         usdRate = ${usdRate},
@@ -347,7 +347,7 @@ export async function updateStdCostVersionAndSyncRates(data: {
     `;
 
     // SP 호출: 변경된 환율을 원부재료 단가에 일괄 반영
-    await db.$executeRaw`EXEC dbo.DuksanBI_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${data.versionCode}, @SourceVersionCode = ${""}, @ExecutedBy = ${actor}`;
+    await db.$executeRaw`EXEC dbo.DuksanPortal_SP_STDCOST_SYNC_MASTER @TargetVersionCode = ${data.versionCode}, @SourceVersionCode = ${""}, @ExecutedBy = ${actor}`;
 
     revalidatePath("/user-dashboard");
     return { success: true };
@@ -373,13 +373,13 @@ export async function toggleStdCostVersionConfirm(
     const nextStatus = confirm ? "CONFIRMED" : "CALCULATED";
     if (confirm) {
       await db.$executeRaw`
-        UPDATE dbo.DuksanBI_StdCostVersion
+        UPDATE dbo.DuksanPortal_StdCostVersion
         SET status = ${nextStatus}, confirmedBy = ${actor}, confirmedAt = GETDATE(), updatedAt = GETDATE()
         WHERE versionCode = ${versionCode}
       `;
     } else {
       await db.$executeRaw`
-        UPDATE dbo.DuksanBI_StdCostVersion
+        UPDATE dbo.DuksanPortal_StdCostVersion
         SET status = ${nextStatus}, confirmedBy = NULL, confirmedAt = NULL, updatedAt = GETDATE()
         WHERE versionCode = ${versionCode}
       `;
@@ -415,7 +415,7 @@ export async function saveStdMaterialPrice(data: {
   try {
     const verRows = await db.$queryRaw<any[]>`
       SELECT versionCode, status, usdRate, eurRate, jpyRate, cnyRate
-      FROM dbo.DuksanBI_StdCostVersion
+      FROM dbo.DuksanPortal_StdCostVersion
       WHERE versionCode = ${data.versionCode}
     `;
     const version = verRows[0];
@@ -452,11 +452,11 @@ export async function saveStdMaterialPrice(data: {
 
     await db.$executeRaw`
       IF EXISTS (
-        SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+        SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = ${data.versionCode} AND itemCode = ${itemCode}
       )
       BEGIN
-        UPDATE dbo.DuksanBI_StdMaterialPrice
+        UPDATE dbo.DuksanPortal_StdMaterialPrice
         SET
           itemName = ${itemName},
           itemType = ${itemType},
@@ -474,7 +474,7 @@ export async function saveStdMaterialPrice(data: {
       END
       ELSE
       BEGIN
-        INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+        INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
           id, versionCode, itemCode, itemName, itemType, spec, unit,
           currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw,
           vendorName, remark, updatedAt
@@ -505,8 +505,8 @@ export async function deleteStdMaterialPrice(
   try {
     const rows = await db.$queryRaw<any[]>`
       SELECT m.id, v.status
-      FROM dbo.DuksanBI_StdMaterialPrice m
-      INNER JOIN dbo.DuksanBI_StdCostVersion v ON v.versionCode = m.versionCode
+      FROM dbo.DuksanPortal_StdMaterialPrice m
+      INNER JOIN dbo.DuksanPortal_StdCostVersion v ON v.versionCode = m.versionCode
       WHERE m.id = ${id}
     `;
     if (rows.length === 0) return { success: true };
@@ -514,7 +514,7 @@ export async function deleteStdMaterialPrice(
       return { success: false, error: "확정 마감된 버전은 삭제할 수 없습니다." };
     }
 
-    await db.$executeRaw`DELETE FROM dbo.DuksanBI_StdMaterialPrice WHERE id = ${id}`;
+    await db.$executeRaw`DELETE FROM dbo.DuksanPortal_StdMaterialPrice WHERE id = ${id}`;
     revalidatePath("/user-dashboard");
     return { success: true };
   } catch (err) {
@@ -542,7 +542,7 @@ export async function saveStdCostCenterRate(data: {
 
   try {
     const verRows = await db.$queryRaw<any[]>`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${data.versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${data.versionCode}
     `;
     const version = verRows[0];
     if (!version) {
@@ -568,11 +568,11 @@ export async function saveStdCostCenterRate(data: {
 
     await db.$executeRaw`
       IF EXISTS (
-        SELECT 1 FROM dbo.DuksanBI_StdCostCenterRate
+        SELECT 1 FROM dbo.DuksanPortal_StdCostCenterRate
         WHERE versionCode = ${data.versionCode} AND workCenterCode = ${workCenterCode}
       )
       BEGIN
-        UPDATE dbo.DuksanBI_StdCostCenterRate
+        UPDATE dbo.DuksanPortal_StdCostCenterRate
         SET
           workCenterName = ${workCenterName},
           timeUnit = ${timeUnit},
@@ -586,7 +586,7 @@ export async function saveStdCostCenterRate(data: {
       END
       ELSE
       BEGIN
-        INSERT INTO dbo.DuksanBI_StdCostCenterRate (
+        INSERT INTO dbo.DuksanPortal_StdCostCenterRate (
           id, versionCode, workCenterCode, workCenterName, timeUnit,
           directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
         )
@@ -615,8 +615,8 @@ export async function deleteStdCostCenterRate(
   try {
     const rows = await db.$queryRaw<any[]>`
       SELECT w.id, v.status
-      FROM dbo.DuksanBI_StdCostCenterRate w
-      INNER JOIN dbo.DuksanBI_StdCostVersion v ON v.versionCode = w.versionCode
+      FROM dbo.DuksanPortal_StdCostCenterRate w
+      INNER JOIN dbo.DuksanPortal_StdCostVersion v ON v.versionCode = w.versionCode
       WHERE w.id = ${id}
     `;
     if (rows.length === 0) return { success: true };
@@ -624,7 +624,7 @@ export async function deleteStdCostCenterRate(
       return { success: false, error: "확정 마감된 버전은 삭제할 수 없습니다." };
     }
 
-    await db.$executeRaw`DELETE FROM dbo.DuksanBI_StdCostCenterRate WHERE id = ${id}`;
+    await db.$executeRaw`DELETE FROM dbo.DuksanPortal_StdCostCenterRate WHERE id = ${id}`;
     revalidatePath("/user-dashboard");
     return { success: true };
   } catch (err) {
@@ -691,7 +691,7 @@ export async function searchErpTdaItems(params: {
     // 현재 버전에 이미 등록된 품목코드 조회
     const existingRows = await db.$queryRaw<Array<{ itemCode: string }>>`
       SELECT itemCode
-      FROM dbo.DuksanBI_StdMaterialPrice
+      FROM dbo.DuksanPortal_StdMaterialPrice
       WHERE versionCode = ${params.versionCode}
     `;
     const existingSet = new Set(
@@ -863,7 +863,7 @@ export async function importErpTdaItemsToVersion(params: {
 
   try {
     const verRows = await db.$queryRaw<any[]>`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${params.versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${params.versionCode}
     `;
     const version = verRows[0];
     if (!version) {
@@ -900,11 +900,11 @@ export async function importErpTdaItemsToVersion(params: {
 
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdMaterialPrice
+          SELECT 1 FROM dbo.DuksanPortal_StdMaterialPrice
           WHERE versionCode = ${params.versionCode} AND itemCode = ${itemCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdMaterialPrice (
+          INSERT INTO dbo.DuksanPortal_StdMaterialPrice (
             id, versionCode, itemCode, itemName, itemType, spec, unit,
             currency, foreignUnitPrice, exchangeRate, importDutyRate, stdUnitPriceKrw,
             vendorName, remark, updatedAt
@@ -920,11 +920,11 @@ export async function importErpTdaItemsToVersion(params: {
       // Rollup 테이블에도 기초 행을 생성하여 STDCOST_0002 / STDCOST_0003에서 즉시 조회 가능하도록 보장
       await db.$executeRaw`
         IF NOT EXISTS (
-          SELECT 1 FROM dbo.DuksanBI_StdCostRollupResult
+          SELECT 1 FROM dbo.DuksanPortal_StdCostRollupResult
           WHERE versionCode = ${params.versionCode} AND itemCode = ${itemCode}
         )
         BEGIN
-          INSERT INTO dbo.DuksanBI_StdCostRollupResult (
+          INSERT INTO dbo.DuksanPortal_StdCostRollupResult (
             id, versionCode, itemCode, itemName, itemType, spec, unit, lowLevelCode, yieldRate,
             slMaterialCost, slLaborCost, slVarOverheadCost, slFixOverheadCost, slOutsourceCost,
             mlMaterialCost, mlLaborCost, mlVarOverheadCost, mlFixOverheadCost, mlOutsourceCost,
@@ -974,7 +974,7 @@ export async function syncVersionMasterFromErpActuals(
 
   try {
     const verRows = await db.$queryRaw<Array<{ versionCode: string; status: string }>>`
-      SELECT versionCode, status FROM dbo.DuksanBI_StdCostVersion WHERE versionCode = ${versionCode}
+      SELECT versionCode, status FROM dbo.DuksanPortal_StdCostVersion WHERE versionCode = ${versionCode}
     `;
     if (!verRows[0]) {
       return {
@@ -1017,7 +1017,7 @@ export async function syncVersionMasterFromErpActuals(
           IMP.impLandedUnitCost,
           IMP.DelvDate AS impDelvDate,
           C.unitProdCost
-        FROM dbo.DuksanBI_StdMaterialPrice mp
+        FROM dbo.DuksanPortal_StdMaterialPrice mp
         JOIN dbo._TDAItem I WITH(NOLOCK)
           ON I.CompanySeq = 1 AND I.ItemNo = mp.itemCode
         OUTER APPLY (
@@ -1118,7 +1118,7 @@ export async function syncVersionMasterFromErpActuals(
           N')'
         ),
         target.updatedAt = GETDATE()
-      FROM dbo.DuksanBI_StdMaterialPrice target
+      FROM dbo.DuksanPortal_StdMaterialPrice target
       INNER JOIN ErpPrices ep ON target.id = ep.id;
     `;
 
@@ -1192,7 +1192,7 @@ export async function syncVersionMasterFromErpActuals(
       const remark = `ERP 실적(${latestYM}) 연동 산출임율`;
 
       await db.$executeRaw`
-        MERGE dbo.DuksanBI_StdCostCenterRate AS target
+        MERGE dbo.DuksanPortal_StdCostCenterRate AS target
         USING (SELECT ${versionCode} AS versionCode, ${wcCode} AS workCenterCode) AS src
         ON (target.versionCode = src.versionCode AND target.workCenterCode = src.workCenterCode)
         WHEN MATCHED THEN
