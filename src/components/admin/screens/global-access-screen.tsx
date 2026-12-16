@@ -21,6 +21,7 @@ import {
   type GlobalServiceAccessRow,
   type GlobalServiceAccessSummary,
 } from "@/app/actions/global-access";
+import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
 
 type FilterMode = "all" | "configured" | "bi" | "wms" | "portalBlocked";
 
@@ -418,6 +419,11 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
                   return (
                     <tr
                       key={row.userId}
+                      {...getAuditRowDataAttrs({
+                        createdAt: row.createdAt,
+                        updatedAt: row.updatedAt,
+                        updatedBy: row.updatedBy,
+                      })}
                       className={`hover:bg-slate-50/80 ${
                         selectedIds.has(row.userId) ? "bg-teal-50/40" : ""
                       }`}

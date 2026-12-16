@@ -16,6 +16,8 @@ export type SysCodeMajorDTO = {
   remark: string | null;
   isActive: boolean;
   minorCount: number;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type SysCodeMinorDTO = {
@@ -27,6 +29,8 @@ export type SysCodeMinorDTO = {
   remark: string | null;
   dictName: string | null;
   isActive: boolean;
+  createdAt?: string | null;
+  updatedAt?: string | null;
 };
 
 export type DynamicModuleCategoryDTO = {
@@ -291,6 +295,8 @@ export async function getSystemCodesData(): Promise<{
       remark: m.remark,
       isActive: m.isActive,
       minorCount: countByMajor.get(m.majorCode) || 0,
+      createdAt: m.createdAt ? m.createdAt.toISOString() : null,
+      updatedAt: m.updatedAt ? m.updatedAt.toISOString() : null,
     })),
     minors: minors.map((mn) => ({
       id: mn.id,
@@ -301,6 +307,8 @@ export async function getSystemCodesData(): Promise<{
       remark: mn.remark,
       dictName: mn.dictName,
       isActive: mn.isActive,
+      createdAt: mn.createdAt ? mn.createdAt.toISOString() : null,
+      updatedAt: mn.updatedAt ? mn.updatedAt.toISOString() : null,
     })),
   };
 }

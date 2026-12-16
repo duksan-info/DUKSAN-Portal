@@ -18,6 +18,7 @@ import { fetchUsersScreenData } from "@/app/actions/admin-screens";
 import { InviteUserForm } from "@/app/(admin)/admin/users/invite-form";
 import { PermissionModal } from "@/app/(admin)/admin/users/permission-modal";
 import { UserManageModal } from "@/app/(admin)/admin/users/user-manage-modal";
+import { resetGlobalSheetFilters } from "@/components/ui/sheet-layout";
 
 export function UsersScreen({ refreshKey }: { refreshKey?: number }) {
   const [data, setData] = useState<{
@@ -130,6 +131,7 @@ export function UsersScreen({ refreshKey }: { refreshKey?: number }) {
     setSelectedRole("ALL");
     setEmploymentFilter("ALL");
     setCurrentPage(1);
+    resetGlobalSheetFilters();
   };
 
   const hasActiveFilters = Boolean(

@@ -62,6 +62,10 @@ export type PhonePersonDto = {
   at: string;
   phones: string[];
   status: string;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
 };
 
 export type PhonePoolRowDto = {
@@ -72,6 +76,10 @@ export type PhonePoolRowDto = {
   isInPool: boolean;
   isReserved: boolean;
   isShared: boolean;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
 };
 
 export type IpScanRowDto = {
@@ -85,7 +93,17 @@ export type IpScanRowDto = {
   lastSeen: string;
   ledgerInfo: string;
   ledgerId: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
 };
+
+function fmtAuditTs(val: Date | string | null | undefined): string {
+  if (!val) return "";
+  if (val instanceof Date) return val.toISOString().slice(0, 19).replace("T", " ");
+  return String(val).slice(0, 19).replace("T", " ");
+}
 
 function nowStamp(): string {
   const d = new Date();
@@ -348,7 +366,7 @@ async function loadActivePhonePeople(
   db: ReturnType<typeof getPrisma>
 ): Promise<PhonePersonDto[]> {
   const rows = await db.$queryRaw<any[]>`
-    SELECT id, status, fieldsJson
+    SELECT id, status, fieldsJson, createdBy, createdAt, updatedBy, updatedAt
     FROM dbo.DuksanPortal_IT_LedgerItem
     WHERE sheetKey = 'PHONE' AND status <> N'종료'
     ORDER BY sortOrder ASC
@@ -377,6 +395,10 @@ async function loadActivePhonePeople(
       at: String(f["추가일"] || "").trim(),
       phones: extractPhonesFromFields(f),
       status: String(r.status || "미확인"),
+      createdBy: r.createdBy ? String(r.createdBy) : null,
+      createdAt: fmtAuditTs(r.createdAt),
+      updatedBy: r.updatedBy ? String(r.updatedBy) : null,
+      updatedAt: fmtAuditTs(r.updatedAt),
     });
   }
   return people.sort((a, b) => a.ext - b.ext);
@@ -385,13 +407,35 @@ async function loadActivePhonePeople(
 async function loadSubnetLedgerMap(
   db: ReturnType<typeof getPrisma>,
   subnetPrefix: string
-): Promise<Map<string, { id: string; label: string }>> {
+): Promise<
+  Map<
+    string,
+    {
+      id: string;
+      label: string;
+      createdBy: string | null;
+      createdAt: string;
+      updatedBy: string | null;
+      updatedAt: string;
+    }
+  >
+> {
   const rows = await db.$queryRaw<any[]>`
-    SELECT id, sheetKey, title, primaryKey, status, fieldsJson
+    SELECT id, sheetKey, title, primaryKey, status, fieldsJson, createdBy, createdAt, updatedBy, updatedAt
     FROM dbo.DuksanPortal_IT_LedgerItem
     WHERE sheetKey IN ('PHONE', 'IP_ASSIGN', 'PUBLIC_IP') AND status <> N'종료'
   `;
-  const map = new Map<string, { id: string; label: string }>();
+  const map = new Map<
+    string,
+    {
+      id: string;
+      label: string;
+      createdBy: string | null;
+      createdAt: string;
+      updatedBy: string | null;
+      updatedAt: string;
+    }
+  >();
   for (const r of rows) {
     const f = parseJsonSafe<Record<string, string>>(r.fieldsJson, {});
     const ips = extractLedgerFullIp(String(r.sheetKey), f);
@@ -406,7 +450,14 @@ async function loadSubnetLedgerMap(
         label = `서버: ${f["서버명"] || r.title || r.id}`;
       }
       if (!map.has(ip)) {
-        map.set(ip, { id: String(r.id), label });
+        map.set(ip, {
+          id: String(r.id),
+          label,
+          createdBy: r.createdBy ? String(r.createdBy) : null,
+          createdAt: fmtAuditTs(r.createdAt),
+          updatedBy: r.updatedBy ? String(r.updatedBy) : null,
+          updatedAt: fmtAuditTs(r.updatedAt),
+        });
       }
     }
   }
@@ -498,6 +549,7 @@ export async function getItNetworkAssignState(): Promise<{
     if (list.length > 0 && isReserved) status += " / 보류";
     const names = list.map((p) => p.name || "이름 없음").join(" / ");
     const reasonStr = reasons.join(" / ");
+    const firstOwner = list[0];
     return {
       number,
       status,
@@ -506,6 +558,10 @@ export async function getItNetworkAssignState(): Promise<{
       isInPool: poolSet.has(number),
       isReserved,
       isShared,
+      createdBy: firstOwner?.createdBy ?? null,
+      createdAt: firstOwner?.createdAt ?? "",
+      updatedBy: firstOwner?.updatedBy ?? null,
+      updatedAt: firstOwner?.updatedAt ?? "",
     };
   });
 
@@ -588,6 +644,10 @@ export async function getSubnetScanMatrix(subnetPrefix: string): Promise<{
         lastSeen: seen?.last || "",
         ledgerInfo: ledger.label,
         ledgerId: ledger.id,
+        createdBy: ledger.createdBy,
+        createdAt: ledger.createdAt,
+        updatedBy: ledger.updatedBy,
+        updatedAt: ledger.updatedAt,
       });
     } else if (seen) {
       detectedUnregistered++;
@@ -602,6 +662,10 @@ export async function getSubnetScanMatrix(subnetPrefix: string): Promise<{
         lastSeen: seen.last,
         ledgerInfo: "",
         ledgerId: null,
+        createdBy: null,
+        createdAt: "",
+        updatedBy: null,
+        updatedAt: "",
       });
     } else {
       free++;
@@ -616,6 +680,10 @@ export async function getSubnetScanMatrix(subnetPrefix: string): Promise<{
         lastSeen: "",
         ledgerInfo: "",
         ledgerId: null,
+        createdBy: null,
+        createdAt: "",
+        updatedBy: null,
+        updatedAt: "",
       });
     }
   }

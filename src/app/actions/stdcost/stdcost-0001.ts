@@ -36,6 +36,7 @@ export type StdMaterialPriceDto = {
   stdUnitPriceKrw: number;
   vendorName: string | null;
   remark: string | null;
+  updatedAt?: string | null;
 };
 
 export type StdCostCenterRateDto = {
@@ -49,6 +50,7 @@ export type StdCostCenterRateDto = {
   fixOverheadRate: number;
   stdMonthlyHours: number;
   remark: string | null;
+  updatedAt?: string | null;
 };
 
 export type StdBatchJobLogDto = {
@@ -144,7 +146,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         SELECT
           id, versionCode, itemCode, itemName, itemType, spec, unit,
           currency, foreignUnitPrice, exchangeRate, importDutyRate,
-          stdUnitPriceKrw, vendorName, remark
+          stdUnitPriceKrw, vendorName, remark, updatedAt
         FROM dbo.DuksanPortal_StdMaterialPrice
         WHERE versionCode = ${verCode}
         ORDER BY
@@ -160,7 +162,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
       db.$queryRaw<any[]>`
         SELECT
           id, versionCode, workCenterCode, workCenterName, timeUnit,
-          directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark
+          directLaborRate, varOverheadRate, fixOverheadRate, stdMonthlyHours, remark, updatedAt
         FROM dbo.DuksanPortal_StdCostCenterRate
         WHERE versionCode = ${verCode}
         ORDER BY workCenterCode ASC
@@ -193,6 +195,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         stdUnitPriceKrw: Number(m.stdUnitPriceKrw),
         vendorName: m.vendorName ? String(m.vendorName) : null,
         remark: m.remark ? String(m.remark) : null,
+        updatedAt: formatDateTime(m.updatedAt),
       })),
       workCenters: rawWorkCenters.map((w) => ({
         id: String(w.id),
@@ -205,6 +208,7 @@ export async function getStdCost0001Data(requestedVersionCode?: string): Promise
         fixOverheadRate: Number(w.fixOverheadRate),
         stdMonthlyHours: Number(w.stdMonthlyHours),
         remark: w.remark ? String(w.remark) : null,
+        updatedAt: formatDateTime(w.updatedAt),
       })),
       jobLogs: rawLogs.map((l) => ({
         id: String(l.id),

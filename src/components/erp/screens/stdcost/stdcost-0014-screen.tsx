@@ -202,7 +202,7 @@ export function Stdcost0014Screen() {
     const lines: string[] = [];
     if (viewMode === "DETAIL") {
       lines.push(
-        "No,생산사업장,작업일,생산부서,워크센터,활동센터,자재재고자산분류,제품명,제품번호,공정품명,공정품번호,공정명,투입자재품명,투입자재번호,투입자재규격,투입수량,소모단가(원),소모원가(원),표준원가단가(원),단가차이(원),생산수량,작업지시번호,LotNo",
+        "No,생산사업장,작업일,생산부서,워크센터,활동센터,자재재고자산분류,제품명,제품번호,공정품명,공정품번호,공정명,투입자재품명,투입자재번호,투입자재규격,투입수량,소모단가(원),소모원가(원),표준원가단가(원),단가차이(원),생산수량,작업지시번호,LotNo,최초입력시간,최초 입력자,최종수정시간,최종수정자",
       );
       for (const r of data.rows) {
         lines.push(
@@ -230,12 +230,16 @@ export function Stdcost0014Screen() {
             r.outputQty,
             `"${r.workOrderNo}"`,
             `"${r.realLotNo}"`,
+            "",
+            "",
+            "",
+            "",
           ].join(","),
         );
       }
     } else {
       lines.push(
-        "No,자산분류,투입자재품명,투입자재번호,규격,투입횟수,투입제품수,대표제품명,총투입수량,총소모원가(원),가중평균소모단가(원),표준원가등록단가(원),단가차이(원),차이율(%)",
+        "No,자산분류,투입자재품명,투입자재번호,규격,투입횟수,투입제품수,대표제품명,총투입수량,총소모원가(원),가중평균소모단가(원),표준원가등록단가(원),단가차이(원),차이율(%),최초입력시간,최초 입력자,최종수정시간,최종수정자",
       );
       for (const m of data.materialSummaries) {
         lines.push(
@@ -254,6 +258,10 @@ export function Stdcost0014Screen() {
             m.stdRegisteredUnitPriceKrw ?? "",
             m.stdUnitPriceDiffKrw ?? "",
             m.stdUnitPriceDiffPct ?? "",
+            "",
+            "",
+            "",
+            "",
           ].join(","),
         );
       }
@@ -352,13 +360,12 @@ export function Stdcost0014Screen() {
       {/* 알림 배너 */}
       {banner && (
         <div
-          className={`shrink-0 flex items-center justify-between rounded border px-2.5 py-1 text-[11px] ${
-            banner.type === "success"
+          className={`shrink-0 flex items-center justify-between rounded border px-2.5 py-1 text-[11px] ${banner.type === "success"
               ? "border-emerald-200 bg-emerald-50 text-emerald-800"
               : banner.type === "error"
                 ? "border-rose-200 bg-rose-50 text-rose-800"
                 : "border-blue-200 bg-blue-50 text-blue-800"
-          }`}
+            }`}
         >
           <div className="flex items-center gap-1.5 font-medium">
             {banner.type === "success" ? (
@@ -509,11 +516,10 @@ export function Stdcost0014Screen() {
             <button
               type="button"
               onClick={() => setViewMode("DETAIL")}
-              className={`inline-flex h-5 items-center gap-1 rounded px-2 text-[10px] font-semibold transition-colors cursor-pointer ${
-                viewMode === "DETAIL"
+              className={`inline-flex h-5 items-center gap-1 rounded px-2 text-[10px] font-semibold transition-colors cursor-pointer ${viewMode === "DETAIL"
                   ? "bg-white text-indigo-700 shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <ListTree className="h-3 w-3" />
               상세내역 ({data?.rows.length ?? 0})
@@ -521,11 +527,10 @@ export function Stdcost0014Screen() {
             <button
               type="button"
               onClick={() => setViewMode("SUMMARY")}
-              className={`inline-flex h-5 items-center gap-1 rounded px-2 text-[10px] font-semibold transition-colors cursor-pointer ${
-                viewMode === "SUMMARY"
+              className={`inline-flex h-5 items-center gap-1 rounded px-2 text-[10px] font-semibold transition-colors cursor-pointer ${viewMode === "SUMMARY"
                   ? "bg-white text-indigo-700 shadow-2xs"
                   : "text-slate-600 hover:text-slate-900"
-              }`}
+                }`}
             >
               <Layers className="h-3 w-3" />
               자재별집계 ({data?.materialSummaries.length ?? 0})
@@ -693,9 +698,8 @@ export function Stdcost0014Screen() {
                     return (
                       <tr
                         key={`${row.rowNo}-${row.matItemNo}`}
-                        className={`hover:bg-indigo-50/40 ${
-                          checked ? "bg-indigo-50/15" : ""
-                        }`}
+                        className={`hover:bg-indigo-50/40 ${checked ? "bg-indigo-50/15" : ""
+                          }`}
                       >
                         <td className="border-r border-slate-200 px-1 py-0.5 text-center">
                           <input
@@ -725,13 +729,12 @@ export function Stdcost0014Screen() {
                         </td>
                         <td className="border-r border-slate-200 px-1 py-0.5 text-center">
                           <span
-                            className={`inline-block rounded px-1 py-0.1 text-[9.5px] font-semibold ${
-                              row.assetName.includes("원자재")
+                            className={`inline-block rounded px-1 py-0.1 text-[9.5px] font-semibold ${row.assetName.includes("원자재")
                                 ? "bg-blue-50 text-blue-700"
                                 : row.assetName.includes("부자재")
                                   ? "bg-amber-50 text-amber-800"
                                   : "bg-slate-100 text-slate-700"
-                            }`}
+                              }`}
                           >
                             {row.assetName}
                           </span>
@@ -891,9 +894,8 @@ export function Stdcost0014Screen() {
                     return (
                       <tr
                         key={m.matItemNo}
-                        className={`hover:bg-indigo-50/40 ${
-                          checked ? "bg-indigo-50/15" : ""
-                        }`}
+                        className={`hover:bg-indigo-50/40 ${checked ? "bg-indigo-50/15" : ""
+                          }`}
                       >
                         <td className="border-r border-slate-200 px-1 py-0.5 text-center">
                           <input
@@ -908,13 +910,12 @@ export function Stdcost0014Screen() {
                         </td>
                         <td className="border-r border-slate-200 px-1 py-0.5 text-center">
                           <span
-                            className={`inline-block rounded px-1 py-0.1 text-[9.5px] font-semibold ${
-                              m.assetName.includes("원자재")
+                            className={`inline-block rounded px-1 py-0.1 text-[9.5px] font-semibold ${m.assetName.includes("원자재")
                                 ? "bg-blue-50 text-blue-700"
                                 : m.assetName.includes("부자재")
                                   ? "bg-amber-50 text-amber-800"
                                   : "bg-slate-100 text-slate-700"
-                            }`}
+                              }`}
                           >
                             {m.assetName}
                           </span>

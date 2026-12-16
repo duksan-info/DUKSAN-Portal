@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, useTransition, useMemo } from "react";
+import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
 import {
   Calculator,
   RefreshCw,
@@ -861,7 +862,7 @@ export function Stdcost0001Screen() {
                 {filteredMaterials.map((m) => {
                   const typeInfo = ITEM_TYPE_MAP[m.itemType] || ITEM_TYPE_MAP.RAW;
                   return (
-                    <tr key={m.id} className="hover:bg-gray-50/80">
+                    <tr key={m.id} {...getAuditRowDataAttrs({ updatedAt: m.updatedAt })} className="hover:bg-gray-50/80">
                       <td className="px-2 py-1.5">
                         <span className={`px-1.5 py-0.5 rounded border text-[9px] font-bold ${typeInfo.badge}`}>
                           {typeInfo.label}
@@ -951,7 +952,7 @@ export function Stdcost0001Screen() {
                   const totalRate =
                     w.directLaborRate + w.varOverheadRate + w.fixOverheadRate;
                   return (
-                    <tr key={w.id} className="hover:bg-gray-50/80">
+                    <tr key={w.id} {...getAuditRowDataAttrs({ updatedAt: w.updatedAt })} className="hover:bg-gray-50/80">
                       <td className="px-2.5 py-1.5 font-mono font-bold text-gray-900 truncate">
                         {w.workCenterCode}
                       </td>
@@ -1024,7 +1025,16 @@ export function Stdcost0001Screen() {
               </thead>
               <tbody className="divide-y divide-gray-100">
                 {jobLogs.map((l) => (
-                  <tr key={l.id} className="hover:bg-gray-50">
+                  <tr
+                    key={l.id}
+                    {...getAuditRowDataAttrs({
+                      createdAt: l.executedAt,
+                      createdBy: l.executedBy,
+                      updatedAt: l.executedAt,
+                      updatedBy: l.executedBy,
+                    })}
+                    className="hover:bg-gray-50"
+                  >
                     <td className="px-2.5 py-1.5 font-mono text-gray-600 truncate">{l.executedAt}</td>
                     <td className="px-2.5 py-1.5 font-mono font-bold text-[#7c4dff] truncate">
                       {l.procName}

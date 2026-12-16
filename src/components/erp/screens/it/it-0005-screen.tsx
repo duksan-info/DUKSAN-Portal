@@ -37,7 +37,15 @@ import {
   ItGridLayoutControls,
   ItResizableTh,
   ItRowResizeHandle,
+  ItFilterBanner,
+  ItCornerMenuTh,
+  ItRowNumberTd,
 } from "./it-grid-layout-controls";
+import {
+  SHEET_AUDIT_COLUMN_DEFS,
+  getAuditCellDisplayValue,
+  useSheetFilter,
+} from "@/components/ui/sheet-layout";
 
 const DOC_COLUMNS: ItGridColumnDef[] = [
   { id: "docId", label: "문서ID", defaultWidth: 96, minWidth: 76 },
@@ -48,6 +56,7 @@ const DOC_COLUMNS: ItGridColumnDef[] = [
   { id: "status", label: "관리상태", defaultWidth: 96, minWidth: 76 },
   { id: "owner", label: "담당/확인일", defaultWidth: 115, minWidth: 85, defaultVisible: false },
   { id: "officialDocNo", label: "문서번호", defaultWidth: 140, minWidth: 90, defaultVisible: false },
+  ...SHEET_AUDIT_COLUMN_DEFS,
 ];
 
 function todayIso(): string {
@@ -117,7 +126,7 @@ export function It0005Screen() {
     return map;
   }, [docs]);
 
-  const filteredDocs = useMemo(() => {
+  const baseFilteredDocs = useMemo(() => {
     const q = docSearch.trim().toLowerCase();
     return docs.filter((d) => {
       if (catFilter !== "ALL" && d.category !== catFilter) return false;
@@ -133,6 +142,25 @@ export function It0005Screen() {
       );
     });
   }, [docs, docSearch, catFilter, statusFilter]);
+
+  const docColumnIds = useMemo(() => DOC_COLUMNS.map((c) => c.id), []);
+  const docSheetFilter = useSheetFilter<ItDocumentSummaryDto>({
+    items: baseFilteredDocs,
+    columnIds: docColumnIds,
+    getCellValue: (d, colId) => {
+      if (colId === "docId") return d.docId;
+      if (colId === "category") return d.category;
+      if (colId === "title") return [d.title, d.summary || ""].filter(Boolean).join(" ");
+      if (colId === "authorDate") return [d.author || "", d.regDate || "", d.version || ""].filter(Boolean).join(" ");
+      if (colId === "composition") return `표${d.tableCount} 첨부${d.attachmentCount}${d.hasHtmlSource ? " HTML" : ""}`;
+      if (colId === "status") return d.status || "";
+      if (colId === "owner") return [d.ownerName || "", d.checkedAt || ""].filter(Boolean).join(" ");
+      if (colId === "officialDocNo") return d.officialDocNo || "";
+      const audit = getAuditCellDisplayValue(colId, d);
+      return audit ? audit.text : "";
+    },
+  });
+  const filteredDocs = docSheetFilter.filteredItems;
 
   const openNewDocModal = () => {
     setDocForm({
@@ -335,7 +363,7 @@ export function It0005Screen() {
                 </select>
               </div>
               <div className="flex items-center gap-1.5">
-                <ItGridLayoutControls layout={docGridLayout} />
+                <ItGridLayoutControls layout={docGridLayout} filter={docSheetFilter} />
                 <button
                   onClick={loadDocs}
                   disabled={loadingDocs}
@@ -353,6 +381,8 @@ export function It0005Screen() {
               </div>
             </div>
 
+            <ItFilterBanner layout={docGridLayout} filter={docSheetFilter} />
+
             {/* Documents Table */}
             <div className="flex-1 min-h-0 overflow-auto">
               {loadingDocs ? (
@@ -365,12 +395,13 @@ export function It0005Screen() {
                 <table
                   data-sheet-managed="native"
                   className="text-xs border-collapse table-fixed"
-                  style={{ width: `${docGridLayout.totalVisibleWidth + 150}px` }}
+                  style={{ width: `${docGridLayout.totalVisibleWidth + 190}px` }}
                 >
                   <thead className="sticky top-0 z-10 bg-slate-100/95 border-b border-slate-200 text-slate-700">
                     <tr>
+                      <ItCornerMenuTh layout={docGridLayout} filter={docSheetFilter} />
                       {docGridLayout.visibleColumns.map((col) => (
-                        <ItResizableTh key={col.id} col={col} layout={docGridLayout} />
+                        <ItResizableTh key={col.id} col={col} layout={docGridLayout} filter={docSheetFilter} />
                       ))}
                       <th className="w-[150px] px-3 py-2 text-right font-bold whitespace-nowrap">
                         열람 · 작업
@@ -378,12 +409,13 @@ export function It0005Screen() {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {filteredDocs.map((d) => (
+                    {filteredDocs.map((d, rowIdx) => (
                       <tr
                         key={d.docId}
                         style={{ height: `${docGridLayout.rowHeight}px` }}
                         className="hover:bg-indigo-50/30 transition-colors"
                       >
+                        <ItRowNumberTd num={rowIdx + 1} layout={docGridLayout} />
                         {docGridLayout.visibleColumns.map((col, cIdx) => {
                           const w = docGridLayout.widths[col.id] ?? col.defaultWidth;
                           const st = { width: `${w}px`, maxWidth: `${w}px` };
@@ -524,6 +556,24 @@ export function It0005Screen() {
                                     {d.checkedAt}
                                   </div>
                                 )}
+                                {resizeHandle}
+                              </td>
+                            );
+                          }
+                          const auditCell = getAuditCellDisplayValue(col.id, d);
+                          if (auditCell) {
+                            return (
+                              <td
+                                key={col.id}
+                                style={st}
+                                className={`relative px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${
+                                  auditCell.text
+                                    ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                                    : "text-slate-300"
+                                }`}
+                                title={auditCell.text || `${col.label} 정보 없음`}
+                              >
+                                {auditCell.text || "-"}
                                 {resizeHandle}
                               </td>
                             );

@@ -371,6 +371,10 @@ export type ItGlobalSearchHit = {
   snippet: string;
   status: string;
   docId: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
+  updatedAt: string;
 };
 
 export async function searchItGlobal(query: string): Promise<ItGlobalSearchHit[]> {
@@ -381,13 +385,15 @@ export async function searchItGlobal(query: string): Promise<ItGlobalSearchHit[]
 
   const [ledgerHits, docHits] = await Promise.all([
     db.$queryRaw<any[]>`
-      SELECT TOP 60 id, sheetKey, category, primaryKey, title, status, docId, remark, searchText
+      SELECT TOP 60 id, sheetKey, category, primaryKey, title, status, docId, remark, searchText,
+             createdBy, createdAt, updatedBy, updatedAt
       FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE searchText LIKE ${like} OR id LIKE ${like} OR primaryKey LIKE ${like} OR title LIKE ${like}
       ORDER BY sheetKey ASC, sortOrder ASC
     `,
     db.$queryRaw<any[]>`
-      SELECT TOP 30 docId, category, title, summary, status, author, regDate
+      SELECT TOP 30 docId, category, title, summary, status, author, regDate,
+             createdBy, createdAt, updatedBy, updatedAt
       FROM dbo.DuksanPortal_IT_Document
       WHERE title LIKE ${like} OR summary LIKE ${like} OR fullBody LIKE ${like} OR docId LIKE ${like} OR author LIKE ${like}
       ORDER BY docNo ASC
@@ -409,6 +415,10 @@ export async function searchItGlobal(query: string): Promise<ItGlobalSearchHit[]
       snippet: String(d.summary || `${d.author || ""} ${d.regDate || ""}`).slice(0, 140),
       status: String(d.status || "미확인"),
       docId: String(d.docId),
+      createdBy: d.createdBy ? String(d.createdBy) : null,
+      createdAt: fmtDateTime(d.createdAt),
+      updatedBy: d.updatedBy ? String(d.updatedBy) : null,
+      updatedAt: fmtDateTime(d.updatedAt),
     });
   }
 
@@ -427,6 +437,10 @@ export async function searchItGlobal(query: string): Promise<ItGlobalSearchHit[]
       snippet: String(l.remark || l.searchText || "").slice(0, 140),
       status: String(l.status || "미확인"),
       docId: l.docId ? String(l.docId) : null,
+      createdBy: l.createdBy ? String(l.createdBy) : null,
+      createdAt: fmtDateTime(l.createdAt),
+      updatedBy: l.updatedBy ? String(l.updatedBy) : null,
+      updatedAt: fmtDateTime(l.updatedAt),
     });
   }
 
@@ -450,7 +464,7 @@ export async function getItLedgerItems(
     SELECT
       L.id, L.sheetKey, L.sortOrder, L.category, L.subCategory, L.primaryKey, L.title,
       L.status, L.ownerName, L.checkedAt, L.docId, L.sourceLocation, L.sourceUrl,
-      L.fieldsJson, L.remark, L.updatedBy, L.updatedAt,
+      L.fieldsJson, L.remark, L.createdBy, L.createdAt, L.updatedBy, L.updatedAt,
       D.title AS docTitle
     FROM dbo.DuksanPortal_IT_LedgerItem L
     LEFT JOIN dbo.DuksanPortal_IT_Document D ON L.docId = D.docId
@@ -476,6 +490,8 @@ export async function getItLedgerItems(
       sourceUrl: r.sourceUrl ? String(r.sourceUrl) : null,
       fields: parseJsonSafe<Record<string, string>>(r.fieldsJson, {}),
       remark: r.remark ? String(r.remark) : null,
+      createdBy: r.createdBy ? String(r.createdBy) : null,
+      createdAt: fmtDateTime(r.createdAt),
       updatedBy: r.updatedBy ? String(r.updatedBy) : null,
       updatedAt: fmtDateTime(r.updatedAt),
     })),
@@ -839,7 +855,7 @@ export async function getItDocuments(): Promise<{
       docId, docNo, category, title, author, regDate, version, retention, officialDocNo,
       summary, tableCount, attachmentCount,
       CASE WHEN htmlSource IS NOT NULL AND LEN(htmlSource) > 0 THEN 1 ELSE 0 END AS hasHtmlSource,
-      status, ownerName, checkedAt, webUrl, sheetName, updatedAt
+      status, ownerName, checkedAt, webUrl, sheetName, createdBy, createdAt, updatedBy, updatedAt
     FROM dbo.DuksanPortal_IT_Document
     ORDER BY docNo ASC, docId ASC
   `;
@@ -864,6 +880,9 @@ export async function getItDocuments(): Promise<{
       checkedAt: r.checkedAt ? String(r.checkedAt) : null,
       webUrl: r.webUrl ? String(r.webUrl) : null,
       sheetName: r.sheetName ? String(r.sheetName) : null,
+      createdBy: r.createdBy ? String(r.createdBy) : null,
+      createdAt: fmtDateTime(r.createdAt),
+      updatedBy: r.updatedBy ? String(r.updatedBy) : null,
       updatedAt: fmtDateTime(r.updatedAt),
     })),
     currentUserName: user.name || user.userId,
@@ -883,14 +902,14 @@ export async function getItDocumentDetail(
       SELECT
         docId, docNo, category, title, author, regDate, version, retention, officialDocNo,
         summary, fullBody, rawTablesJson, htmlSource, tableCount, attachmentCount,
-        status, ownerName, checkedAt, webUrl, sheetName, updatedAt
+        status, ownerName, checkedAt, webUrl, sheetName, createdBy, createdAt, updatedBy, updatedAt
       FROM dbo.DuksanPortal_IT_Document
       WHERE docId = ${docId}
     `,
     db.$queryRaw<any[]>`
       SELECT id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
              status, ownerName, checkedAt, docId, sourceLocation, sourceUrl,
-             fieldsJson, remark, updatedBy, updatedAt
+             fieldsJson, remark, createdBy, createdAt, updatedBy, updatedAt
       FROM dbo.DuksanPortal_IT_LedgerItem
       WHERE sheetKey = 'ATTACHMENT' AND docId = ${docId}
       ORDER BY sortOrder ASC, id ASC
@@ -927,6 +946,9 @@ export async function getItDocumentDetail(
     checkedAt: r.checkedAt ? String(r.checkedAt) : null,
     webUrl: r.webUrl ? String(r.webUrl) : null,
     sheetName: r.sheetName ? String(r.sheetName) : null,
+    createdBy: r.createdBy ? String(r.createdBy) : null,
+    createdAt: fmtDateTime(r.createdAt),
+    updatedBy: r.updatedBy ? String(r.updatedBy) : null,
     updatedAt: fmtDateTime(r.updatedAt),
     attachments: attRows.map((a) => ({
       id: String(a.id),
@@ -944,6 +966,8 @@ export async function getItDocumentDetail(
       sourceUrl: a.sourceUrl ? String(a.sourceUrl) : null,
       fields: parseJsonSafe<Record<string, string>>(a.fieldsJson, {}),
       remark: a.remark ? String(a.remark) : null,
+      createdBy: a.createdBy ? String(a.createdBy) : null,
+      createdAt: fmtDateTime(a.createdAt),
       updatedBy: a.updatedBy ? String(a.updatedBy) : null,
       updatedAt: fmtDateTime(a.updatedAt),
     })),

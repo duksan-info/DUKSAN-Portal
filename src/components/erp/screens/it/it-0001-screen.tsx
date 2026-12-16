@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition } from "react";
+import { useEffect, useMemo, useState, useTransition } from "react";
 import {
   ShieldCheck,
   Search,
@@ -33,7 +33,15 @@ import {
   ItGridLayoutControls,
   ItResizableTh,
   ItRowResizeHandle,
+  ItFilterBanner,
+  ItCornerMenuTh,
+  ItRowNumberTd,
 } from "./it-grid-layout-controls";
+import {
+  SHEET_AUDIT_COLUMN_DEFS,
+  getAuditCellDisplayValue,
+  useSheetFilter,
+} from "@/components/ui/sheet-layout";
 
 const SEARCH_COLUMNS: ItGridColumnDef[] = [
   { id: "sheetLabel", label: "구분(대장)", defaultWidth: 130, minWidth: 90 },
@@ -41,6 +49,7 @@ const SEARCH_COLUMNS: ItGridColumnDef[] = [
   { id: "primaryKey", label: "핵심 식별자", defaultWidth: 180, minWidth: 100 },
   { id: "title", label: "제목 / 내용", defaultWidth: 380, minWidth: 160 },
   { id: "status", label: "상태", defaultWidth: 96, minWidth: 76 },
+  ...SHEET_AUDIT_COLUMN_DEFS,
 ];
 
 const CHANGELOG_COLUMNS: ItGridColumnDef[] = [
@@ -53,6 +62,7 @@ const CHANGELOG_COLUMNS: ItGridColumnDef[] = [
   { id: "afterValue", label: "변경 후", defaultWidth: 220, minWidth: 100 },
   { id: "changedBy", label: "변경자", defaultWidth: 96, minWidth: 70 },
   { id: "reason", label: "사유", defaultWidth: 190, minWidth: 90 },
+  ...SHEET_AUDIT_COLUMN_DEFS,
 ];
 
 type It0001ScreenProps = {
@@ -96,6 +106,45 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
   const [viewerDocId, setViewerDocId] = useState<string | null>(null);
   const searchGridLayout = useItGridLayout("global_search", SEARCH_COLUMNS, 42);
   const logGridLayout = useItGridLayout("changelog", CHANGELOG_COLUMNS, 34);
+
+  const searchColIds = useMemo(() => SEARCH_COLUMNS.map((c) => c.id), []);
+  const searchFilter = useSheetFilter<ItGlobalSearchHit>({
+    items: searchHits,
+    columnIds: searchColIds,
+    getCellValue: (h, colId) => {
+      if (colId === "sheetLabel") return h.sheetLabel;
+      if (colId === "id") return h.id;
+      if (colId === "primaryKey") return h.primaryKey;
+      if (colId === "title") return [h.title, h.snippet || ""].filter(Boolean).join(" ");
+      if (colId === "status") return h.status;
+      const audit = getAuditCellDisplayValue(colId, h);
+      return audit ? audit.text : "";
+    },
+  });
+
+  const logColIds = useMemo(() => CHANGELOG_COLUMNS.map((c) => c.id), []);
+  const logFilter = useSheetFilter<ItChangeLogDto>({
+    items: logs,
+    columnIds: logColIds,
+    getCellValue: (c, colId) => {
+      if (colId === "isAuto") return c.isAuto ? "자동" : "수동";
+      if (colId === "createdAt") return c.createdAt || c.changedDate;
+      if (colId === "targetSheet") return c.targetSheet;
+      if (colId === "targetId") return c.targetId;
+      if (colId === "fieldName") return c.fieldName;
+      if (colId === "beforeValue") return c.beforeValue || "";
+      if (colId === "afterValue") return c.afterValue || "";
+      if (colId === "changedBy") return c.changedBy;
+      if (colId === "reason") return c.reason || "";
+      const audit = getAuditCellDisplayValue(colId, {
+        createdAt: c.createdAt || c.changedDate,
+        createdBy: c.changedBy,
+        updatedAt: c.createdAt || c.changedDate,
+        updatedBy: c.changedBy,
+      });
+      return audit ? audit.text : "";
+    },
+  });
 
   const loadOverview = () => {
     setLoading(true);
@@ -235,21 +284,19 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
       <div className="px-4 md:px-6 bg-white border-b border-slate-200 flex items-center gap-1">
         <button
           onClick={() => setActiveTab("OVERVIEW")}
-          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "OVERVIEW"
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${activeTab === "OVERVIEW"
               ? "border-indigo-600 text-indigo-700"
               : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+            }`}
         >
           통합 대시보드
         </button>
         <button
           onClick={() => setActiveTab("SEARCH")}
-          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${
-            activeTab === "SEARCH"
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors cursor-pointer ${activeTab === "SEARCH"
               ? "border-indigo-600 text-indigo-700"
               : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+            }`}
         >
           통합 검색 결과 {searchHits.length > 0 && `(${searchHits.length})`}
         </button>
@@ -258,11 +305,10 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
             setActiveTab("CHANGELOG");
             loadLogs();
           }}
-          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1 cursor-pointer ${
-            activeTab === "CHANGELOG"
+          className={`px-3.5 py-2 text-xs font-bold border-b-2 transition-colors inline-flex items-center gap-1 cursor-pointer ${activeTab === "CHANGELOG"
               ? "border-indigo-600 text-indigo-700"
               : "border-transparent text-slate-500 hover:text-slate-800"
-          }`}
+            }`}
         >
           <History className="size-3.5" />
           변경이력 ({logs.length})
@@ -523,8 +569,9 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                 통합 검색 결과:{" "}
                 <span className="text-indigo-700">&quot;{searchQuery}&quot;</span> ({searchHits.length}건)
               </div>
-              <ItGridLayoutControls layout={searchGridLayout} />
+              <ItGridLayoutControls layout={searchGridLayout} filter={searchFilter} />
             </div>
+            <ItFilterBanner layout={searchGridLayout} filter={searchFilter} />
             {searching ? (
               <div className="py-12 text-center text-xs text-slate-500">검색 중...</div>
             ) : searchHits.length === 0 ? (
@@ -536,12 +583,13 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                 <table
                   data-sheet-managed="native"
                   className="text-xs border-collapse table-fixed"
-                  style={{ width: `${searchGridLayout.totalVisibleWidth + 160}px` }}
+                  style={{ width: `${searchGridLayout.totalVisibleWidth + 200}px` }}
                 >
                   <thead className="bg-slate-100 text-slate-700 border-b border-slate-200">
                     <tr>
+                      <ItCornerMenuTh layout={searchGridLayout} filter={searchFilter} />
                       {searchGridLayout.visibleColumns.map((col) => (
-                        <ItResizableTh key={col.id} col={col} layout={searchGridLayout} />
+                        <ItResizableTh key={col.id} col={col} layout={searchGridLayout} filter={searchFilter} />
                       ))}
                       <th className="w-[160px] px-3 py-2 text-right font-bold whitespace-nowrap">
                         이동
@@ -549,12 +597,13 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-slate-100">
-                    {searchHits.map((h) => (
+                    {searchFilter.filteredItems.map((h, rowIdx) => (
                       <tr
                         key={`${h.kind}-${h.id}`}
                         style={{ height: `${searchGridLayout.rowHeight}px` }}
                         className="hover:bg-slate-50"
                       >
+                        <ItRowNumberTd num={rowIdx + 1} layout={searchGridLayout} />
                         {searchGridLayout.visibleColumns.map((col, cIdx) => {
                           const w = searchGridLayout.widths[col.id] ?? col.defaultWidth;
                           const st = { width: `${w}px`, maxWidth: `${w}px` };
@@ -616,6 +665,23 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                               </td>
                             );
                           }
+                          const auditCell = getAuditCellDisplayValue(col.id, h);
+                          if (auditCell) {
+                            return (
+                              <td
+                                key={col.id}
+                                style={st}
+                                className={`relative px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${auditCell.text
+                                    ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                                    : "text-slate-300"
+                                  }`}
+                                title={auditCell.text || `${col.label} 정보 없음`}
+                              >
+                                {auditCell.text || "-"}
+                                {resizeHandle}
+                              </td>
+                            );
+                          }
                           return (
                             <td
                               key={col.id}
@@ -623,9 +689,8 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                               className="relative px-3 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100"
                             >
                               <span
-                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${
-                                  IT_STATUS_STYLE[h.status] || IT_STATUS_STYLE["미확인"]
-                                }`}
+                                className={`px-2 py-0.5 rounded-full text-[11px] font-semibold border ${IT_STATUS_STYLE[h.status] || IT_STATUS_STYLE["미확인"]
+                                  }`}
                               >
                                 {h.status}
                               </span>
@@ -708,7 +773,7 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                 </button>
               </div>
               <div className="flex items-center gap-2">
-                <ItGridLayoutControls layout={logGridLayout} />
+                <ItGridLayoutControls layout={logGridLayout} filter={logFilter} />
                 <button
                   onClick={() => setIsManualModalOpen(true)}
                   className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 cursor-pointer"
@@ -717,26 +782,29 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                 </button>
               </div>
             </div>
+            <ItFilterBanner layout={logGridLayout} filter={logFilter} />
             <div className="overflow-x-auto rounded-b-xl">
               <table
                 data-sheet-managed="native"
                 className="text-xs border-collapse table-fixed"
-                style={{ width: `${logGridLayout.totalVisibleWidth}px` }}
+                style={{ width: `${logGridLayout.totalVisibleWidth + 40}px` }}
               >
                 <thead className="bg-slate-100 text-slate-700 border-b border-slate-200">
                   <tr>
+                    <ItCornerMenuTh layout={logGridLayout} filter={logFilter} />
                     {logGridLayout.visibleColumns.map((col) => (
-                      <ItResizableTh key={col.id} col={col} layout={logGridLayout} />
+                      <ItResizableTh key={col.id} col={col} layout={logGridLayout} filter={logFilter} />
                     ))}
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-100">
-                  {logs.map((c) => (
+                  {logFilter.filteredItems.map((c, rowIdx) => (
                     <tr
                       key={c.id}
                       style={{ height: `${logGridLayout.rowHeight}px` }}
                       className="hover:bg-slate-50"
                     >
+                      <ItRowNumberTd num={rowIdx + 1} layout={logGridLayout} />
                       {logGridLayout.visibleColumns.map((col, cIdx) => {
                         const w = logGridLayout.widths[col.id] ?? col.defaultWidth;
                         const st = { width: `${w}px`, maxWidth: `${w}px` };
@@ -751,11 +819,10 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                               className="relative px-3 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100"
                             >
                               <span
-                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                                  c.isAuto
+                                className={`px-1.5 py-0.5 rounded text-[10px] font-bold ${c.isAuto
                                     ? "bg-indigo-50 text-indigo-700"
                                     : "bg-amber-50 text-amber-700"
-                                }`}
+                                  }`}
                               >
                                 {c.isAuto ? "자동" : "수동"}
                               </span>
@@ -845,6 +912,28 @@ export function It0001Screen({ onOpenScreen }: It0001ScreenProps) {
                               className="relative px-3 py-1 text-slate-600 whitespace-nowrap overflow-hidden text-ellipsis border-r border-slate-100"
                             >
                               {c.changedBy}
+                              {resizeHandle}
+                            </td>
+                          );
+                        }
+                        const auditCell = getAuditCellDisplayValue(col.id, {
+                          createdAt: c.createdAt || c.changedDate,
+                          createdBy: c.changedBy,
+                          updatedAt: c.createdAt || c.changedDate,
+                          updatedBy: c.changedBy,
+                        });
+                        if (auditCell) {
+                          return (
+                            <td
+                              key={col.id}
+                              style={st}
+                              className={`relative px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${auditCell.text
+                                  ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                                  : "text-slate-300"
+                                }`}
+                              title={auditCell.text || `${col.label} 정보 없음`}
+                            >
+                              {auditCell.text || "-"}
                               {resizeHandle}
                             </td>
                           );

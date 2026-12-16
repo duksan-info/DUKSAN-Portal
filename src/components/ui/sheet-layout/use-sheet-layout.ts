@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { SHEET_AUDIT_COL_ID_SET } from "./audit-columns";
 
 export type SheetColumnDef = {
   id: string;
@@ -74,8 +75,10 @@ export function useSheetLayout(
       const raw = localStorage.getItem(fullKey);
       if (raw) {
         const parsed = JSON.parse(raw) as Partial<PersistedSheetLayout>;
+        const knownSavedIds = new Set<string>();
         if (Array.isArray(parsed.order)) {
           const kept = parsed.order.filter((id) => validIds.has(id));
+          kept.forEach((id) => knownSavedIds.add(id));
           const missing = defaultOrder.filter((id) => !kept.includes(id));
           nextOrder = [...kept, ...missing];
         }
@@ -89,8 +92,13 @@ export function useSheetLayout(
         }
         if (Array.isArray(parsed.hidden)) {
           const filtered = parsed.hidden.filter((id) => validIds.has(id));
-          if (filtered.length < defaultOrder.length) {
-            nextHidden = filtered;
+          // 기존에 저장된 레이아웃에 없던 신규 defaultVisible:false 컬럼(예: 4개 감사 컬럼)은 기본 숨김 유지
+          const newlyAddedDefaultHidden = defaultHidden.filter(
+            (id) => knownSavedIds.size > 0 && !knownSavedIds.has(id) && !filtered.includes(id)
+          );
+          const mergedHidden = [...filtered, ...newlyAddedDefaultHidden];
+          if (mergedHidden.length < defaultOrder.length) {
+            nextHidden = mergedHidden;
           }
         }
         if (typeof parsed.rowHeight === "number" && parsed.rowHeight >= 22 && parsed.rowHeight <= 120) {
@@ -154,6 +162,30 @@ export function useSheetLayout(
   const showAllColumns = useCallback(() => {
     setHidden([]);
   }, []);
+
+  const auditColIds = useMemo(
+    () => columns.filter((c) => SHEET_AUDIT_COL_ID_SET.has(c.id)).map((c) => c.id),
+    [columns]
+  );
+
+  const hasAuditColumns = auditColIds.length > 0;
+
+  const allAuditColumnsVisible = useMemo(
+    () => hasAuditColumns && auditColIds.every((id) => !hiddenSet.has(id)),
+    [hasAuditColumns, auditColIds, hiddenSet]
+  );
+
+  const toggleAuditColumns = useCallback(() => {
+    if (auditColIds.length === 0) return;
+    setHidden((prev) => {
+      const allVisibleNow = auditColIds.every((id) => !prev.includes(id));
+      if (allVisibleNow) {
+        const next = Array.from(new Set([...prev, ...auditColIds]));
+        return next.length < columns.length ? next : prev;
+      }
+      return prev.filter((id) => !SHEET_AUDIT_COL_ID_SET.has(id));
+    });
+  }, [auditColIds, columns.length]);
 
   const moveColumn = useCallback((fromId: string, toId: string) => {
     if (!fromId || !toId || fromId === toId) return;
@@ -292,6 +324,9 @@ export function useSheetLayout(
     setRowHeight,
     toggleColumnVisible,
     showAllColumns,
+    hasAuditColumns,
+    allAuditColumnsVisible,
+    toggleAuditColumns,
     moveColumn,
     stepColumn,
     resetColumnWidth,

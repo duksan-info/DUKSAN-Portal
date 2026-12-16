@@ -16,6 +16,7 @@ export type GlobalServiceAccessRow = {
   canAccessWms: boolean;
   configured: boolean;
   remark: string;
+  createdAt: string | null;
   updatedBy: string | null;
   updatedAt: string | null;
 };
@@ -303,10 +304,11 @@ export async function getGlobalServiceAccessData(): Promise<{
           canAccessBi: boolean | number;
           canAccessWms: boolean | number;
           remark: string | null;
+          createdAt: Date | null;
           updatedBy: string | null;
           updatedAt: Date | null;
         }>
-      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy], [updatedAt] FROM dbo.DuksanPortal_GlobalServiceAccess`,
+      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [createdAt], [updatedBy], [updatedAt] FROM dbo.DuksanPortal_GlobalServiceAccess`,
       db.userGroupAssignment.findMany({
         select: {
           userId: true,
@@ -352,6 +354,7 @@ export async function getGlobalServiceAccessData(): Promise<{
         canAccessWms: rec ? Boolean(rec.canAccessWms) : isSuperAdmin,
         configured: Boolean(rec),
         remark: rec?.remark || "",
+        createdAt: rec?.createdAt ? new Date(rec.createdAt).toISOString() : null,
         updatedBy: rec?.updatedBy || null,
         updatedAt: rec?.updatedAt ? new Date(rec.updatedAt).toISOString() : null,
       });
@@ -373,6 +376,7 @@ export async function getGlobalServiceAccessData(): Promise<{
         canAccessWms: Boolean(r.canAccessWms),
         configured: true,
         remark: r.remark || "",
+        createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
         updatedBy: r.updatedBy || null,
         updatedAt: r.updatedAt ? new Date(r.updatedAt).toISOString() : null,
       });

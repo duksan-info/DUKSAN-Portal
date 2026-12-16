@@ -41,7 +41,17 @@ import {
   ItGridLayoutControls,
   ItResizableTh,
   ItRowResizeHandle,
+  ItFilterBanner,
+  ItCornerMenuTh,
+  ItRowNumberTd,
 } from "./it-grid-layout-controls";
+import {
+  SHEET_AUDIT_COLUMN_DEFS,
+  SHEET_AUDIT_CSV_HEADERS,
+  getAuditCellDisplayValue,
+  getAuditCsvValues,
+  useSheetFilter,
+} from "@/components/ui/sheet-layout";
 
 type ItLedgerPanelProps = {
   sheetKey: ItSheetKey;
@@ -146,7 +156,7 @@ export function ItLedgerPanel({
     return counts;
   }, [items]);
 
-  const filteredItems = useMemo(() => {
+  const baseFilteredItems = useMemo(() => {
     const q = search.trim().toLowerCase();
     return items.filter((it) => {
       if (statusFilter !== "ALL") {
@@ -174,13 +184,6 @@ export function ItLedgerPanel({
     });
   }, [items, search, statusFilter, categoryFilter, externalFilterFn]);
 
-  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
-  const safePage = Math.min(page, totalPages);
-  const pagedItems = useMemo(
-    () => filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
-    [filteredItems, safePage]
-  );
-
   const gridColumns = useMemo<ItGridColumnDef[]>(() => {
     const cols: ItGridColumnDef[] = [
       { id: "__id", label: "관리ID", defaultWidth: 105, minWidth: 80, defaultVisible: true },
@@ -198,12 +201,44 @@ export function ItLedgerPanel({
     cols.push(
       { id: "__status", label: "관리상태", defaultWidth: 96, minWidth: 76, defaultVisible: true },
       { id: "__owner", label: "담당/확인일", defaultWidth: 112, minWidth: 84, defaultVisible: true },
-      { id: "__source", label: "원문", defaultWidth: 96, minWidth: 72, defaultVisible: true }
+      { id: "__source", label: "원문", defaultWidth: 96, minWidth: 72, defaultVisible: true },
+      ...SHEET_AUDIT_COLUMN_DEFS
     );
     return cols;
   }, [meta.fields]);
 
   const gridLayout = useItGridLayout(`ledger:${sheetKey}`, gridColumns, 36);
+
+  const ledgerColumnIds = useMemo(() => gridColumns.map((c) => c.id), [gridColumns]);
+  const sheetFilter = useSheetFilter<ItLedgerItemDto>({
+    items: baseFilteredItems,
+    columnIds: ledgerColumnIds,
+    getCellValue: (it, colId) => {
+      if (colId === "__id") return it.id;
+      if (colId === "__status") return it.status || "";
+      if (colId === "__owner") return [it.ownerName || "", it.checkedAt || ""].filter(Boolean).join(" ");
+      if (colId === "__source") return it.docId || "";
+      const audit = getAuditCellDisplayValue(colId, it);
+      if (audit) return audit.text;
+      if (colId.startsWith("field:")) {
+        return it.fields[colId.slice(6)] ?? "";
+      }
+      return "";
+    },
+  });
+
+  useEffect(() => {
+    sheetFilter.clearAllFilters();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sheetKey]);
+
+  const filteredItems = sheetFilter.filteredItems;
+  const totalPages = Math.max(1, Math.ceil(filteredItems.length / PAGE_SIZE));
+  const safePage = Math.min(page, totalPages);
+  const pagedItems = useMemo(
+    () => filteredItems.slice((safePage - 1) * PAGE_SIZE, safePage * PAGE_SIZE),
+    [filteredItems, safePage]
+  );
 
   const fieldMetaMap = useMemo(() => {
     const m = new Map<string, (typeof meta.fields)[number]>();
@@ -323,6 +358,7 @@ export function ItLedgerPanel({
       "담당자",
       "확인일",
       "문서ID",
+      ...SHEET_AUDIT_CSV_HEADERS,
     ];
     const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
     const lines = [headers.map(esc).join(",")];
@@ -334,6 +370,7 @@ export function ItLedgerPanel({
         it.ownerName || "",
         it.checkedAt || "",
         it.docId || "",
+        ...getAuditCsvValues(it),
       ];
       lines.push(row.map(esc).join(","));
     }
@@ -550,7 +587,7 @@ export function ItLedgerPanel({
         </div>
 
         <div className="flex items-center gap-1.5 shrink-0">
-          <ItGridLayoutControls layout={gridLayout} />
+          <ItGridLayoutControls layout={gridLayout} filter={sheetFilter} />
           <button
             onClick={loadItems}
             disabled={loading || isPending}
@@ -574,6 +611,8 @@ export function ItLedgerPanel({
         </div>
       </div>
 
+      <ItFilterBanner layout={gridLayout} filter={sheetFilter} />
+
       {/* Table */}
       <div className="flex-1 min-h-0 overflow-auto bg-white">
         {error ? (
@@ -594,10 +633,11 @@ export function ItLedgerPanel({
           <table
             data-sheet-managed="native"
             className="text-xs border-collapse table-fixed"
-            style={{ width: `${gridLayout.totalVisibleWidth + 132}px` }}
+            style={{ width: `${gridLayout.totalVisibleWidth + 172}px` }}
           >
             <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs border-b border-slate-200 text-slate-700">
               <tr>
+                <ItCornerMenuTh layout={gridLayout} filter={sheetFilter} onExportCsv={handleExportCsv} />
                 <th className="w-9 px-2 py-2 text-center border-r border-slate-200/80">
                   <input
                     type="checkbox"
@@ -607,13 +647,13 @@ export function ItLedgerPanel({
                   />
                 </th>
                 {gridLayout.visibleColumns.map((col) => (
-                  <ItResizableTh key={col.id} col={col} layout={gridLayout} />
+                  <ItResizableTh key={col.id} col={col} layout={gridLayout} filter={sheetFilter} />
                 ))}
                 <th className="w-24 px-2.5 py-2 text-right font-bold whitespace-nowrap">작업</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {pagedItems.map((it) => {
+              {pagedItems.map((it, rowIdx) => {
                 const isSelected = selectedIds.has(it.id);
                 const contractDDay =
                   sheetKey === "CONTRACT" ? calcContractDDay(it.fields["종료일"]) : null;
@@ -625,6 +665,7 @@ export function ItLedgerPanel({
                       isSelected ? "bg-indigo-50/60" : "hover:bg-slate-50/90"
                     }`}
                   >
+                    <ItRowNumberTd num={(safePage - 1) * PAGE_SIZE + rowIdx + 1} layout={gridLayout} />
                     <td className="relative px-2 py-1 text-center border-r border-slate-100">
                       <input
                         type="checkbox"
@@ -720,6 +761,24 @@ export function ItLedgerPanel({
                                 </a>
                               )}
                             </div>
+                          </td>
+                        );
+                      }
+
+                      const auditCell = getAuditCellDisplayValue(col.id, it);
+                      if (auditCell) {
+                        return (
+                          <td
+                            key={col.id}
+                            style={cellStyle}
+                            className={`px-2.5 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${
+                              auditCell.text
+                                ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                                : "text-slate-300"
+                            }`}
+                            title={auditCell.text || `${col.label} 정보 없음`}
+                          >
+                            {auditCell.text || "-"}
                           </td>
                         );
                       }

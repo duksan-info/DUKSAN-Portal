@@ -27,13 +27,24 @@ import {
   ItGridLayoutControls,
   ItResizableTh,
   ItRowResizeHandle,
+  ItFilterBanner,
+  ItCornerMenuTh,
+  ItRowNumberTd,
 } from "./it-grid-layout-controls";
+import {
+  SHEET_AUDIT_COLUMN_DEFS,
+  SHEET_AUDIT_CSV_HEADERS,
+  getAuditCellDisplayValue,
+  getAuditCsvValues,
+  useSheetFilter,
+} from "@/components/ui/sheet-layout";
 
 const PHONE_070_COLUMNS: ItGridColumnDef[] = [
   { id: "number", label: "070 번호", defaultWidth: 165, minWidth: 120 },
   { id: "status", label: "상태", defaultWidth: 115, minWidth: 80 },
   { id: "exts", label: "연결 내선", defaultWidth: 115, minWidth: 75 },
   { id: "detail", label: "사용자 / 보류 사유", defaultWidth: 360, minWidth: 130 },
+  ...SHEET_AUDIT_COLUMN_DEFS,
 ];
 
 export function It070ManagerPanel() {
@@ -82,7 +93,7 @@ export function It070ManagerPanel() {
     loadData();
   }, []);
 
-  const filtered = useMemo(() => {
+  const baseFiltered = useMemo(() => {
     const q = search.trim().toLowerCase();
     return phoneRows.filter((r) => {
       if (statusFilter === "빈 번호" && r.status !== "빈 번호") return false;
@@ -98,6 +109,21 @@ export function It070ManagerPanel() {
       );
     });
   }, [phoneRows, statusFilter, search]);
+
+  const phoneColIds = useMemo(() => PHONE_070_COLUMNS.map((c) => c.id), []);
+  const phoneFilter = useSheetFilter<PhonePoolRowDto>({
+    items: baseFiltered,
+    columnIds: phoneColIds,
+    getCellValue: (r, colId) => {
+      if (colId === "number") return r.number;
+      if (colId === "status") return r.status;
+      if (colId === "exts") return r.exts;
+      if (colId === "detail") return r.detail;
+      const audit = getAuditCellDisplayValue(colId, r);
+      return audit ? audit.text : "";
+    },
+  });
+  const filtered = phoneFilter.filteredItems;
 
   const toggleSelect = (num: string) => {
     setSelectedNumbers((prev) => {
@@ -172,9 +198,9 @@ export function It070ManagerPanel() {
 
   const handleExport070List = () => {
     const esc = (v: string) => `"${String(v ?? "").replace(/"/g, '""')}"`;
-    const lines = [["070 번호", "상태", "내선", "이름 / 보류 사유"].map(esc).join(",")];
-    for (const r of phoneRows) {
-      lines.push([r.number, r.status, r.exts, r.detail].map(esc).join(","));
+    const lines = [["070 번호", "상태", "내선", "이름 / 보류 사유", ...SHEET_AUDIT_CSV_HEADERS].map(esc).join(",")];
+    for (const r of filtered) {
+      lines.push([r.number, r.status, r.exts, r.detail, ...getAuditCsvValues(r)].map(esc).join(","));
     }
     downloadCsv(`DUKSAN_Portal_070번호목록_${new Date().toISOString().slice(0, 10)}.csv`, lines.join("\r\n"));
   };
@@ -265,8 +291,8 @@ export function It070ManagerPanel() {
               key={k}
               onClick={() => setStatusFilter(k)}
               className={`px-2.5 py-1 rounded-full border font-semibold cursor-pointer ${statusFilter === k
-                  ? "bg-indigo-600 text-white border-indigo-600"
-                  : "bg-white text-slate-700 border-slate-200"
+                ? "bg-indigo-600 text-white border-indigo-600"
+                : "bg-white text-slate-700 border-slate-200"
                 }`}
             >
               {k === "ALL" ? `전체 (${phoneRows.length})` : k}
@@ -284,7 +310,7 @@ export function It070ManagerPanel() {
               className="w-full pl-8 pr-3 py-1 text-xs border border-slate-300 rounded-lg"
             />
           </div>
-          <ItGridLayoutControls layout={gridLayout} />
+          <ItGridLayoutControls layout={gridLayout} filter={phoneFilter} />
           <button
             onClick={loadData}
             className="p-1.5 rounded-lg border border-slate-300 text-slate-600 hover:bg-slate-50 cursor-pointer"
@@ -294,6 +320,8 @@ export function It070ManagerPanel() {
         </div>
       </div>
 
+      <ItFilterBanner layout={gridLayout} filter={phoneFilter} />
+
       {/* 070 Table */}
       <div className="flex-1 min-h-0 overflow-auto">
         {loading ? (
@@ -302,19 +330,20 @@ export function It070ManagerPanel() {
           <table
             data-sheet-managed="native"
             className="text-xs border-collapse table-fixed"
-            style={{ width: `${gridLayout.totalVisibleWidth + 132}px` }}
+            style={{ width: `${gridLayout.totalVisibleWidth + 172}px` }}
           >
             <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-slate-700">
               <tr>
+                <ItCornerMenuTh layout={gridLayout} filter={phoneFilter} onExportCsv={handleExport070List} />
                 <th className="w-10 px-2 py-2 text-center border-r border-slate-200/80">선택</th>
                 {gridLayout.visibleColumns.map((col) => (
-                  <ItResizableTh key={col.id} col={col} layout={gridLayout} />
+                  <ItResizableTh key={col.id} col={col} layout={gridLayout} filter={phoneFilter} />
                 ))}
                 <th className="w-24 px-3 py-2 text-right font-bold whitespace-nowrap">번호 수정</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filtered.map((r) => {
+              {filtered.map((r, rowIdx) => {
                 const linkedPerson = r.exts
                   ? people.find((p) => String(p.ext) === r.exts.split(",")[0].trim())
                   : undefined;
@@ -324,6 +353,7 @@ export function It070ManagerPanel() {
                     style={{ height: `${gridLayout.rowHeight}px` }}
                     className="hover:bg-slate-50"
                   >
+                    <ItRowNumberTd num={rowIdx + 1} layout={gridLayout} />
                     <td className="relative px-2 py-1 text-center border-r border-slate-100">
                       <input
                         type="checkbox"
@@ -349,10 +379,10 @@ export function It070ManagerPanel() {
                           <td key={col.id} style={st} className="px-3 py-1 whitespace-nowrap overflow-hidden border-r border-slate-100">
                             <span
                               className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${r.status === "빈 번호"
-                                  ? "bg-emerald-50 text-emerald-700 border-emerald-200"
-                                  : r.isShared || r.isReserved
-                                    ? "bg-amber-50 text-amber-800 border-amber-200"
-                                    : "bg-slate-100 text-slate-700 border-slate-200"
+                                ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                                : r.isShared || r.isReserved
+                                  ? "bg-amber-50 text-amber-800 border-amber-200"
+                                  : "bg-slate-100 text-slate-700 border-slate-200"
                                 }`}
                             >
                               {r.status}
@@ -364,6 +394,22 @@ export function It070ManagerPanel() {
                         return (
                           <td key={col.id} style={st} className="px-3 py-1 font-mono text-indigo-700 font-semibold overflow-hidden text-ellipsis whitespace-nowrap border-r border-slate-100">
                             {r.exts || "-"}
+                          </td>
+                        );
+                      }
+                      const auditCell = getAuditCellDisplayValue(col.id, r);
+                      if (auditCell) {
+                        return (
+                          <td
+                            key={col.id}
+                            style={st}
+                            className={`px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${auditCell.text
+                                ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                                : "text-slate-300"
+                              }`}
+                            title={auditCell.text || `${col.label} 정보 없음`}
+                          >
+                            {auditCell.text || "-"}
                           </td>
                         );
                       }

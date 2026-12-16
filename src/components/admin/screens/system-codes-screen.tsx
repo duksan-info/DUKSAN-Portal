@@ -20,6 +20,7 @@ import {
   type SysCodeMinorDTO,
 } from "@/app/actions/system-codes";
 import { showConfirm } from "@/components/ui/confirm-modal";
+import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
 
 type DraftMajor = SysCodeMajorDTO & { isNew?: boolean };
 type DraftMinor = SysCodeMinorDTO & { isNew?: boolean };
@@ -585,6 +586,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                     return (
                       <tr
                         key={mj.majorCode}
+                        {...getAuditRowDataAttrs(mj)}
                         onClick={() => setSelectedMajorCode(mj.majorCode)}
                         className={`divide-x divide-slate-200 cursor-pointer transition-colors ${
                           isSelected
@@ -773,6 +775,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                     return (
                       <tr
                         key={mn.id}
+                        {...getAuditRowDataAttrs(mn)}
                         className={`divide-x divide-slate-200 transition-colors ${
                           isRowDirty
                             ? "bg-amber-50/70"

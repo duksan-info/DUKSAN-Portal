@@ -218,7 +218,7 @@ export function Stdcost0013Screen() {
     );
     lines.push("");
     lines.push(
-      "No,품명,품번,규격,단위,입고수량,외화단가,외화금액,원화단가(물품대),원화금액(물품대),원화금액(비용계산),부대비용포함단가(원),부대비용가산율(%),표준원가등록단가(원),재고계정,B/L No,수입신고번호",
+      "No,품명,품번,규격,단위,입고수량,외화단가,외화금액,원화단가(물품대),원화금액(물품대),원화금액(비용계산),부대비용포함단가(원),부대비용가산율(%),표준원가등록단가(원),재고계정,B/L No,수입신고번호,최초입력시간,최초 입력자,최종수정시간,최종수정자",
     );
     for (const r of data.sheetRows) {
       lines.push(
@@ -240,12 +240,16 @@ export function Stdcost0013Screen() {
           `"${r.accName}"`,
           `"${r.blNo}"`,
           `"${r.permitNo}"`,
+          "",
+          "",
+          "",
+          "",
         ].join(","),
       );
     }
     lines.push("");
     lines.push(
-      "No,비용그룹,비용항목,비용거래처,총비용금액,금회비용금액,정산항목,전표번호,통화,적요",
+      "No,비용그룹,비용항목,비용거래처,총비용금액,금회비용금액,정산항목,전표번호,통화,적요,최초입력시간,최초 입력자,최종수정시간,최종수정자",
     );
     for (const c of data.costDivItems) {
       lines.push(
@@ -260,6 +264,10 @@ export function Stdcost0013Screen() {
           `"${c.slipId}"`,
           c.currName,
           `"${c.remark.replace(/"/g, '""')}"`,
+          "",
+          "",
+          "",
+          "",
         ].join(","),
       );
     }

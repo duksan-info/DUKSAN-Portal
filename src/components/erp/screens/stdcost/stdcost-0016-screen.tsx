@@ -205,6 +205,10 @@ export function Stdcost0016Screen() {
       "자재투입",
       "입고여부",
       "비고",
+      "최초입력시간",
+      "최초 입력자",
+      "최종수정시간",
+      "최종수정자",
     ];
     const csvLines = [
       headers.join(","),
@@ -244,6 +248,10 @@ export function Stdcost0016Screen() {
           r.isMatInput ? "Y" : "N",
           r.isGoodIn ? "Y" : "N",
           `"${r.remark.replace(/"/g, '""')}"`,
+          "",
+          "",
+          "",
+          "",
         ].join(",")
       ),
     ];
@@ -636,11 +644,10 @@ export function Stdcost0016Screen() {
           <button
             type="button"
             onClick={() => setViewMode("INTEGRATED")}
-            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-              viewMode === "INTEGRATED"
+            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${viewMode === "INTEGRATED"
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
+              }`}
           >
             <Layers className="w-3 h-3" />
             <span>가동율+생산실적 통합 ({rows.length})</span>
@@ -648,11 +655,10 @@ export function Stdcost0016Screen() {
           <button
             type="button"
             onClick={() => setViewMode("OPER_TIME")}
-            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-              viewMode === "OPER_TIME"
+            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${viewMode === "OPER_TIME"
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
+              }`}
           >
             <Clock className="w-3 h-3" />
             <span>작업시간·가동율 상세</span>
@@ -660,11 +666,10 @@ export function Stdcost0016Screen() {
           <button
             type="button"
             onClick={() => setViewMode("PHARM_STATUS")}
-            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-              viewMode === "PHARM_STATUS"
+            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${viewMode === "PHARM_STATUS"
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
+              }`}
           >
             <FlaskConical className="w-3 h-3" />
             <span>시험·입고승인 상태 (Status2)</span>
@@ -672,11 +677,10 @@ export function Stdcost0016Screen() {
           <button
             type="button"
             onClick={() => setViewMode("WORKCENTER_SUMMARY")}
-            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${
-              viewMode === "WORKCENTER_SUMMARY"
+            className={`h-6 px-2 rounded text-[11px] font-semibold flex items-center gap-1 cursor-pointer transition-colors ${viewMode === "WORKCENTER_SUMMARY"
                 ? "bg-indigo-600 text-white"
                 : "bg-slate-100 text-slate-600 hover:bg-slate-200"
-            }`}
+              }`}
           >
             <Factory className="w-3 h-3" />
             <span>워크센터별 가동율 집계 ({wcSummaries.length})</span>
@@ -947,8 +951,8 @@ export function Stdcost0016Screen() {
                   <td className="py-1 px-1 text-right">
                     {totalSummary && totalSummary.sumOkQty > 0
                       ? (
-                          totalSummary.sumProcHour / totalSummary.sumOkQty
-                        ).toFixed(4)
+                        totalSummary.sumProcHour / totalSummary.sumOkQty
+                      ).toFixed(4)
                       : "0.0000"}
                   </td>
                 </tr>
@@ -962,13 +966,12 @@ export function Stdcost0016Screen() {
                     <tr
                       key={r.workReportSeq}
                       onClick={() => setActiveRow(r)}
-                      className={`cursor-pointer transition-colors ${
-                        isActive
+                      className={`cursor-pointer transition-colors ${isActive
                           ? "bg-indigo-50/90"
                           : isSelected
                             ? "bg-emerald-50/50"
                             : "hover:bg-slate-50"
-                      }`}
+                        }`}
                     >
                       <td
                         className="py-1 px-1 text-center border-r border-slate-100"
@@ -1113,9 +1116,8 @@ export function Stdcost0016Screen() {
                     <tr
                       key={r.workReportSeq}
                       onClick={() => setActiveRow(r)}
-                      className={`cursor-pointer transition-colors ${
-                        isActive ? "bg-indigo-50/90" : "hover:bg-slate-50"
-                      }`}
+                      className={`cursor-pointer transition-colors ${isActive ? "bg-indigo-50/90" : "hover:bg-slate-50"
+                        }`}
                     >
                       <td className="py-1 px-1 text-center text-slate-500 border-r border-slate-100">
                         {r.idxNo + 1}
@@ -1146,13 +1148,12 @@ export function Stdcost0016Screen() {
                       </td>
                       <td className="py-1 px-1 text-center border-r border-slate-100">
                         <span
-                          className={`px-1.5 py-0.2 rounded font-semibold text-[10px] ${
-                            r.testStatusName === "합격"
+                          className={`px-1.5 py-0.2 rounded font-semibold text-[10px] ${r.testStatusName === "합격"
                               ? "bg-emerald-100 text-emerald-800"
                               : r.testStatusName === "시험의뢰"
                                 ? "bg-amber-100 text-amber-800"
                                 : "bg-slate-100 text-slate-600"
-                          }`}
+                            }`}
                         >
                           {r.testStatusName}
                         </span>
@@ -1347,13 +1348,12 @@ export function Stdcost0016Screen() {
                       <tr
                         key={r.workReportSeq}
                         onClick={() => setActiveRow(r)}
-                        className={`cursor-pointer transition-colors ${
-                          isActive
+                        className={`cursor-pointer transition-colors ${isActive
                             ? "bg-indigo-50/90"
                             : isSelected
                               ? "bg-emerald-50/50"
                               : "hover:bg-slate-50"
-                        }`}
+                          }`}
                       >
                         <td
                           className="py-1 px-1 text-center border-r border-slate-100"
@@ -1437,13 +1437,12 @@ export function Stdcost0016Screen() {
                         </td>
                         <td className="py-1 px-1 text-center">
                           <span
-                            className={`px-1 py-0.2 rounded font-semibold text-[10px] ${
-                              r.testStatusName === "합격"
+                            className={`px-1 py-0.2 rounded font-semibold text-[10px] ${r.testStatusName === "합격"
                                 ? "bg-emerald-100 text-emerald-800"
                                 : r.testStatusName === "시험의뢰"
                                   ? "bg-amber-100 text-amber-800"
                                   : "bg-slate-100 text-slate-600"
-                            }`}
+                              }`}
                           >
                             {r.testStatusName}
                           </span>

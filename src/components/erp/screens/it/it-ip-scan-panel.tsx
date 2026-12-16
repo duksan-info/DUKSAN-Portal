@@ -27,7 +27,15 @@ import {
   ItGridLayoutControls,
   ItResizableTh,
   ItRowResizeHandle,
+  ItFilterBanner,
+  ItCornerMenuTh,
+  ItRowNumberTd,
 } from "./it-grid-layout-controls";
+import {
+  SHEET_AUDIT_COLUMN_DEFS,
+  getAuditCellDisplayValue,
+  useSheetFilter,
+} from "@/components/ui/sheet-layout";
 
 const SCAN_COLUMNS: ItGridColumnDef[] = [
   { id: "ip", label: "IP 주소", defaultWidth: 135, minWidth: 100 },
@@ -37,6 +45,7 @@ const SCAN_COLUMNS: ItGridColumnDef[] = [
   { id: "mac", label: "MAC 주소", defaultWidth: 150, minWidth: 100 },
   { id: "host", label: "호스트명", defaultWidth: 170, minWidth: 90 },
   { id: "lastSeen", label: "최근 감지", defaultWidth: 150, minWidth: 100 },
+  ...SHEET_AUDIT_COLUMN_DEFS,
 ];
 
 export function ItIpScanPanel() {
@@ -194,7 +203,7 @@ export function ItIpScanPanel() {
     });
   };
 
-  const filteredRows = useMemo(() => {
+  const baseFilteredRows = useMemo(() => {
     const q = search.trim().toLowerCase();
     return rows.filter((r) => {
       if (filterState !== "ALL" && r.state !== filterState) return false;
@@ -208,6 +217,24 @@ export function ItIpScanPanel() {
       );
     });
   }, [rows, filterState, search]);
+
+  const scanColIds = useMemo(() => SCAN_COLUMNS.map((c) => c.id), []);
+  const scanFilter = useSheetFilter<IpScanRowDto>({
+    items: baseFilteredRows,
+    columnIds: scanColIds,
+    getCellValue: (r, colId) => {
+      if (colId === "ip") return r.ip;
+      if (colId === "state") return r.stateLabel;
+      if (colId === "ledger") return [r.ledgerId || "", r.ledgerInfo || ""].filter(Boolean).join(" ");
+      if (colId === "by") return r.by || "";
+      if (colId === "mac") return r.mac || "";
+      if (colId === "host") return r.host || "";
+      if (colId === "lastSeen") return r.lastSeen || "";
+      const audit = getAuditCellDisplayValue(colId, r);
+      return audit ? audit.text : "";
+    },
+  });
+  const filteredRows = scanFilter.filteredItems;
 
   return (
     <div className="flex flex-col h-full min-h-0 bg-white">
@@ -365,9 +392,11 @@ export function ItIpScanPanel() {
               className="w-full pl-8 pr-3 py-1 text-xs border border-slate-300 rounded-lg"
             />
           </div>
-          <ItGridLayoutControls layout={gridLayout} />
+          <ItGridLayoutControls layout={gridLayout} filter={scanFilter} />
         </div>
       </div>
+
+      <ItFilterBanner layout={gridLayout} filter={scanFilter} />
 
       {/* Scan Matrix Table */}
       <div className="flex-1 min-h-0 overflow-auto">
@@ -377,18 +406,19 @@ export function ItIpScanPanel() {
           <table
             data-sheet-managed="native"
             className="text-xs border-collapse table-fixed"
-            style={{ width: `${gridLayout.totalVisibleWidth + 140}px` }}
+            style={{ width: `${gridLayout.totalVisibleWidth + 180}px` }}
           >
             <thead className="sticky top-0 z-10 bg-slate-100 border-b border-slate-200 text-slate-700">
               <tr>
+                <ItCornerMenuTh layout={gridLayout} filter={scanFilter} />
                 {gridLayout.visibleColumns.map((col) => (
-                  <ItResizableTh key={col.id} col={col} layout={gridLayout} />
+                  <ItResizableTh key={col.id} col={col} layout={gridLayout} filter={scanFilter} />
                 ))}
                 <th className="w-36 px-3 py-2 text-right font-bold whitespace-nowrap">작업</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
-              {filteredRows.map((r) => (
+              {filteredRows.map((r, rowIdx) => (
                 <tr
                   key={r.ip}
                   style={{ height: `${gridLayout.rowHeight}px` }}
@@ -400,6 +430,7 @@ export function ItIpScanPanel() {
                       : "hover:bg-emerald-50/30"
                   }
                 >
+                  <ItRowNumberTd num={rowIdx + 1} layout={gridLayout} />
                   {gridLayout.visibleColumns.map((col, cIdx) => {
                     const w = gridLayout.widths[col.id] ?? col.defaultWidth;
                     const st = { width: `${w}px`, maxWidth: `${w}px` };
@@ -467,6 +498,24 @@ export function ItIpScanPanel() {
                       return (
                         <td key={col.id} style={st} className="relative px-3 py-1 text-slate-700 overflow-hidden text-ellipsis whitespace-nowrap border-r border-slate-100" title={r.host}>
                           {r.host || "-"}
+                          {resizeHandle}
+                        </td>
+                      );
+                    }
+                    const auditCell = getAuditCellDisplayValue(col.id, r);
+                    if (auditCell) {
+                      return (
+                        <td
+                          key={col.id}
+                          style={st}
+                          className={`relative px-3 py-1 whitespace-nowrap overflow-hidden text-ellipsis text-[11px] border-r border-slate-100 ${
+                            auditCell.text
+                              ? `text-slate-500 ${auditCell.isTimestamp ? "font-mono" : ""}`
+                              : "text-slate-300"
+                          }`}
+                          title={auditCell.text || `${col.label} 정보 없음`}
+                        >
+                          {auditCell.text || "-"}
                           {resizeHandle}
                         </td>
                       );

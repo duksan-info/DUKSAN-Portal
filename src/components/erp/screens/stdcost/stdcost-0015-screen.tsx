@@ -241,6 +241,10 @@ export function Stdcost0015Screen() {
       "기말재공금액",
       "표준원가단가",
       "단가차이",
+      "최초입력시간",
+      "최초 입력자",
+      "최종수정시간",
+      "최종수정자",
     ];
     const csvLines = [
       headers.join(","),
@@ -274,6 +278,10 @@ export function Stdcost0015Screen() {
           Math.round(r.procAmt),
           r.stdTotalUnitCost !== null ? r.stdTotalUnitCost.toFixed(2) : "",
           r.unitCostDiff !== null ? r.unitCostDiff.toFixed(2) : "",
+          "",
+          "",
+          "",
+          "",
         ].join(",")
       ),
     ];

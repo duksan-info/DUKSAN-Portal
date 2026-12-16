@@ -2,6 +2,7 @@
 
 import React, { useState, useTransition, useMemo, useEffect, useCallback } from "react";
 import { useRouter } from "next/navigation";
+import { resetGlobalSheetFilters } from "@/components/ui/sheet-layout";
 import {
   Search,
   Save,
@@ -1115,6 +1116,7 @@ export function GroupManageClient({
                   setGroupKeyword("");
                   setGroupTypeFilter("ALL");
                   setMemberKeywordFilter("");
+                  resetGlobalSheetFilters();
                 }}
                 className="text-indigo-600 hover:underline font-semibold cursor-pointer"
               >
@@ -1798,6 +1800,7 @@ export function GroupManageClient({
                       setMatrixScreenCodeQuery("");
                       setMatrixScreenNameQuery("");
                       setMatrixGroupNameQuery("");
+                      resetGlobalSheetFilters();
                     }}
                     className="text-indigo-600 hover:underline font-semibold cursor-pointer"
                   >

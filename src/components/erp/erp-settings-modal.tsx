@@ -22,6 +22,7 @@ import { PasswordTab } from "./settings/tabs/password-tab";
 import { BasicInfoTab, VersionInfoTab } from "./settings/tabs/info-tab";
 import { UiSettingTab } from "./settings/tabs/ui-setting-tab";
 import { showConfirm } from "@/components/ui/confirm-modal";
+import { resetGlobalSheetFilters } from "@/components/ui/sheet-layout";
 
 // Re-export all types and utilities for 100% backward compatibility
 export * from "./settings/types";
@@ -148,6 +149,7 @@ export function ErpSettingsModal({
     if (ok) {
       setUiSettings(DEFAULT_UI_ITEM_SETTINGS);
       applyUiItemSettingsToDocument(DEFAULT_UI_ITEM_SETTINGS, { userId: user?.id });
+      resetGlobalSheetFilters();
       startTransition(async () => {
         await savePersonalUiItemSettings(
           DEFAULT_UI_ITEM_SETTINGS as unknown as Record<string, unknown>

@@ -10,42 +10,256 @@ import {
   RotateCcw,
   GripVertical,
   Rows3,
+  Filter,
+  X,
+  Columns2,
+  Rows2,
+  Grid2x2,
+  ArrowUpDown,
+  ArrowUpAZ,
+  ArrowDownZA,
+  Search,
+  Settings,
 } from "lucide-react";
 import {
   SHEET_ROW_HEIGHT_PRESETS,
   type SheetColumnDef,
   type SheetLayoutApi,
 } from "./use-sheet-layout";
+import type { SheetFilterApi } from "./sheet-filter";
+import {
+  SheetColumnFilterPopover,
+  SheetActiveFilterBar,
+} from "./sheet-filter-ui";
+import {
+  SHEET_SPLIT_STATE_EVENT,
+  findNearestNativeTable,
+  requestTableSplit,
+  type SheetSplitMode,
+} from "./sheet-split-overlay";
+import {
+  requestTableSearch,
+  clearTableSearchHighlights,
+} from "./sheet-search-bar";
+import { SheetCornerActionMenu } from "./sheet-corner-menu";
 
 type SheetLayoutControlsProps = {
   layout: SheetLayoutApi;
+  filter?: SheetFilterApi;
 };
 
 /**
- * 공용 시트 컬럼 표시/숨김 · 순서 이동 · 행 높이 조절 팝오버 버튼
+ * 공용 시트 컬럼 표시/숨김 · 순서 이동 · 행 높이 조절 + 엑셀형 필터 팝오버 버튼
  */
-export function SheetLayoutControls({ layout }: SheetLayoutControlsProps) {
+export function SheetLayoutControls({ layout, filter }: SheetLayoutControlsProps) {
   const [open, setOpen] = useState(false);
+  const [splitMenuOpen, setSplitMenuOpen] = useState(false);
+  const [activeSplitMode, setActiveSplitMode] = useState<SheetSplitMode>("none");
   const wrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    if (!open) return;
+    const onSplitState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ table: HTMLTableElement | null; mode: SheetSplitMode }>).detail;
+      const myTable = findNearestNativeTable(wrapRef.current);
+      if (detail?.table && myTable && detail.table === myTable) {
+        setActiveSplitMode(detail.mode);
+      } else {
+        setActiveSplitMode("none");
+      }
+    };
+    window.addEventListener(SHEET_SPLIT_STATE_EVENT, onSplitState);
+    return () => window.removeEventListener(SHEET_SPLIT_STATE_EVENT, onSplitState);
+  }, []);
+
+  useEffect(() => {
+    if (!open && !splitMenuOpen && !filter?.popoverAnchor) return;
     const onDown = (e: MouseEvent) => {
-      if (wrapRef.current && !wrapRef.current.contains(e.target as Node)) {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-ds-sheet-portal="true"]')) return;
+      if ((open || splitMenuOpen) && wrapRef.current && !wrapRef.current.contains(target as Node)) {
         setOpen(false);
+        setSplitMenuOpen(false);
+      }
+      if (filter?.popoverAnchor) {
+        filter.closePopover();
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setOpen(false);
+        setSplitMenuOpen(false);
+        filter?.closePopover();
       }
     };
     window.addEventListener("mousedown", onDown);
-    return () => window.removeEventListener("mousedown", onDown);
-  }, [open]);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [open, splitMenuOpen, filter]);
+
+  const handleSelectSplit = (mode: SheetSplitMode) => {
+    const myTable = findNearestNativeTable(wrapRef.current);
+    requestTableSplit(myTable, mode);
+    setSplitMenuOpen(false);
+  };
 
   const hiddenCount = layout.hiddenSet.size;
 
+  const filterColOptions = filter
+    ? layout.allOrderedColumns.map((c) => ({
+        id: c.id,
+        label: c.label,
+        active: filter.isColumnFiltered(c.id),
+      }))
+    : [];
+
   return (
-    <div ref={wrapRef} className="relative">
+    <div ref={wrapRef} className="relative inline-flex items-center gap-1.5">
       <button
         type="button"
-        onClick={() => setOpen((v) => !v)}
+        onClick={() => {
+          setOpen(false);
+          setSplitMenuOpen(false);
+          const myTable = findNearestNativeTable(wrapRef.current);
+          requestTableSearch(myTable);
+        }}
+        className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 bg-white text-slate-700 hover:border-amber-400 hover:text-amber-700 text-xs font-semibold transition-colors cursor-pointer"
+        title="시트 내 항목 검색 (Ctrl+F)"
+      >
+        <Search className="size-3.5" />
+        <span>검색</span>
+      </button>
+
+      {filter && (
+        <div className="inline-flex items-center">
+          <button
+            type="button"
+            onClick={(e) => {
+              setOpen(false);
+              filter.openPopover(layout.visibleColumns[0]?.id, e.currentTarget);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1.5 border text-xs font-semibold transition-colors cursor-pointer ${
+              filter.activeFilterCount > 0
+                ? "rounded-l-lg border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
+                : "rounded-lg border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+            }`}
+            title="컬럼별 조건·값 필터 열기"
+          >
+            <Filter className="size-3.5" />
+            <span>필터</span>
+            {filter.activeFilterCount > 0 && (
+              <span className="px-1.5 py-0.2 rounded-full bg-white/25 text-[10px] font-bold font-mono">
+                {filter.activeFilterCount}
+              </span>
+            )}
+          </button>
+          {filter.activeFilterCount > 0 && (
+            <button
+              type="button"
+              onClick={filter.clearAllFilters}
+              className="px-1.5 py-1.5 rounded-r-lg border border-l-0 border-indigo-700 bg-indigo-700 hover:bg-rose-600 text-white cursor-pointer transition-colors"
+              title="모든 필터 해제"
+            >
+              <X className="size-3.5" />
+            </button>
+          )}
+        </div>
+      )}
+
+      {filter && filter.popoverAnchor && (
+        <SheetColumnFilterPopover
+          open={true}
+          position={{ top: filter.popoverAnchor.top, left: filter.popoverAnchor.left }}
+          columns={filterColOptions}
+          selectedColId={filter.popoverAnchor.colId}
+          onSelectColId={filter.selectPopoverColId}
+          filterState={filter.filterState}
+          uniqueValues={filter.getUniqueValuesForColumn(filter.popoverAnchor.colId)}
+          totalRows={filter.totalCount}
+          visibleRows={filter.filteredItems.length}
+          onChangeQuickSearch={filter.setQuickSearch}
+          onApplyColumnRule={filter.setColumnRule}
+          sortState={filter.sortState}
+          onChangeSort={filter.setSort}
+          onClearAll={filter.clearAllFilters}
+          onClose={filter.closePopover}
+        />
+      )}
+      <div className="relative">
+        <button
+          type="button"
+          onClick={() => {
+            setOpen(false);
+            setSplitMenuOpen((v) => !v);
+          }}
+          className={`inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
+            activeSplitMode !== "none"
+              ? "border-indigo-600 bg-indigo-600 text-white hover:bg-indigo-700"
+              : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+          }`}
+          title="시트 가로·세로 분할 (좌/우 · 상/하 · 4분할)"
+        >
+          <Columns2 className="size-3.5" />
+          <span>분할</span>
+        </button>
+
+        {splitMenuOpen && (
+          <div className="absolute right-0 mt-1.5 w-48 bg-white rounded-xl border border-slate-200 shadow-2xl z-40 py-1 text-xs text-slate-700">
+            <div className="px-3 py-1 text-[10.5px] font-bold text-slate-400 border-b border-slate-100">
+              시트 화면 분할
+            </div>
+            <button
+              type="button"
+              onClick={() => handleSelectSplit("vertical")}
+              className={`w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer ${
+                activeSplitMode === "vertical" ? "bg-indigo-50 font-bold text-indigo-700" : ""
+              }`}
+            >
+              <Columns2 className="size-3.5 text-indigo-600" />
+              <span>세로 분할 (좌 / 우)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSplit("horizontal")}
+              className={`w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer ${
+                activeSplitMode === "horizontal" ? "bg-indigo-50 font-bold text-indigo-700" : ""
+              }`}
+            >
+              <Rows2 className="size-3.5 text-indigo-600" />
+              <span>가로 분할 (상 / 하)</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => handleSelectSplit("both")}
+              className={`w-full px-3 py-1.5 text-left flex items-center gap-2 hover:bg-indigo-50 hover:text-indigo-700 cursor-pointer ${
+                activeSplitMode === "both" ? "bg-indigo-50 font-bold text-indigo-700" : ""
+              }`}
+            >
+              <Grid2x2 className="size-3.5 text-indigo-600" />
+              <span>4분할 (가로 + 세로)</span>
+            </button>
+            {activeSplitMode !== "none" && (
+              <button
+                type="button"
+                onClick={() => handleSelectSplit("none")}
+                className="w-full px-3 py-1.5 text-left flex items-center gap-2 border-t border-slate-100 mt-0.5 pt-1.5 text-rose-600 hover:bg-rose-50 cursor-pointer"
+              >
+                <X className="size-3.5" />
+                <span>분할 해제</span>
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+
+      <button
+        type="button"
+        onClick={() => {
+          setSplitMenuOpen(false);
+          setOpen((v) => !v);
+        }}
         className={`inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg border text-xs font-semibold transition-colors cursor-pointer ${
           open || layout.isCustomized
             ? "border-indigo-300 bg-indigo-50 text-indigo-700"
@@ -68,9 +282,14 @@ export function SheetLayoutControls({ layout }: SheetLayoutControlsProps) {
             <span className="font-bold text-slate-800">시트 레이아웃 설정</span>
             <button
               type="button"
-              onClick={layout.resetLayout}
+              onClick={() => {
+                layout.resetLayout();
+                filter?.clearAllFilters();
+                handleSelectSplit("none");
+                clearTableSearchHighlights(findNearestNativeTable(wrapRef.current));
+              }}
               className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-semibold text-slate-600 hover:bg-slate-200/70 cursor-pointer"
-              title="컬럼 순서, 너비, 숨김 및 행 높이를 기본값으로 복원"
+              title="컬럼 순서, 너비, 숨김, 행 높이, 필터 및 화면 분할을 기본값으로 복원"
             >
               <RotateCcw className="size-3" /> 초기화
             </button>
@@ -116,19 +335,35 @@ export function SheetLayoutControls({ layout }: SheetLayoutControlsProps) {
           </div>
 
           <div className="px-3.5 py-2.5">
-            <div className="flex items-center justify-between mb-2">
+            <div className="flex items-center justify-between mb-2 gap-1.5">
               <span className="font-bold text-slate-700">
                 컬럼 표시 · 순서 ({layout.visibleColumns.length}/{layout.allOrderedColumns.length})
               </span>
-              {hiddenCount > 0 && (
-                <button
-                  type="button"
-                  onClick={layout.showAllColumns}
-                  className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
-                >
-                  전체 표시
-                </button>
-              )}
+              <div className="flex items-center gap-2">
+                {layout.hasAuditColumns && (
+                  <button
+                    type="button"
+                    onClick={layout.toggleAuditColumns}
+                    className={`text-[10.5px] font-semibold px-1.5 py-0.5 rounded border cursor-pointer ${
+                      layout.allAuditColumnsVisible
+                        ? "bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100"
+                        : "bg-slate-50 text-slate-600 border-slate-200 hover:border-indigo-300 hover:text-indigo-700"
+                    }`}
+                    title="최초입력시간·최초 입력자·최종수정시간·최종수정자 4개 컬럼 일괄 토글"
+                  >
+                    {layout.allAuditColumnsVisible ? "감사 컬럼 숨김" : "감사 컬럼 표시"}
+                  </button>
+                )}
+                {hiddenCount > 0 && (
+                  <button
+                    type="button"
+                    onClick={layout.showAllColumns}
+                    className="text-[11px] font-semibold text-indigo-600 hover:underline cursor-pointer"
+                  >
+                    전체 표시
+                  </button>
+                )}
+              </div>
             </div>
 
             <div className="max-h-64 overflow-y-auto divide-y divide-slate-100 border border-slate-200 rounded-lg">
@@ -227,15 +462,18 @@ export function SheetLayoutControls({ layout }: SheetLayoutControlsProps) {
 type SheetResizableThProps = {
   col: SheetColumnDef;
   layout: SheetLayoutApi;
+  filter?: SheetFilterApi;
 };
 
 /**
- * 공용 드래그 순서 이동 + 우측 경계선 너비 조절 + 빠른 숨기기 지원 <th>
+ * 공용 드래그 순서 이동 + 우측 경계선 너비 조절 + 빠른 숨기기 + 컬럼 필터 지원 <th>
  */
-export function SheetResizableTh({ col, layout }: SheetResizableThProps) {
+export function SheetResizableTh({ col, layout, filter }: SheetResizableThProps) {
   const width = layout.widths[col.id] ?? col.defaultWidth;
   const isDragging = layout.draggingColId === col.id;
   const isDragOver = layout.dragOverColId === col.id && layout.draggingColId !== col.id;
+  const isFiltered = filter ? filter.isColumnFiltered(col.id) : false;
+  const sortDir = filter ? filter.getColumnSortDirection(col.id) : null;
   const alignCls =
     col.align === "right"
       ? "justify-end text-right"
@@ -246,6 +484,8 @@ export function SheetResizableTh({ col, layout }: SheetResizableThProps) {
   return (
     <th
       draggable
+      data-ds-col-filtered={isFiltered ? "true" : undefined}
+      data-ds-col-sorted={sortDir ?? undefined}
       onDragStart={(e) => {
         layout.setDraggingColId(col.id);
         e.dataTransfer.effectAllowed = "move";
@@ -278,22 +518,87 @@ export function SheetResizableTh({ col, layout }: SheetResizableThProps) {
     >
       <div className={`flex items-center gap-1 pr-2 ${alignCls}`}>
         <GripVertical className="size-3 text-slate-300 opacity-0 group-hover:opacity-100 shrink-0 cursor-grab transition-opacity" />
-        <span className="truncate">{col.label}</span>
-        {layout.visibleColumns.length > 1 && (
-          <button
-            type="button"
-            draggable={false}
-            onMouseDown={(e) => e.stopPropagation()}
-            onClick={(e) => {
-              e.stopPropagation();
-              layout.toggleColumnVisible(col.id);
-            }}
-            className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer transition-opacity ml-auto"
-            title={`'${col.label}' 컬럼 숨기기`}
-          >
-            <EyeOff className="size-3" />
-          </button>
-        )}
+        <span
+          onClick={
+            filter
+              ? (e) => {
+                  e.stopPropagation();
+                  filter.toggleColumnSort(col.id);
+                }
+              : undefined
+          }
+          className={`truncate ${filter ? "cursor-pointer hover:text-indigo-700" : ""}`}
+          title={filter ? `'${col.label}' 클릭하여 정렬 (오름차순 → 내림차순 → 해제)` : col.label}
+        >
+          {col.label}
+        </span>
+        <div className="flex items-center gap-0.5 ml-auto shrink-0">
+          {filter && (
+            <button
+              type="button"
+              draggable={false}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                filter.toggleColumnSort(col.id);
+              }}
+              className={`p-0.5 rounded cursor-pointer transition-opacity ${
+                sortDir
+                  ? "opacity-100 bg-teal-600 text-white hover:bg-teal-700"
+                  : "opacity-0 group-hover:opacity-100 text-slate-400 hover:text-teal-700 hover:bg-teal-50"
+              }`}
+              title={
+                sortDir === "asc"
+                  ? `'${col.label}' 오름차순 (클릭: 내림차순)`
+                  : sortDir === "desc"
+                  ? `'${col.label}' 내림차순 (클릭: 정렬 해제)`
+                  : `'${col.label}' 정렬`
+              }
+            >
+              {sortDir === "asc" ? (
+                <ArrowUpAZ className="size-3" />
+              ) : sortDir === "desc" ? (
+                <ArrowDownZA className="size-3" />
+              ) : (
+                <ArrowUpDown className="size-3" />
+              )}
+            </button>
+          )}
+          {filter && (
+            <button
+              type="button"
+              draggable={false}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                filter.openPopover(col.id, e.currentTarget);
+              }}
+              className={`p-0.5 rounded cursor-pointer transition-opacity ${
+                isFiltered
+                  ? "opacity-100 bg-indigo-600 text-white hover:bg-indigo-700"
+                  : "opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-700 hover:bg-indigo-50"
+              }`}
+              title={`'${col.label}' 컬럼 필터`}
+            >
+              <Filter className="size-3" />
+            </button>
+          )}
+          {layout.visibleColumns.length > 1 && (
+            <button
+              type="button"
+              draggable={false}
+              onMouseDown={(e) => e.stopPropagation()}
+              onClick={(e) => {
+                e.stopPropagation();
+                layout.toggleColumnVisible(col.id);
+              }}
+              className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer transition-opacity"
+              title={`'${col.label}' 컬럼 숨기기`}
+            >
+              <EyeOff className="size-3" />
+            </button>
+          )}
+        </div>
       </div>
 
       <div
@@ -320,5 +625,196 @@ export function SheetRowResizeHandle({ layout }: { layout: SheetLayoutApi }) {
       className="absolute left-0 right-0 bottom-0 h-1.5 cursor-row-resize hover:bg-indigo-400/60 active:bg-indigo-600 transition-colors"
       title="드래그하여 행 높이 조절"
     />
+  );
+}
+
+/**
+ * 네이티브 시트 상단에 활성 필터 칩을 표시하는 1줄 배너 컴포넌트
+ */
+export function SheetFilterBanner({
+  layout,
+  filter,
+}: {
+  layout: SheetLayoutApi;
+  filter: SheetFilterApi;
+}) {
+  const columnLabels: Record<string, string> = {};
+  for (const c of layout.allOrderedColumns) {
+    columnLabels[c.id] = c.label;
+  }
+  return (
+    <SheetActiveFilterBar
+      filterState={filter.filterState}
+      sortState={filter.sortState}
+      columnLabels={columnLabels}
+      totalRows={filter.totalCount}
+      visibleRows={filter.filteredItems.length}
+      onOpenColumnFilter={(colId, anchorEl) => filter.openPopover(colId, anchorEl)}
+      onClearColumn={filter.clearColumnFilter}
+      onClearSort={filter.clearSort}
+      onClearQuickSearch={() => filter.setQuickSearch("")}
+      onClearAll={filter.clearAllFilters}
+    />
+  );
+}
+
+/**
+ * 네이티브 시트 좌측 상단 순번 헤더의 톱니바퀴(⚙) 기능 버튼 <th>
+ */
+export function SheetCornerMenuTh({
+  layout,
+  filter,
+  onExportCsv,
+}: {
+  layout: SheetLayoutApi;
+  filter?: SheetFilterApi;
+  onExportCsv?: () => void;
+}) {
+  const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
+  const [activeSplitMode, setActiveSplitMode] = useState<SheetSplitMode>("none");
+  const thRef = useRef<HTMLTableCellElement>(null);
+
+  useEffect(() => {
+    const onSplitState = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ table: HTMLTableElement | null; mode: SheetSplitMode }>).detail;
+      const myTable = thRef.current?.closest("table") as HTMLTableElement | null;
+      if (detail?.table && myTable && detail.table === myTable) {
+        setActiveSplitMode(detail.mode);
+      } else {
+        setActiveSplitMode("none");
+      }
+    };
+    window.addEventListener(SHEET_SPLIT_STATE_EVENT, onSplitState);
+    return () => window.removeEventListener(SHEET_SPLIT_STATE_EVENT, onSplitState);
+  }, []);
+
+  useEffect(() => {
+    if (!menuPos) return;
+    const onDown = (e: MouseEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (target?.closest('[data-ds-sheet-portal="true"]')) return;
+      if (thRef.current && thRef.current.contains(target as Node)) return;
+      setMenuPos(null);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setMenuPos(null);
+    };
+    window.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", onDown);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [menuPos]);
+
+  const hasActiveState = Boolean(
+    (filter && (filter.activeFilterCount > 0 || filter.sortState !== null)) ||
+      activeSplitMode !== "none" ||
+      layout.isCustomized
+  );
+
+  const sortSummary =
+    filter?.sortState
+      ? `${layout.allOrderedColumns.find((c) => c.id === filter.sortState!.colId)?.label ?? filter.sortState.colId} ${
+          filter.sortState.direction === "asc" ? "▲" : "▼"
+        }`
+      : null;
+
+  return (
+    <th
+      ref={thRef}
+      data-ds-rownum-col="true"
+      className="w-10 min-w-[40px] max-w-[40px] px-1 py-1.5 text-center bg-slate-100/95 border-r border-slate-300/80 select-none"
+      title="시트 기능 메뉴 (검색 · 필터 · 정렬 · 분할 · 컬럼/행 · 초기화)"
+    >
+      <button
+        type="button"
+        data-ds-corner-gear="true"
+        onClick={(e) => {
+          e.stopPropagation();
+          const r = e.currentTarget.getBoundingClientRect();
+          setMenuPos((prev) => (prev ? null : { top: r.bottom + 4, left: r.left }));
+        }}
+        className={`relative mx-auto size-6 rounded-md flex items-center justify-center transition-colors cursor-pointer ${
+          menuPos || hasActiveState
+            ? "bg-[#009966] text-white hover:bg-[#008055] shadow-xs"
+            : "text-slate-500 hover:bg-slate-200/80 hover:text-[#009966]"
+        }`}
+      >
+        <Settings className="size-3.5" />
+      </button>
+
+      <SheetCornerActionMenu
+        open={Boolean(menuPos)}
+        position={menuPos ?? { top: 0, left: 0 }}
+        activeFilterCount={filter?.activeFilterCount ?? 0}
+        visibleRows={filter?.filteredItems.length}
+        totalRows={filter?.totalCount}
+        sortSummary={sortSummary}
+        splitMode={activeSplitMode}
+        hasAuditColumns={layout.hasAuditColumns}
+        auditColumnsVisible={layout.allAuditColumnsVisible}
+        onSearch={() => {
+          const tbl = thRef.current?.closest("table") as HTMLTableElement | null;
+          requestTableSearch(tbl);
+        }}
+        onOpenFilter={() => {
+          if (filter && thRef.current) {
+            filter.openPopover(layout.visibleColumns[0]?.id, thRef.current);
+          }
+        }}
+        onClearFilter={filter?.clearAllFilters}
+        onClearSort={filter?.clearSort}
+        onChangeSplit={(mode) => {
+          const tbl = thRef.current?.closest("table") as HTMLTableElement | null;
+          requestTableSplit(tbl, mode);
+        }}
+        onToggleAuditColumns={layout.toggleAuditColumns}
+        onOpenLayoutSettings={() => {
+          let cur: HTMLElement | null = thRef.current?.parentElement ?? null;
+          while (cur && cur !== document.body) {
+            const btn = cur.querySelector(
+              'button[title="컬럼 순서·너비·숨기기 및 행 크기 조절"]'
+            ) as HTMLButtonElement | null;
+            if (btn) {
+              btn.click();
+              return;
+            }
+            cur = cur.parentElement;
+          }
+        }}
+        onExportCsv={onExportCsv}
+        onResetAll={() => {
+          const tbl = thRef.current?.closest("table") as HTMLTableElement | null;
+          layout.resetLayout();
+          filter?.clearAllFilters();
+          filter?.clearSort();
+          requestTableSplit(tbl, "none");
+          clearTableSearchHighlights(tbl);
+        }}
+        onClose={() => setMenuPos(null)}
+      />
+    </th>
+  );
+}
+
+/**
+ * 네이티브 시트 각 행의 맨 앞 순번(1, 2, 3...) 셀 <td>
+ */
+export function SheetRowNumberTd({
+  num,
+  layout,
+}: {
+  num: number;
+  layout: SheetLayoutApi;
+}) {
+  return (
+    <td
+      data-ds-rownum-col="true"
+      className="relative w-10 min-w-[40px] max-w-[40px] px-1 py-1 text-center font-mono text-[11px] text-slate-500 bg-slate-50/90 border-r border-slate-200/90 select-none"
+    >
+      {num}
+      <SheetRowResizeHandle layout={layout} />
+    </td>
   );
 }

@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ProgramGridRow, SearchConditions, AccessibleMenu } from "../types";
 import { saveProgramGridRows } from "@/app/actions/user-menus";
+import { SHEET_AUDIT_CSV_HEADERS, resetGlobalSheetFilters } from "@/components/ui/sheet-layout";
 
 const INITIAL_ROWS: ProgramGridRow[] = [
   {
@@ -292,7 +293,18 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
 
   // 엑셀 다운로드 (CSV)
   const handleExportCsv = () => {
-    const header = ["화면내부코드", "화면명", "화면ID", "업무기능", "업무프로세스", "사이트", "경로", "사용여부", "비고"];
+    const header = [
+      "화면내부코드",
+      "화면명",
+      "화면ID",
+      "업무기능",
+      "업무프로세스",
+      "사이트",
+      "경로",
+      "사용여부",
+      "비고",
+      ...SHEET_AUDIT_CSV_HEADERS,
+    ];
     const validRows = rows.filter(r => r.internalCode || r.screenName);
     const body = validRows.map(r => [
       r.internalCode,
@@ -303,7 +315,11 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
       r.site,
       r.url,
       r.isActive ? "Y" : "N",
-      `"${r.remarks || ""}"`
+      `"${r.remarks || ""}"`,
+      "",
+      "",
+      "",
+      "",
     ].join(","));
 
     const csvContent = "\uFEFF" + [header.join(","), ...body].join("\n");
@@ -409,7 +425,8 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
             onClick={() => {
               setConditions({ functionGroup: "", processName: "", screenId: "", screenName: "", site: "" });
               setRows(INITIAL_ROWS);
-              showToast("조회 조건이 초기화되었습니다.");
+              resetGlobalSheetFilters();
+              showToast("조회 조건과 시트 필터가 초기화되었습니다.");
             }}
             className="p-1 rounded text-gray-500 hover:bg-gray-100 hover:text-gray-800"
             title="조건 초기화"

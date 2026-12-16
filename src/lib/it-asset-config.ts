@@ -361,6 +361,8 @@ export type ItLedgerItemDto = {
   sourceUrl: string | null;
   fields: Record<string, string>;
   remark: string | null;
+  createdBy: string | null;
+  createdAt: string;
   updatedBy: string | null;
   updatedAt: string;
 };
@@ -384,6 +386,9 @@ export type ItDocumentSummaryDto = {
   checkedAt: string | null;
   webUrl: string | null;
   sheetName: string | null;
+  createdBy: string | null;
+  createdAt: string;
+  updatedBy: string | null;
   updatedAt: string;
 };
 

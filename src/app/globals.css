@@ -126,6 +126,49 @@ a {
   display: none !important;
 }
 
+[data-ds-row-filtered="true"] {
+  display: none !important;
+}
+
+th[data-ds-col-filtered="true"] {
+  background-color: rgba(79, 70, 229, 0.1) !important;
+  box-shadow: inset 0 -2px 0 0 #4f46e5 !important;
+  color: #3730a3 !important;
+}
+
+th[data-ds-col-sorted="asc"],
+th[data-ds-col-sorted="desc"] {
+  background-color: rgba(13, 148, 136, 0.1) !important;
+  box-shadow: inset 0 -2px 0 0 #0d9488 !important;
+  color: #115e59 !important;
+}
+
+table:not([data-sheet-managed="native"]) th[data-ds-col-sorted="asc"]::after {
+  content: " ▲";
+  font-size: 0.72em;
+  color: #0f766e;
+  font-weight: 800;
+}
+
+table:not([data-sheet-managed="native"]) th[data-ds-col-sorted="desc"]::after {
+  content: " ▼";
+  font-size: 0.72em;
+  color: #0f766e;
+  font-weight: 800;
+}
+
+td[data-ds-search-match="true"] {
+  background-color: #fef3c7 !important;
+  color: #78350f !important;
+}
+
+td[data-ds-search-current="true"] {
+  background-color: #fbbf24 !important;
+  color: #451a03 !important;
+  box-shadow: inset 0 0 0 2px #d97706 !important;
+  font-weight: 700 !important;
+}
+
 [data-ds-resize-hover="col"],
 [data-ds-resize-hover="col"] * {
   cursor: col-resize !important;
@@ -161,4 +204,62 @@ table[data-ds-row-height="custom"] > tbody > tr > td {
   height: var(--ds-row-h) !important;
   padding-top: 2px !important;
   padding-bottom: 2px !important;
+}
+
+/* K-System 스타일 시트 맨 앞 고정 순번 열 및 좌상단 톱니바퀴(⚙) 기능 버튼 */
+th[data-ds-rownum-col="true"] {
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  padding: 2px !important;
+  text-align: center !important;
+  vertical-align: middle !important;
+  background-color: #f8fafc;
+  border-right: 1px solid rgba(148, 163, 184, 0.42) !important;
+  user-select: none;
+}
+
+td[data-ds-rownum-col="true"] {
+  width: 40px !important;
+  min-width: 40px !important;
+  max-width: 40px !important;
+  padding: 2px 4px !important;
+  text-align: center !important;
+  vertical-align: middle !important;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  font-size: 11px;
+  color: #64748b;
+  background-color: #f8fafc;
+  border-right: 1px solid rgba(203, 213, 225, 0.85) !important;
+  user-select: none;
+}
+
+button[data-ds-corner-gear="true"] {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  margin: 0 auto;
+  border-radius: 5px;
+  color: #64748b;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  transition: background-color 0.14s ease, color 0.14s ease;
+}
+
+button[data-ds-corner-gear="true"]:hover {
+  background-color: #e2e8f0;
+  color: #009966;
+}
+
+button[data-ds-corner-gear="true"][data-ds-corner-active="true"] {
+  background-color: #009966;
+  color: #ffffff;
+}
+
+button[data-ds-corner-gear="true"][data-ds-corner-active="true"]:hover {
+  background-color: #008055;
+  color: #ffffff;
 }
