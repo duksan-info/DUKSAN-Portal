@@ -682,10 +682,12 @@ export function SheetCornerMenuTh({
   layout,
   filter,
   onExportCsv,
+  onAddRow,
 }: {
   layout: SheetLayoutApi;
   filter?: SheetFilterApi;
   onExportCsv?: () => void;
+  onAddRow?: () => void;
 }) {
   const [menuPos, setMenuPos] = useState<{ top: number; left: number } | null>(null);
   const [activeSplitMode, setActiveSplitMode] = useState<SheetSplitMode>("none");
@@ -801,6 +803,7 @@ export function SheetCornerMenuTh({
           }
         }}
         onExportCsv={onExportCsv}
+        onAddRow={onAddRow}
         onResetAll={() => {
           const tbl = thRef.current?.closest("table") as HTMLTableElement | null;
           layout.resetLayout();

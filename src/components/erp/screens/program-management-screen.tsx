@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useMemo, useTransition } from "react";
+import { useCallback, useState, useMemo, useRef, useTransition } from "react";
 import { 
   FilePlus2, 
   Search, 
@@ -18,7 +18,15 @@ import {
 } from "lucide-react";
 import { ProgramGridRow, SearchConditions, AccessibleMenu } from "../types";
 import { saveProgramGridRows } from "@/app/actions/user-menus";
-import { SHEET_AUDIT_CSV_HEADERS, resetGlobalSheetFilters } from "@/components/ui/sheet-layout";
+import {
+  SHEET_AUDIT_CSV_HEADERS,
+  resetGlobalSheetFilters,
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
+  parseExcelBoolean,
+  useSheetAddRowEvent,
+} from "@/components/ui/sheet-layout";
 
 const INITIAL_ROWS: ProgramGridRow[] = [
   {
@@ -214,23 +222,105 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
     showToast(`조회가 완료되었습니다. (총 ${filtered.filter(r => r.internalCode).length}건)`);
   };
 
+  const tableRef = useRef<HTMLTableElement>(null);
+
   // 신규 (Add Row)
-  const handleAddNew = () => {
-    const newRow: ProgramGridRow = {
-      id: `new-${Date.now()}`,
-      rowCode: "A",
-      internalCode: `PRG_${String(rows.length + 1).padStart(3, "0")}`,
-      screenName: "",
-      screenId: "",
-      functionGroup: conditions.functionGroup || "시스템관리",
-      processName: conditions.processName || "신규프로세스",
-      site: conditions.site || "DUKSAN_MAIN",
-      url: "",
-      isActive: true,
-      remarks: ""
-    };
-    setRows([newRow, ...rows]);
-    showToast("새로운 행이 추가되었습니다. 화면명을 입력하세요.");
+  const handleAddNew = useCallback(() => {
+    setRows((prev) => {
+      const newRow: ProgramGridRow = {
+        id: `new-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+        rowCode: "A",
+        internalCode: `PRG_${String(prev.length + 1).padStart(3, "0")}`,
+        screenName: "",
+        screenId: "",
+        functionGroup: conditions.functionGroup || "시스템관리",
+        processName: conditions.processName || "신규프로세스",
+        site: conditions.site || "DUKSAN_MAIN",
+        url: "",
+        isActive: true,
+        remarks: ""
+      };
+      return [newRow, ...prev];
+    });
+    showToast("새로운 행이 추가되었습니다. 화면명을 입력하거나 엑셀에서 Ctrl+V로 붙여넣으세요.");
+  }, [conditions.functionGroup, conditions.processName, conditions.site]);
+
+  useSheetAddRowEvent(tableRef, handleAddNew);
+
+  const PROGRAM_PASTE_FIELDS: Array<{ field: keyof ProgramGridRow; label: string }> = [
+    { field: "internalCode", label: "화면내부코드" },
+    { field: "screenName", label: "화면명" },
+    { field: "screenId", label: "화면ID" },
+    { field: "functionGroup", label: "업무기능" },
+    { field: "processName", label: "업무프로세스" },
+    { field: "url", label: "프로그램경로" },
+    { field: "isActive", label: "사용여부" },
+    { field: "remarks", label: "비고" },
+  ];
+
+  // 엑셀 다중 행 붙여넣기
+  const handleGridPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    rowIdx: number,
+    startField: keyof ProgramGridRow
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const startColIdx = PROGRAM_PASTE_FIELDS.findIndex((f) => f.field === startField);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: pastedRows, skippedHeader } = stripMatchingHeaderRow(
+      parsed,
+      PROGRAM_PASTE_FIELDS.slice(startColIdx).map((f) => f.label)
+    );
+    if (pastedRows.length === 0) return;
+
+    setRows((prev) => {
+      const next = [...prev];
+      while (next.length < rowIdx + pastedRows.length) {
+        next.push({
+          id: `paste-${Date.now()}-${next.length}-${Math.random().toString(36).slice(2, 6)}`,
+          rowCode: "A",
+          internalCode: `PRG_${String(next.length + 1).padStart(3, "0")}`,
+          screenName: "",
+          screenId: "",
+          functionGroup: conditions.functionGroup || "시스템관리",
+          processName: conditions.processName || "신규프로세스",
+          site: conditions.site || "DUKSAN_MAIN",
+          url: "",
+          isActive: true,
+          remarks: "",
+        });
+      }
+
+      for (let r = 0; r < pastedRows.length; r++) {
+        const target = { ...next[rowIdx + r] };
+        const cells = pastedRows[r];
+        for (let c = 0; c < cells.length; c++) {
+          const spec = PROGRAM_PASTE_FIELDS[startColIdx + c];
+          if (!spec) break;
+          const val = cells[c];
+          if (spec.field === "isActive") {
+            target.isActive = parseExcelBoolean(val, true);
+          } else {
+            (target as Record<string, unknown>)[spec.field] = val;
+          }
+        }
+        if (!target.internalCode && target.screenName) {
+          target.internalCode = `PRG_${String(rowIdx + r + 1).padStart(3, "0")}`;
+        }
+        next[rowIdx + r] = target;
+      }
+      return next;
+    });
+
+    showToast(
+      `엑셀 ${pastedRows.length}개 행을 붙여넣었습니다${skippedHeader ? " (헤더 제외)" : ""}. 확인 후 [저장]을 눌러주세요.`
+    );
   };
 
   const [isPending, startTransition] = useTransition();
@@ -533,7 +623,11 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
       {/* 3. Data Grid / Spreadsheet Sheet */}
       <div className="flex-1 px-3 pb-3 overflow-hidden flex flex-col">
         <div className="flex-1 bg-white border border-[#cbd5e1] rounded shadow-xs overflow-auto">
-          <table className="w-full border-collapse text-left text-xs min-w-[900px]">
+          <table
+            ref={tableRef}
+            data-sheet-can-add-row="true"
+            className="w-full border-collapse text-left text-xs min-w-[900px]"
+          >
             {/* Header Row */}
             <thead className="sticky top-0 z-10 bg-[#f1f3f5] text-[#334155] border-b border-[#cbd5e1]">
               <tr className="h-8 divide-x divide-[#cbd5e1]">
@@ -628,65 +722,106 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
                     </td>
 
                     {/* 화면내부코드 */}
-                    <td className="px-2 font-mono text-gray-700 text-center">
-                      {row.internalCode}
+                    <td className="px-1.5 font-mono text-gray-700 text-center">
+                      <input
+                        type="text"
+                        value={row.internalCode}
+                        onChange={(e) => handleCellChange(row.id, "internalCode", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "internalCode")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none text-center font-mono focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs text-gray-700"
+                      />
                     </td>
 
                     {/* 화면명 (스카이블루 열 배경 #e4f2fb) */}
-                    <td className="px-2 bg-[#e4f2fb] text-gray-900 font-medium">
-                      {hasData ? (
-                        <input
-                          type="text"
-                          value={row.screenName}
-                          onChange={(e) => handleCellChange(row.id, "screenName", e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs font-semibold text-gray-900"
-                        />
-                      ) : null}
+                    <td className="px-1.5 bg-[#e4f2fb] text-gray-900 font-medium">
+                      <input
+                        type="text"
+                        value={row.screenName}
+                        onChange={(e) => handleCellChange(row.id, "screenName", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "screenName")}
+                        onClick={(e) => e.stopPropagation()}
+                        placeholder={index === 0 && !hasData ? "입력 또는 엑셀 Ctrl+V" : ""}
+                        className="w-full bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs font-semibold text-gray-900"
+                      />
                     </td>
 
                     {/* 화면ID */}
-                    <td className="px-2 font-mono text-gray-600">
-                      {hasData ? (
-                        <input
-                          type="text"
-                          value={row.screenId}
-                          onChange={(e) => handleCellChange(row.id, "screenId", e.target.value)}
-                          onClick={(e) => e.stopPropagation()}
-                          className="w-full bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-purple-400 rounded px-1 text-xs"
-                        />
-                      ) : null}
+                    <td className="px-1.5 font-mono text-gray-600">
+                      <input
+                        type="text"
+                        value={row.screenId}
+                        onChange={(e) => handleCellChange(row.id, "screenId", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "screenId")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-purple-400 rounded px-1 text-xs"
+                      />
                     </td>
 
                     {/* 업무기능 */}
-                    <td className="px-2 text-center text-gray-700">
-                      {row.functionGroup}
+                    <td className="px-1.5 text-center text-gray-700">
+                      <input
+                        type="text"
+                        value={row.functionGroup}
+                        onChange={(e) => handleCellChange(row.id, "functionGroup", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "functionGroup")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none text-center focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs"
+                      />
                     </td>
 
                     {/* 업무프로세스 */}
-                    <td className="px-2 text-center text-gray-700">
-                      {row.processName}
+                    <td className="px-1.5 text-center text-gray-700">
+                      <input
+                        type="text"
+                        value={row.processName}
+                        onChange={(e) => handleCellChange(row.id, "processName", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "processName")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none text-center focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs"
+                      />
                     </td>
 
                     {/* 프로그램경로 */}
-                    <td className="px-2 font-mono text-[11px] text-gray-500 truncate max-w-[200px]" title={row.url}>
-                      {row.url}
+                    <td className="px-1.5 font-mono text-[11px] text-gray-500 max-w-[200px]" title={row.url}>
+                      <input
+                        type="text"
+                        value={row.url}
+                        onChange={(e) => handleCellChange(row.id, "url", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "url")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none font-mono focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-[11px] text-gray-600"
+                      />
                     </td>
 
                     {/* 사용여부 */}
                     <td className="px-2 text-center">
                       {hasData && (
-                        <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold ${
-                          row.isActive ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"
-                        }`}>
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            handleCellChange(row.id, "isActive", !row.isActive);
+                          }}
+                          className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold cursor-pointer ${
+                            row.isActive ? "bg-emerald-100 text-emerald-700" : "bg-gray-100 text-gray-500"
+                          }`}
+                        >
                           {row.isActive ? "사용" : "미사용"}
-                        </span>
+                        </button>
                       )}
                     </td>
 
                     {/* 비고 */}
-                    <td className="px-2 text-gray-500 text-xs">
-                      {row.remarks}
+                    <td className="px-1.5 text-gray-500 text-xs">
+                      <input
+                        type="text"
+                        value={row.remarks}
+                        onChange={(e) => handleCellChange(row.id, "remarks", e.target.value)}
+                        onPaste={(e) => handleGridPaste(e, index, "remarks")}
+                        onClick={(e) => e.stopPropagation()}
+                        className="w-full bg-transparent border-none focus:outline-none focus:ring-1 focus:ring-sky-400 rounded px-1 text-xs text-gray-600"
+                      />
                     </td>
                   </tr>
                 );

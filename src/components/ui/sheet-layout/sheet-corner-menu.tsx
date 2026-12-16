@@ -13,6 +13,7 @@ import {
   Eye,
   EyeOff,
   ArrowUpDown,
+  Plus,
 } from "lucide-react";
 import type { SheetSplitMode } from "./sheet-split-overlay";
 
@@ -34,6 +35,7 @@ export type SheetCornerActionMenuProps = {
   onToggleAuditColumns?: () => void;
   onOpenLayoutSettings: () => void;
   onExportCsv?: () => void;
+  onAddRow?: () => void;
   onResetAll: () => void;
   onClose: () => void;
 };
@@ -60,6 +62,7 @@ export function SheetCornerActionMenu({
   onToggleAuditColumns,
   onOpenLayoutSettings,
   onExportCsv,
+  onAddRow,
   onResetAll,
   onClose,
 }: SheetCornerActionMenuProps) {
@@ -129,6 +132,25 @@ export function SheetCornerActionMenu({
 
       {/* K-System Menu List */}
       <div className="py-1">
+        {onAddRow && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onAddRow();
+            }}
+            className="w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 text-slate-800 font-semibold hover:bg-[#009966] hover:text-white transition-colors cursor-pointer group"
+          >
+            <span className="inline-flex items-center gap-2">
+              <Plus className="size-3.5 text-[#009966] group-hover:text-white stroke-[2.4]" />
+              <span>행추가</span>
+            </span>
+            <span className="text-[10px] text-slate-400 group-hover:text-emerald-100 font-normal">
+              엑셀 Ctrl+V
+            </span>
+          </button>
+        )}
+
         <button
           type="button"
           onClick={() => {

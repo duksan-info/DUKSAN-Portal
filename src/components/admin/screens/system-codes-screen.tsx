@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState, useTransition } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
 import {
   RefreshCw,
   Save,
@@ -20,7 +20,15 @@ import {
   type SysCodeMinorDTO,
 } from "@/app/actions/system-codes";
 import { showConfirm } from "@/components/ui/confirm-modal";
-import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
+import {
+  getAuditRowDataAttrs,
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
+  parseExcelNumber,
+  parseExcelBoolean,
+  useSheetAddRowEvent,
+} from "@/components/ui/sheet-layout";
 
 type DraftMajor = SysCodeMajorDTO & { isNew?: boolean };
 type DraftMinor = SysCodeMinorDTO & { isNew?: boolean };
@@ -192,6 +200,157 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
       totalDirty: changedMajors.length + changedMinors.length,
     };
   }, [draftMajors, draftMinors, origMajors, origMinors]);
+
+  const majorTableRef = useRef<HTMLTableElement>(null);
+  const minorTableRef = useRef<HTMLTableElement>(null);
+  const newMajorNameRef = useRef<HTMLInputElement>(null);
+  const newMinorCodeRef = useRef<HTMLInputElement>(null);
+
+  const focusAddMajorRow = useCallback(() => {
+    newMajorNameRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    newMajorNameRef.current?.focus();
+  }, []);
+
+  const focusAddMinorRow = useCallback(() => {
+    newMinorCodeRef.current?.scrollIntoView({ block: "center", behavior: "smooth" });
+    newMinorCodeRef.current?.focus();
+  }, []);
+
+  useSheetAddRowEvent(majorTableRef, focusAddMajorRow);
+  useSheetAddRowEvent(minorTableRef, focusAddMinorRow);
+
+  // 엑셀 다중 행 붙여넣기 (대분류 'A' 행: 대분류명, 대분류코드)
+  const handleMajorPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    startColIdx: 0 | 1
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows, skippedHeader } = stripMatchingHeaderRow(parsed, ["대분류명", "대분류코드"]);
+    if (rows.length === 0) return;
+
+    const existingCodes = new Set(draftMajors.map((m) => m.majorCode.toUpperCase()));
+    const added: DraftMajor[] = [];
+    let nextNum = draftMajors.length + 1;
+
+    for (const r of rows) {
+      const name = (startColIdx === 0 ? r[0] : r[1] || r[0] || "").trim();
+      let code = (startColIdx === 0 ? r[1] || "" : r[0] || "").trim().toUpperCase();
+      if (!name && !code) continue;
+      if (!code) {
+        do {
+          code = String(1000 + nextNum++);
+        } while (existingCodes.has(code));
+      }
+      if (existingCodes.has(code)) continue;
+      existingCodes.add(code);
+      added.push({
+        majorCode: code,
+        majorName: name || code,
+        sortOrder: draftMajors.length + added.length + 1,
+        remark: null,
+        isActive: true,
+        minorCount: 0,
+        isNew: true,
+      });
+    }
+
+    if (added.length > 0) {
+      setDraftMajors((prev) => [...prev, ...added]);
+      setSelectedMajorCode(added[0].majorCode);
+      setNewMajorName("");
+      setNewMajorCode("");
+      showToast(
+        `엑셀 ${added.length}개 대분류 행을 추가했습니다${skippedHeader ? " (헤더 제외)" : ""}. [저장]을 눌러 반영하세요.`
+      );
+    } else {
+      showToast("중복 코드이거나 유효한 데이터가 없어 추가되지 않았습니다.", "error");
+    }
+  };
+
+  // 엑셀 다중 행 붙여넣기 (소분류 'A' 행: 소분류코드, 소분류명, 순서, 비고, 사전명, 사용여부)
+  const handleMinorPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    startColIdx: number
+  ) => {
+    if (!activeMajor) return;
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const minorLabels = ["소분류코드", "소분류명", "순서", "비고", "사전명", "사용여부"];
+    const { rows, skippedHeader } = stripMatchingHeaderRow(parsed, minorLabels.slice(startColIdx));
+    if (rows.length === 0) return;
+
+    const currentForMajor = draftMinors.filter((m) => m.majorCode === activeMajor.majorCode);
+    const existingMinorCodes = new Set(currentForMajor.map((m) => m.minorCode.toLowerCase()));
+    const workingList: DraftMinor[] = [...currentForMajor];
+    const added: DraftMinor[] = [];
+    let nextSort =
+      currentForMajor.length > 0
+        ? Math.max(...currentForMajor.map((m) => Number(m.sortOrder) || 0)) + 1
+        : 1;
+
+    for (let i = 0; i < rows.length; i++) {
+      const cells = rows[i];
+      const getCol = (colIdx: number) => {
+        const offset = colIdx - startColIdx;
+        return offset >= 0 && offset < cells.length ? (cells[offset] ?? "").trim() : "";
+      };
+
+      let minorCode = getCol(0);
+      const minorName = getCol(1);
+      const sortRaw = getCol(2);
+      const remark = getCol(3);
+      const dictName = getCol(4);
+      const activeRaw = getCol(5);
+
+      if (!minorCode && !minorName) continue;
+      if (!minorCode) {
+        minorCode = suggestNextMinorCode(activeMajor.majorCode, workingList);
+      }
+      if (existingMinorCodes.has(minorCode.toLowerCase())) continue;
+      existingMinorCodes.add(minorCode.toLowerCase());
+
+      const sortOrder = sortRaw ? parseExcelNumber(sortRaw, nextSort) : nextSort;
+      nextSort = Math.max(nextSort + 1, sortOrder + 1);
+
+      const newItem: DraftMinor = {
+        id: `NEW_MINOR_${Date.now()}_${i}_${Math.random().toString(36).slice(2, 6)}`,
+        isNew: true,
+        majorCode: activeMajor.majorCode,
+        minorCode,
+        minorName: minorName || minorCode,
+        sortOrder,
+        remark: remark || minorName || minorCode,
+        dictName: dictName || minorName || minorCode,
+        isActive: parseExcelBoolean(activeRaw, true),
+      };
+      workingList.push(newItem);
+      added.push(newItem);
+    }
+
+    if (added.length > 0) {
+      const nextAll = [...draftMinors, ...added];
+      setDraftMinors(nextAll);
+      setNewMinorCode(suggestNextMinorCode(activeMajor.majorCode, workingList));
+      setNewMinorSort(String(nextSort));
+      setNewMinorName("");
+      setNewMinorRemark("");
+      setNewMinorDict("");
+      showToast(
+        `엑셀 ${added.length}개 소분류 행을 추가했습니다${skippedHeader ? " (헤더 제외)" : ""}. [저장]을 눌러 반영하세요.`
+      );
+    } else {
+      showToast("중복 코드이거나 유효한 데이터가 없어 추가되지 않았습니다.", "error");
+    }
+  };
 
   // 좌측 'A' 행에서 신규 대분류 추가
   const handleAppendMajor = () => {
@@ -570,7 +729,11 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
           {/* 좌측 하단: 대분류 목록 시트 */}
           <div className="flex-1 min-h-0 bg-white border border-slate-300 rounded-md overflow-hidden flex flex-col shadow-2xs">
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
+              <table
+                ref={majorTableRef}
+                data-sheet-can-add-row="true"
+                className="w-full border-collapse text-xs"
+              >
                 <thead className="sticky top-0 z-10 bg-[#dce6f1] text-slate-800 border-b border-slate-300 font-bold">
                   <tr className="divide-x divide-slate-300">
                     <th className="py-1.5 px-1.5 w-9 text-center bg-[#cfd8e3]">No</th>
@@ -636,16 +799,18 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                     </td>
                     <td className="py-0.5 px-1">
                       <input
+                        ref={newMajorNameRef}
                         type="text"
                         value={newMajorName}
                         onChange={(e) => setNewMajorName(e.target.value)}
+                        onPaste={(e) => handleMajorPaste(e, 0)}
                         onKeyDown={(e) => {
                           if (e.key === "Enter") {
                             e.preventDefault();
                             handleAppendMajor();
                           }
                         }}
-                        placeholder="새 대분류명 입력..."
+                        placeholder="새 대분류명 입력 (엑셀 Ctrl+V)"
                         className="w-full h-6 px-1.5 rounded border border-dashed border-emerald-300 bg-white text-xs focus:outline-none focus:border-emerald-600"
                       />
                     </td>
@@ -655,6 +820,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                           type="text"
                           value={newMajorCode}
                           onChange={(e) => setNewMajorCode(e.target.value)}
+                          onPaste={(e) => handleMajorPaste(e, 1)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -720,7 +886,11 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
           {/* 우측 하단: 소분류 시트 테이블 */}
           <div className="flex-1 min-h-0 bg-white border border-slate-300 rounded-md overflow-hidden flex flex-col shadow-2xs">
             <div className="flex-1 min-h-0 overflow-y-auto overflow-x-auto">
-              <table className="w-full border-collapse text-xs">
+              <table
+                ref={minorTableRef}
+                data-sheet-can-add-row="true"
+                className="w-full border-collapse text-xs"
+              >
                 <thead className="sticky top-0 z-10 bg-[#f1f5f9] text-slate-800 border-b border-slate-300 font-bold">
                   <tr className="divide-x divide-slate-300">
                     <th className="py-1.5 px-1.5 w-8 text-center bg-[#cfd8e3]">
@@ -923,9 +1093,11 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                       </td>
                       <td className="py-0.5 px-1.5">
                         <input
+                          ref={newMinorCodeRef}
                           type="text"
                           value={newMinorCode}
                           onChange={(e) => setNewMinorCode(e.target.value)}
+                          onPaste={(e) => handleMinorPaste(e, 0)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -941,13 +1113,14 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                           type="text"
                           value={newMinorName}
                           onChange={(e) => setNewMinorName(e.target.value)}
+                          onPaste={(e) => handleMinorPaste(e, 1)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
                               handleAppendMinor();
                             }
                           }}
-                          placeholder="새 소분류명 입력 후 Enter..."
+                          placeholder="새 소분류명 (엑셀 Ctrl+V)"
                           className="w-full h-6 px-1.5 rounded border border-dashed border-emerald-300 bg-white text-xs focus:outline-none focus:border-emerald-600"
                         />
                       </td>
@@ -956,6 +1129,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                           type="number"
                           value={newMinorSort}
                           onChange={(e) => setNewMinorSort(e.target.value)}
+                          onPaste={(e) => handleMinorPaste(e, 2)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -970,6 +1144,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                           type="text"
                           value={newMinorRemark}
                           onChange={(e) => setNewMinorRemark(e.target.value)}
+                          onPaste={(e) => handleMinorPaste(e, 3)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();
@@ -985,6 +1160,7 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                           type="text"
                           value={newMinorDict}
                           onChange={(e) => setNewMinorDict(e.target.value)}
+                          onPaste={(e) => handleMinorPaste(e, 4)}
                           onKeyDown={(e) => {
                             if (e.key === "Enter") {
                               e.preventDefault();

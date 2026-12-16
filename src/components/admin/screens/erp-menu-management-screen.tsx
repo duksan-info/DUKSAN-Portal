@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, useTransition, useMemo, useCallback } from "react";
+import { useEffect, useRef, useState, useTransition, useMemo, useCallback } from "react";
 import {
   Search,
   Save,
@@ -49,6 +49,14 @@ import {
   type BiProgramCatalogCategory,
 } from "@/app/actions/admin-bi-menus";
 import { showConfirm, showAlert } from "@/components/ui/confirm-modal";
+import {
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
+  parseExcelNumber,
+  parseExcelBoolean,
+  useSheetAddRowEvent,
+} from "@/components/ui/sheet-layout";
 
 const APP_TYPE_OPTIONS = [
   { value: "Web", label: "Web (웹 BI)" },
@@ -172,6 +180,75 @@ export function MenuFunctionRegistryTab() {
     setSelectedIdx(items.length);
   };
 
+  const funcTableRef = useRef<HTMLTableElement>(null);
+  useSheetAddRowEvent(funcTableRef, handleAddRow);
+
+  const FUNC_PASTE_FIELDS: Array<{ field: keyof BiMenuFunctionItem; label: string }> = [
+    { field: "functionName", label: "메뉴기능" },
+    { field: "sortOrder", label: "순번" },
+    { field: "wordName", label: "사전명" },
+    { field: "isVisible", label: "Visible" },
+    { field: "remark", label: "비고" },
+    { field: "appType", label: "AppType" },
+  ];
+
+  const handleFuncPaste = (
+    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
+    rowIdx: number,
+    startField: keyof BiMenuFunctionItem
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const startColIdx = FUNC_PASTE_FIELDS.findIndex((f) => f.field === startField);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: pastedRows } = stripMatchingHeaderRow(
+      parsed,
+      FUNC_PASTE_FIELDS.slice(startColIdx).map((f) => f.label)
+    );
+    if (pastedRows.length === 0) return;
+
+    setItems((prev) => {
+      const next = [...prev];
+      let nextSort = next.length > 0 ? Math.max(...next.map((it) => it.sortOrder || 0)) + 1 : 1;
+      while (next.length < rowIdx + pastedRows.length) {
+        next.push({
+          functionId: "",
+          functionCode: `FN_${Date.now().toString(36).toUpperCase()}_${next.length}`,
+          functionName: "",
+          sortOrder: nextSort++,
+          wordName: "",
+          isVisible: true,
+          remark: "",
+          appType: "Web",
+          isNew: true,
+        });
+      }
+      for (let r = 0; r < pastedRows.length; r++) {
+        const target = { ...next[rowIdx + r] };
+        const cells = pastedRows[r];
+        for (let c = 0; c < cells.length; c++) {
+          const spec = FUNC_PASTE_FIELDS[startColIdx + c];
+          if (!spec) break;
+          const val = cells[c];
+          if (spec.field === "sortOrder") {
+            target.sortOrder = parseExcelNumber(val, target.sortOrder);
+          } else if (spec.field === "isVisible") {
+            target.isVisible = parseExcelBoolean(val, true);
+          } else {
+            (target as Record<string, unknown>)[spec.field] = val;
+          }
+        }
+        next[rowIdx + r] = target;
+      }
+      return next;
+    });
+  };
+
   const handleSave = async () => {
     const res = await saveBiMenuFunctions(items);
     if (res.success) {
@@ -269,7 +346,11 @@ export function MenuFunctionRegistryTab() {
 
       {/* 데이터 그리드 (DuksanBI 스프레드시트 스타일) */}
       <div className="overflow-x-auto rounded-lg border border-[var(--line)] max-h-[620px]">
-        <table className="w-full text-left text-xs border-collapse font-sans">
+        <table
+          ref={funcTableRef}
+          data-sheet-can-add-row="true"
+          className="w-full text-left text-xs border-collapse font-sans"
+        >
           <thead>
             <tr className="bg-[var(--surface-soft)] text-[var(--muted)] border-b border-[var(--line)] sticky top-0 z-10 select-none text-[11px]">
               <th className="w-12 px-2 py-2 text-center border-r border-[var(--line)]">번호</th>
@@ -307,6 +388,7 @@ export function MenuFunctionRegistryTab() {
                       type="text"
                       value={row.functionName}
                       onChange={(e) => handleCellChange(idx, "functionName", e.target.value)}
+                      onPaste={(e) => handleFuncPaste(e, idx, "functionName")}
                       className={`w-full h-7 px-1.5 rounded text-xs font-semibold bg-transparent focus:bg-[var(--surface)] focus:outline-none ${
                         isSelected ? "ring-1 ring-blue-500 rounded" : ""
                       }`}
@@ -319,6 +401,7 @@ export function MenuFunctionRegistryTab() {
                       type="number"
                       value={row.sortOrder}
                       onChange={(e) => handleCellChange(idx, "sortOrder", Number(e.target.value))}
+                      onPaste={(e) => handleFuncPaste(e, idx, "sortOrder")}
                       className="w-full h-7 px-1 text-center font-mono text-xs bg-transparent focus:bg-[var(--surface)] focus:outline-none"
                     />
                   </td>
@@ -329,6 +412,7 @@ export function MenuFunctionRegistryTab() {
                       type="text"
                       value={row.wordName ?? ""}
                       onChange={(e) => handleCellChange(idx, "wordName", e.target.value)}
+                      onPaste={(e) => handleFuncPaste(e, idx, "wordName")}
                       placeholder={row.functionName || "사전명 입력..."}
                       className="w-full h-7 px-1.5 rounded text-xs font-medium text-[var(--foreground)] bg-transparent focus:bg-[var(--surface)] focus:ring-1 focus:ring-sky-500 focus:outline-none"
                     />
@@ -350,6 +434,7 @@ export function MenuFunctionRegistryTab() {
                       type="text"
                       value={row.remark || ""}
                       onChange={(e) => handleCellChange(idx, "remark", e.target.value)}
+                      onPaste={(e) => handleFuncPaste(e, idx, "remark")}
                       className="w-full h-7 px-1.5 text-xs bg-transparent focus:bg-[var(--surface)] focus:outline-none"
                     />
                   </td>
@@ -359,6 +444,7 @@ export function MenuFunctionRegistryTab() {
                     <select
                       value={row.appType}
                       onChange={(e) => handleCellChange(idx, "appType", e.target.value)}
+                      onPaste={(e) => handleFuncPaste(e, idx, "appType")}
                       className="w-full h-7 px-1 text-xs rounded bg-transparent focus:bg-[var(--surface)] focus:outline-none border-0"
                     >
                       {APP_TYPE_OPTIONS.map((opt) => (
@@ -598,6 +684,71 @@ export function MenuProcessRegistryTab() {
     setSubGridItems((prev) => [...prev, newRow]);
   };
 
+  const procTableRef = useRef<HTMLTableElement>(null);
+  useSheetAddRowEvent(procTableRef, handleAddSubProcessRow);
+
+  const SUB_PASTE_FIELDS: Array<{ field: keyof BiMenuProcessItem; label: string }> = [
+    { field: "processSort", label: "프로세스순번" },
+    { field: "processName", label: "프로세스명" },
+    { field: "wordName", label: "사전" },
+    { field: "remark", label: "비고" },
+  ];
+
+  const handleSubPaste = (
+    e: React.ClipboardEvent<HTMLInputElement>,
+    rowIdx: number,
+    startField: keyof BiMenuProcessItem
+  ) => {
+    if (!selectedFunc || !selectedProcessNode) return;
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const startColIdx = SUB_PASTE_FIELDS.findIndex((f) => f.field === startField);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: pastedRows } = stripMatchingHeaderRow(
+      parsed,
+      SUB_PASTE_FIELDS.slice(startColIdx).map((f) => f.label)
+    );
+    if (pastedRows.length === 0) return;
+
+    setSubGridItems((prev) => {
+      const next = [...prev];
+      let nextSort = next.length > 0 ? Math.max(...next.map((s) => s.processSort || 0)) + 1 : 1;
+      while (next.length < rowIdx + pastedRows.length) {
+        next.push({
+          processId: "",
+          functionId: selectedFunc.functionId,
+          parentProcessId: selectedProcessNode.processId,
+          processName: "",
+          processSort: nextSort++,
+          wordName: "",
+          remark: "",
+          isNew: true,
+        });
+      }
+      for (let r = 0; r < pastedRows.length; r++) {
+        const target = { ...next[rowIdx + r] };
+        const cells = pastedRows[r];
+        for (let c = 0; c < cells.length; c++) {
+          const spec = SUB_PASTE_FIELDS[startColIdx + c];
+          if (!spec) break;
+          const val = cells[c];
+          if (spec.field === "processSort") {
+            target.processSort = parseExcelNumber(val, target.processSort);
+          } else {
+            (target as Record<string, unknown>)[spec.field] = val;
+          }
+        }
+        next[rowIdx + r] = target;
+      }
+      return next;
+    });
+  };
+
   // 새 루트 프로세스 노드 추가
   const handleAddRootProcessNode = () => {
     if (!selectedFunc) return;
@@ -833,7 +984,11 @@ export function MenuProcessRegistryTab() {
 
           {/* 테이블 그리드 테두리 박스 */}
           <div className="rounded-[1px] border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 overflow-x-auto overflow-y-auto flex-1 max-h-[590px]">
-            <table className="w-full text-left text-xs border-collapse font-sans table-fixed">
+            <table
+              ref={procTableRef}
+              data-sheet-can-add-row="true"
+              className="w-full text-left text-xs border-collapse font-sans table-fixed"
+            >
               <thead>
                 <tr className="bg-[#F5F6F8] dark:bg-slate-800 text-slate-700 dark:text-slate-300 border-b border-slate-300 dark:border-slate-700 text-[11px] sticky top-0 z-10 h-6">
                   <th className="w-7 px-1 py-0.5 text-center border-r border-slate-300 dark:border-slate-700 bg-slate-200/70 dark:bg-slate-800 font-mono"></th>
@@ -856,6 +1011,7 @@ export function MenuProcessRegistryTab() {
                         type="number"
                         value={item.processSort}
                         onChange={(e) => handleSubCellChange(idx, "processSort", Number(e.target.value))}
+                        onPaste={(e) => handleSubPaste(e, idx, "processSort")}
                         className="w-full text-center font-mono text-xs bg-transparent focus:bg-white dark:focus:bg-slate-800 focus:outline-none"
                       />
                     </td>
@@ -864,6 +1020,7 @@ export function MenuProcessRegistryTab() {
                         type="text"
                         value={item.processName}
                         onChange={(e) => handleSubCellChange(idx, "processName", e.target.value)}
+                        onPaste={(e) => handleSubPaste(e, idx, "processName")}
                         className="w-full text-xs font-semibold bg-transparent focus:bg-white dark:focus:bg-slate-800 focus:outline-none text-slate-900 dark:text-slate-100"
                       />
                     </td>
@@ -873,6 +1030,7 @@ export function MenuProcessRegistryTab() {
                         type="text"
                         value={item.wordName ?? ""}
                         onChange={(e) => handleSubCellChange(idx, "wordName", e.target.value)}
+                        onPaste={(e) => handleSubPaste(e, idx, "wordName")}
                         placeholder={item.processName || "사전명 입력..."}
                         className="w-full text-xs bg-transparent focus:bg-white dark:focus:bg-slate-800 focus:outline-none"
                       />
@@ -885,6 +1043,7 @@ export function MenuProcessRegistryTab() {
                         type="text"
                         value={item.remark || ""}
                         onChange={(e) => handleSubCellChange(idx, "remark", e.target.value)}
+                        onPaste={(e) => handleSubPaste(e, idx, "remark")}
                         className="w-full text-xs bg-transparent focus:bg-white dark:focus:bg-slate-800 focus:outline-none"
                       />
                     </td>

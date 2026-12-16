@@ -684,6 +684,133 @@ export async function saveItLedgerItem(input: {
   }
 }
 
+export async function bulkSaveItLedgerItems(input: {
+  sheetKey: ItSheetKey;
+  rows: Array<{
+    id?: string;
+    fields: Record<string, string>;
+    status?: string;
+    ownerName?: string;
+    checkedAt?: string;
+    docId?: string;
+    sourceLocation?: string;
+    sourceUrl?: string;
+  }>;
+  reason?: string;
+}): Promise<{ success: boolean; count?: number; ids?: string[]; error?: string }> {
+  const meta = IT_SHEET_CONFIG[input.sheetKey];
+  if (!meta) return { success: false, error: "알 수 없는 대장 유형입니다." };
+  if (!Array.isArray(input.rows) || input.rows.length === 0) {
+    return { success: false, error: "저장할 행이 없습니다." };
+  }
+
+  const { db, actor } = await resolveItContext(meta.programCode);
+
+  try {
+    const maxRows = await db.$queryRaw<any[]>`
+      SELECT MAX(sortOrder) AS maxSort
+      FROM dbo.DuksanPortal_IT_LedgerItem
+      WHERE sheetKey = ${input.sheetKey}
+    `;
+    let nextSort = Number(maxRows[0]?.maxSort || 0);
+
+    const existingIds = await db.$queryRaw<any[]>`
+      SELECT id FROM dbo.DuksanPortal_IT_LedgerItem WHERE sheetKey = ${input.sheetKey}
+    `;
+    const usedIds = new Set<string>(existingIds.map((r) => String(r.id)));
+    let maxNum = existingIds.length;
+    const prefixRegex = new RegExp(`^${meta.idPrefix}-(\\d+)$`);
+    for (const r of existingIds) {
+      const m = String(r.id).match(prefixRegex);
+      if (m) maxNum = Math.max(maxNum, parseInt(m[1], 10));
+    }
+
+    const createdIds: string[] = [];
+
+    for (const row of input.rows) {
+      const cleanFields: Record<string, string> = {};
+      for (const f of meta.fields) {
+        cleanFields[f.key] = String(row.fields?.[f.key] ?? "").trim();
+      }
+      for (const [k, v] of Object.entries(row.fields || {})) {
+        if (!(k in cleanFields)) {
+          cleanFields[k] = String(v ?? "").trim();
+        }
+      }
+
+      const hasAnyValue =
+        Object.values(cleanFields).some((v) => v !== "") ||
+        Boolean(row.ownerName?.trim()) ||
+        Boolean(row.docId?.trim());
+      if (!hasAnyValue) continue;
+
+      const status = (row.status || "미확인").trim() || "미확인";
+      const ownerName = (row.ownerName || "").trim();
+      const checkedAt = (row.checkedAt || "").trim();
+      const docId = (row.docId || "").trim();
+      const sourceLocation = (row.sourceLocation || "").trim();
+      const sourceUrl = (row.sourceUrl || "").trim();
+
+      let itemId = (row.id || "").trim();
+      if (!itemId || usedIds.has(itemId)) {
+        do {
+          maxNum += 1;
+          itemId = `${meta.idPrefix}-${String(maxNum).padStart(4, "0")}`;
+        } while (usedIds.has(itemId));
+      }
+      usedIds.add(itemId);
+      nextSort += 1;
+
+      const derived = computeDerivedLedgerFields(
+        input.sheetKey,
+        itemId,
+        cleanFields,
+        docId,
+        status,
+        ownerName
+      );
+
+      await db.$executeRaw`
+        INSERT INTO dbo.DuksanPortal_IT_LedgerItem
+          (id, sheetKey, sortOrder, category, subCategory, primaryKey, title,
+           status, ownerName, checkedAt, docId, sourceLocation, sourceUrl,
+           fieldsJson, searchText, remark, createdBy, updatedBy, createdAt, updatedAt)
+        VALUES
+          (${itemId}, ${input.sheetKey}, ${nextSort}, ${derived.category}, ${derived.subCategory},
+           ${derived.primaryKey}, ${derived.title}, ${status}, ${ownerName || null}, ${checkedAt || null},
+           ${docId || null}, ${sourceLocation || null}, ${sourceUrl || null},
+           ${JSON.stringify(cleanFields)}, ${derived.searchText}, ${derived.remark},
+           ${actor}, ${actor}, GETDATE(), GETDATE())
+      `;
+
+      createdIds.push(itemId);
+    }
+
+    if (createdIds.length === 0) {
+      return { success: false, error: "입력된 데이터가 있는 행이 없습니다." };
+    }
+
+    await writeAutoChangeLog(db, {
+      targetSheet: meta.sheetName,
+      targetId: createdIds.length === 1 ? createdIds[0] : `${createdIds[0]} 외 ${createdIds.length - 1}건`,
+      fieldName: "일괄 행추가",
+      beforeValue: null,
+      afterValue: `${createdIds.length}건 신규 등록 (${createdIds.slice(0, 5).join(", ")}${createdIds.length > 5 ? " ..." : ""})`,
+      changedBy: actor,
+      reason: input.reason || "시트 행추가 · 엑셀 일괄 등록",
+      isAuto: true,
+    });
+
+    return { success: true, count: createdIds.length, ids: createdIds };
+  } catch (err) {
+    console.error("bulkSaveItLedgerItems error:", err);
+    return {
+      success: false,
+      error: err instanceof Error ? err.message : "일괄 저장 중 오류가 발생했습니다.",
+    };
+  }
+}
+
 export async function deleteItLedgerItem(
   id: string,
   sheetKey: ItSheetKey,

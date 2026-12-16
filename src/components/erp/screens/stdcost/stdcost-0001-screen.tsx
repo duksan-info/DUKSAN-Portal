@@ -1,7 +1,14 @@
 "use client";
 
-import { useEffect, useState, useTransition, useMemo } from "react";
-import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
+import { useCallback, useEffect, useRef, useState, useTransition, useMemo } from "react";
+import {
+  getAuditRowDataAttrs,
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
+  parseExcelNumber,
+  useSheetAddRowEvent,
+} from "@/components/ui/sheet-layout";
 import {
   Calculator,
   RefreshCw,
@@ -53,6 +60,31 @@ const STATUS_BADGE_MAP: Record<string, { label: string; badge: string }> = {
   DRAFT: { label: "작성중 (DRAFT)", badge: "bg-amber-50 text-amber-700 border-amber-200" },
   CALCULATED: { label: "적상완료 (CALCULATED)", badge: "bg-blue-50 text-blue-700 border-blue-200" },
   CONFIRMED: { label: "확정마감 (CONFIRMED)", badge: "bg-emerald-50 text-emerald-700 border-emerald-200" },
+};
+
+type DraftMaterialRow = {
+  tempId: string;
+  itemType: string;
+  itemCode: string;
+  itemName: string;
+  unit: string;
+  currency: string;
+  foreignUnitPrice: number;
+  importDutyRate: number;
+  vendorName: string;
+  remark: string;
+};
+
+type DraftWcRow = {
+  tempId: string;
+  workCenterCode: string;
+  workCenterName: string;
+  timeUnit: string;
+  directLaborRate: number;
+  varOverheadRate: number;
+  fixOverheadRate: number;
+  stdMonthlyHours: number;
+  remark: string;
 };
 
 export function Stdcost0001Screen() {
@@ -113,6 +145,12 @@ export function Stdcost0001Screen() {
 
   // 3) 공정 임율 모달
   const [isWcModalOpen, setIsWcModalOpen] = useState(false);
+
+  // 인라인 'A' 신규 행 (행추가 · 엑셀 다중 붙여넣기 일괄 등록)
+  const [draftMaterials, setDraftMaterials] = useState<DraftMaterialRow[]>([]);
+  const [draftWcs, setDraftWcs] = useState<DraftWcRow[]>([]);
+  const matTableRef = useRef<HTMLTableElement>(null);
+  const wcTableRef = useRef<HTMLTableElement>(null);
   const [wcForm, setWcForm] = useState({
     id: "",
     workCenterCode: "",
@@ -520,6 +558,265 @@ export function Stdcost0001Screen() {
     if (activeVersion) loadData(activeVersion.versionCode);
   };
 
+  // --- 인라인 행추가 & 엑셀 다중 붙여넣기 (품목 표준단가) ---
+  const createBlankDraftMaterial = (): DraftMaterialRow => ({
+    tempId: `dmat-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    itemType: itemTypeFilter !== "ALL" ? itemTypeFilter : "RAW",
+    itemCode: "",
+    itemName: "",
+    unit: "KG",
+    currency: "KRW",
+    foreignUnitPrice: 0,
+    importDutyRate: 0,
+    vendorName: "",
+    remark: "",
+  });
+
+  const handleAddDraftMaterial = useCallback(() => {
+    if (activeVersion?.status === "CONFIRMED") return;
+    setDraftMaterials((prev) => [...prev, createBlankDraftMaterial()]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeVersion?.status, itemTypeFilter]);
+
+  useSheetAddRowEvent(matTableRef, handleAddDraftMaterial, activeSubTab === "MATERIAL");
+
+  const normalizeItemType = (raw: string): string => {
+    const u = raw.trim().toUpperCase();
+    if (u.includes("SUB") || u.includes("부재")) return "SUB";
+    if (u.includes("HALF") || u.includes("반제")) return "HALF";
+    if (u.includes("FIN") || u.includes("완제")) return "FIN";
+    return "RAW";
+  };
+
+  const normalizeCurrency = (raw: string): string => {
+    const u = raw.trim().toUpperCase();
+    if (["USD", "EUR", "JPY", "CNY", "KRW"].includes(u)) return u;
+    return "KRW";
+  };
+
+  const getRateForCurrency = (cur: string): number => {
+    if (cur === "USD") return activeVersion?.usdRate ?? 1380;
+    if (cur === "EUR") return activeVersion?.eurRate ?? 1490;
+    if (cur === "JPY") return activeVersion?.jpyRate ?? 9.2;
+    if (cur === "CNY") return activeVersion?.cnyRate ?? 192;
+    return 1;
+  };
+
+  const MAT_PASTE_COLS: Array<{ field: keyof DraftMaterialRow; label: string }> = [
+    { field: "itemType", label: "구분" },
+    { field: "itemCode", label: "품목코드" },
+    { field: "itemName", label: "품목명" },
+    { field: "unit", label: "단위" },
+    { field: "currency", label: "통화" },
+    { field: "foreignUnitPrice", label: "외화단가" },
+    { field: "importDutyRate", label: "부대율" },
+    { field: "vendorName", label: "조달처" },
+  ];
+
+  const handleDraftMatPaste = (
+    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
+    rowIdx: number,
+    startField: keyof DraftMaterialRow
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const startColIdx = MAT_PASTE_COLS.findIndex((c) => c.field === startField);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: pastedRows, skippedHeader } = stripMatchingHeaderRow(
+      parsed,
+      MAT_PASTE_COLS.slice(startColIdx).map((c) => c.label)
+    );
+    if (pastedRows.length === 0) return;
+
+    setDraftMaterials((prev) => {
+      const next = [...prev];
+      while (next.length < rowIdx + pastedRows.length) {
+        next.push(createBlankDraftMaterial());
+      }
+      for (let r = 0; r < pastedRows.length; r++) {
+        const target = { ...next[rowIdx + r] };
+        const cells = pastedRows[r];
+        for (let c = 0; c < cells.length; c++) {
+          const spec = MAT_PASTE_COLS[startColIdx + c];
+          if (!spec) break;
+          const val = cells[c];
+          if (spec.field === "itemType") target.itemType = normalizeItemType(val);
+          else if (spec.field === "currency") target.currency = normalizeCurrency(val);
+          else if (spec.field === "foreignUnitPrice") target.foreignUnitPrice = parseExcelNumber(val, 0);
+          else if (spec.field === "importDutyRate") target.importDutyRate = parseExcelNumber(val, 0);
+          else (target as Record<string, unknown>)[spec.field] = val;
+        }
+        next[rowIdx + r] = target;
+      }
+      return next;
+    });
+    showToast(
+      `엑셀 ${pastedRows.length}개 품목 행을 붙여넣었습니다${skippedHeader ? " (헤더 제외)" : ""}. [일괄 저장]을 눌러주세요.`
+    );
+  };
+
+  const handleSaveDraftMaterials = () => {
+    if (!activeVersion || draftMaterials.length === 0) return;
+    const valid = draftMaterials.filter((d) => d.itemCode.trim() && d.itemName.trim());
+    if (valid.length === 0) {
+      alert("품목코드와 품목명이 입력된 행이 없습니다.");
+      return;
+    }
+    startTransition(async () => {
+      let okCount = 0;
+      let lastErr = "";
+      for (const row of valid) {
+        const res = await saveStdMaterialPrice({
+          versionCode: activeVersion.versionCode,
+          itemCode: row.itemCode.trim(),
+          itemName: row.itemName.trim(),
+          itemType: row.itemType,
+          spec: "",
+          unit: row.unit.trim() || "KG",
+          currency: row.currency,
+          foreignUnitPrice: Number(row.foreignUnitPrice) || 0,
+          importDutyRate: Number(row.importDutyRate) || 0,
+          vendorName: row.vendorName.trim(),
+          remark: row.remark.trim(),
+        });
+        if (res.success) okCount++;
+        else lastErr = res.error || "저장 오류";
+      }
+      if (okCount > 0) {
+        setDraftMaterials([]);
+        showToast(`✅ 신규 품목 표준단가 ${okCount}건이 일괄 저장되었습니다.`);
+        loadData(activeVersion.versionCode);
+      } else {
+        alert(lastErr || "일괄 저장 실패");
+      }
+    });
+  };
+
+  // --- 인라인 행추가 & 엑셀 다중 붙여넣기 (공정 임율) ---
+  const createBlankDraftWc = (): DraftWcRow => ({
+    tempId: `dwc-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    workCenterCode: "",
+    workCenterName: "",
+    timeUnit: "MCH",
+    directLaborRate: 0,
+    varOverheadRate: 0,
+    fixOverheadRate: 0,
+    stdMonthlyHours: 1600,
+    remark: "",
+  });
+
+  const handleAddDraftWc = useCallback(() => {
+    if (activeVersion?.status === "CONFIRMED") return;
+    setDraftWcs((prev) => [...prev, createBlankDraftWc()]);
+  }, [activeVersion?.status]);
+
+  useSheetAddRowEvent(wcTableRef, handleAddDraftWc, activeSubTab === "WORKCENTER");
+
+  const WC_PASTE_COLS: Array<{ field: keyof DraftWcRow; label: string }> = [
+    { field: "workCenterCode", label: "공정코드" },
+    { field: "workCenterName", label: "공정명" },
+    { field: "timeUnit", label: "시간단위" },
+    { field: "directLaborRate", label: "직접노무비율" },
+    { field: "varOverheadRate", label: "변동제조경비율" },
+    { field: "fixOverheadRate", label: "고정제조경비율" },
+    { field: "stdMonthlyHours", label: "월기준시간" },
+    { field: "remark", label: "비고" },
+  ];
+
+  const handleDraftWcPaste = (
+    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
+    rowIdx: number,
+    startField: keyof DraftWcRow
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+    const startColIdx = WC_PASTE_COLS.findIndex((c) => c.field === startField);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: pastedRows, skippedHeader } = stripMatchingHeaderRow(
+      parsed,
+      WC_PASTE_COLS.slice(startColIdx).map((c) => c.label)
+    );
+    if (pastedRows.length === 0) return;
+
+    setDraftWcs((prev) => {
+      const next = [...prev];
+      while (next.length < rowIdx + pastedRows.length) {
+        next.push(createBlankDraftWc());
+      }
+      for (let r = 0; r < pastedRows.length; r++) {
+        const target = { ...next[rowIdx + r] };
+        const cells = pastedRows[r];
+        for (let c = 0; c < cells.length; c++) {
+          const spec = WC_PASTE_COLS[startColIdx + c];
+          if (!spec) break;
+          const val = cells[c];
+          if (spec.field === "timeUnit") {
+            target.timeUnit = val.toUpperCase().includes("MH") || val.includes("인시") ? "MH" : "MCH";
+          } else if (
+            spec.field === "directLaborRate" ||
+            spec.field === "varOverheadRate" ||
+            spec.field === "fixOverheadRate" ||
+            spec.field === "stdMonthlyHours"
+          ) {
+            target[spec.field] = parseExcelNumber(val, 0);
+          } else {
+            (target as Record<string, unknown>)[spec.field] = val;
+          }
+        }
+        next[rowIdx + r] = target;
+      }
+      return next;
+    });
+    showToast(
+      `엑셀 ${pastedRows.length}개 공정 임율 행을 붙여넣었습니다${skippedHeader ? " (헤더 제외)" : ""}. [일괄 저장]을 눌러주세요.`
+    );
+  };
+
+  const handleSaveDraftWcs = () => {
+    if (!activeVersion || draftWcs.length === 0) return;
+    const valid = draftWcs.filter((d) => d.workCenterCode.trim() && d.workCenterName.trim());
+    if (valid.length === 0) {
+      alert("공정코드와 공정명이 입력된 행이 없습니다.");
+      return;
+    }
+    startTransition(async () => {
+      let okCount = 0;
+      let lastErr = "";
+      for (const row of valid) {
+        const res = await saveStdCostCenterRate({
+          versionCode: activeVersion.versionCode,
+          workCenterCode: row.workCenterCode.trim(),
+          workCenterName: row.workCenterName.trim(),
+          timeUnit: row.timeUnit,
+          directLaborRate: Number(row.directLaborRate) || 0,
+          varOverheadRate: Number(row.varOverheadRate) || 0,
+          fixOverheadRate: Number(row.fixOverheadRate) || 0,
+          stdMonthlyHours: Number(row.stdMonthlyHours) || 1600,
+          remark: row.remark.trim(),
+        });
+        if (res.success) okCount++;
+        else lastErr = res.error || "저장 오류";
+      }
+      if (okCount > 0) {
+        setDraftWcs([]);
+        showToast(`🏭 신규 공정 임율 ${okCount}건이 일괄 저장되었습니다.`);
+        loadData(activeVersion.versionCode);
+      } else {
+        alert(lastErr || "일괄 저장 실패");
+      }
+    });
+  };
+
   if (loading && !activeVersion) {
     return (
       <div className="flex flex-col items-center justify-center py-24 text-gray-500 space-y-3">
@@ -807,6 +1104,16 @@ export function Stdcost0001Screen() {
               </button>
 
               <button
+                type="button"
+                onClick={handleAddDraftMaterial}
+                disabled={isConfirmed}
+                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold disabled:opacity-40 cursor-pointer"
+                title="시트에 입력 행 추가 (엑셀 다중 행 Ctrl+V 지원)"
+              >
+                <Plus className="size-3" /> 행추가
+              </button>
+
+              <button
                 onClick={openCreateMaterialModal}
                 disabled={isConfirmed}
                 className="inline-flex items-center gap-1 h-6 px-2.5 rounded bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
@@ -827,6 +1134,15 @@ export function Stdcost0001Screen() {
                 {erpSyncing ? "산출중..." : "ERP 생산실적·원가 기반 공정임율 자동산출"}
               </button>
               <button
+                type="button"
+                onClick={handleAddDraftWc}
+                disabled={isConfirmed}
+                className="inline-flex items-center gap-1 h-6 px-2 rounded border border-emerald-300 bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-bold disabled:opacity-40 cursor-pointer"
+                title="시트에 공정 임율 입력 행 추가 (엑셀 다중 행 Ctrl+V 지원)"
+              >
+                <Plus className="size-3" /> 행추가
+              </button>
+              <button
                 onClick={openCreateWcModal}
                 disabled={isConfirmed}
                 className="inline-flex items-center gap-1 h-6 px-2.5 rounded bg-[#7c4dff] hover:bg-[#6a3de8] text-white font-bold disabled:opacity-40 cursor-pointer"
@@ -837,10 +1153,85 @@ export function Stdcost0001Screen() {
           )}
         </div>
 
+        {/* 신규 행 일괄 저장 배너 (품목 단가 / 공정 임율) */}
+        {activeSubTab === "MATERIAL" && draftMaterials.length > 0 && (
+          <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+            <div className="flex items-center gap-2 text-emerald-900">
+              <span className="px-1.5 py-0.5 rounded bg-[#009966] text-white font-mono text-[10px] font-bold">
+                신규 {draftMaterials.length}행
+              </span>
+              <span>엑셀에서 여러 행 복사 후 아래 입력 셀에 Ctrl+V로 한 번에 붙여넣을 수 있습니다.</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAddDraftMaterial}
+                className="px-2 py-0.5 rounded border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 font-semibold cursor-pointer"
+              >
+                + 행추가
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleSaveDraftMaterials}
+                className="px-2.5 py-0.5 rounded bg-[#009966] text-white hover:bg-[#008055] font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isPending ? "저장 중..." : `신규 ${draftMaterials.length}행 일괄 저장`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftMaterials([])}
+                className="px-2 py-0.5 rounded border border-gray-300 bg-white text-gray-600 hover:text-rose-600 cursor-pointer"
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+
+        {activeSubTab === "WORKCENTER" && draftWcs.length > 0 && (
+          <div className="px-3 py-1.5 bg-emerald-50 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-[11px] shrink-0">
+            <div className="flex items-center gap-2 text-emerald-900">
+              <span className="px-1.5 py-0.5 rounded bg-[#009966] text-white font-mono text-[10px] font-bold">
+                신규 {draftWcs.length}행
+              </span>
+              <span>엑셀에서 여러 행 복사 후 아래 입력 셀에 Ctrl+V로 한 번에 붙여넣을 수 있습니다.</span>
+            </div>
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleAddDraftWc}
+                className="px-2 py-0.5 rounded border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 font-semibold cursor-pointer"
+              >
+                + 행추가
+              </button>
+              <button
+                type="button"
+                disabled={isPending}
+                onClick={handleSaveDraftWcs}
+                className="px-2.5 py-0.5 rounded bg-[#009966] text-white hover:bg-[#008055] font-bold disabled:opacity-50 cursor-pointer"
+              >
+                {isPending ? "저장 중..." : `신규 ${draftWcs.length}행 일괄 저장`}
+              </button>
+              <button
+                type="button"
+                onClick={() => setDraftWcs([])}
+                className="px-2 py-0.5 rounded border border-gray-300 bg-white text-gray-600 hover:text-rose-600 cursor-pointer"
+              >
+                취소
+              </button>
+            </div>
+          </div>
+        )}
+
         {/* 탭 1: 원부재료 및 품목 표준단가 테이블 */}
         {activeSubTab === "MATERIAL" && (
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+            <table
+              ref={matTableRef}
+              data-sheet-can-add-row={isConfirmed ? undefined : "true"}
+              className="w-full table-fixed border-collapse text-left text-[11px]"
+            >
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
                   <th className="px-2 py-1.5 w-[7%]">구분</th>
@@ -859,6 +1250,150 @@ export function Stdcost0001Screen() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
+                {draftMaterials.map((dm, dIdx) => {
+                  const exRate = getRateForCurrency(dm.currency);
+                  const krwPreview = Math.round(dm.foreignUnitPrice * exRate * (1 + dm.importDutyRate / 100));
+                  return (
+                    <tr key={dm.tempId} className="bg-emerald-50/60">
+                      <td className="px-1 py-1">
+                        <select
+                          value={dm.itemType}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, itemType: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "itemType")}
+                          className="w-full h-6 px-1 rounded border border-emerald-300 bg-white text-[10px]"
+                        >
+                          <option value="RAW">RAW</option>
+                          <option value="SUB">SUB</option>
+                          <option value="HALF">HALF</option>
+                          <option value="FIN">FIN</option>
+                        </select>
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dm.itemCode}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, itemCode: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "itemCode")}
+                          placeholder="코드 / Ctrl+V"
+                          className="w-full h-6 px-1 rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dm.itemName}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, itemName: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "itemName")}
+                          placeholder="품목명"
+                          className="w-full h-6 px-1.5 rounded border border-emerald-300 bg-white text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dm.unit}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, unit: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "unit")}
+                          className="w-full h-6 px-1 text-center rounded border border-emerald-300 bg-white font-mono text-[10px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <select
+                          value={dm.currency}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, currency: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "currency")}
+                          className="w-full h-6 px-0.5 rounded border border-emerald-300 bg-white font-mono text-[10px]"
+                        >
+                          <option value="KRW">KRW</option>
+                          <option value="USD">USD</option>
+                          <option value="EUR">EUR</option>
+                          <option value="JPY">JPY</option>
+                          <option value="CNY">CNY</option>
+                        </select>
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dm.foreignUnitPrice}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dm.tempId ? { ...x, foreignUnitPrice: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "foreignUnitPrice")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono text-gray-500">
+                        {exRate.toLocaleString()}
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dm.importDutyRate}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dm.tempId ? { ...x, importDutyRate: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "importDutyRate")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono font-bold text-[#7c4dff] bg-purple-50/40">
+                        ₩{krwPreview.toLocaleString()}
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dm.vendorName}
+                          onChange={(e) =>
+                            setDraftMaterials((prev) =>
+                              prev.map((x) => (x.tempId === dm.tempId ? { ...x, vendorName: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftMatPaste(e, dIdx, "vendorName")}
+                          placeholder="조달처"
+                          className="w-full h-6 px-1.5 rounded border border-emerald-300 bg-white text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setDraftMaterials((prev) => prev.filter((x) => x.tempId !== dm.tempId))}
+                          className="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="행 제거"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {filteredMaterials.map((m) => {
                   const typeInfo = ITEM_TYPE_MAP[m.itemType] || ITEM_TYPE_MAP.RAW;
                   return (
@@ -930,7 +1465,11 @@ export function Stdcost0001Screen() {
         {/* 탭 2: 공정(작업장)별 표준 임율 테이블 */}
         {activeSubTab === "WORKCENTER" && (
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden">
-            <table className="w-full table-fixed border-collapse text-left text-[11px]">
+            <table
+              ref={wcTableRef}
+              data-sheet-can-add-row={isConfirmed ? undefined : "true"}
+              className="w-full table-fixed border-collapse text-left text-[11px]"
+            >
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
                   <th className="px-2.5 py-1.5 w-[9%]">공정코드</th>
@@ -948,6 +1487,147 @@ export function Stdcost0001Screen() {
                 </tr>
               </thead>
               <tbody className="divide-y divide-gray-100">
+                {draftWcs.map((dw, dIdx) => {
+                  const totalRate = dw.directLaborRate + dw.varOverheadRate + dw.fixOverheadRate;
+                  return (
+                    <tr key={dw.tempId} className="bg-emerald-50/60">
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dw.workCenterCode}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, workCenterCode: e.target.value } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "workCenterCode")}
+                          placeholder="공정코드 / Ctrl+V"
+                          className="w-full h-6 px-1.5 rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dw.workCenterName}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, workCenterName: e.target.value } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "workCenterName")}
+                          placeholder="공정명"
+                          className="w-full h-6 px-1.5 rounded border border-emerald-300 bg-white text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <select
+                          value={dw.timeUnit}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) => (x.tempId === dw.tempId ? { ...x, timeUnit: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "timeUnit")}
+                          className="w-full h-6 px-1 rounded border border-emerald-300 bg-white font-mono text-[10px]"
+                        >
+                          <option value="MCH">MCH</option>
+                          <option value="MH">MH</option>
+                        </select>
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dw.directLaborRate}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, directLaborRate: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "directLaborRate")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dw.varOverheadRate}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, varOverheadRate: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "varOverheadRate")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dw.fixOverheadRate}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, fixOverheadRate: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "fixOverheadRate")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-2 py-1 text-right font-mono font-bold text-emerald-700 bg-emerald-50/40">
+                        ₩{totalRate.toLocaleString()}
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="number"
+                          value={dw.stdMonthlyHours}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) =>
+                                x.tempId === dw.tempId ? { ...x, stdMonthlyHours: Number(e.target.value) } : x
+                              )
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "stdMonthlyHours")}
+                          className="w-full h-6 px-1 text-right rounded border border-emerald-300 bg-white font-mono text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1">
+                        <input
+                          type="text"
+                          value={dw.remark}
+                          onChange={(e) =>
+                            setDraftWcs((prev) =>
+                              prev.map((x) => (x.tempId === dw.tempId ? { ...x, remark: e.target.value } : x))
+                            )
+                          }
+                          onPaste={(e) => handleDraftWcPaste(e, dIdx, "remark")}
+                          placeholder="비고"
+                          className="w-full h-6 px-1 rounded border border-emerald-300 bg-white text-[10.5px]"
+                        />
+                      </td>
+                      <td className="px-1 py-1 text-right">
+                        <button
+                          type="button"
+                          onClick={() => setDraftWcs((prev) => prev.filter((x) => x.tempId !== dw.tempId))}
+                          className="p-1 rounded text-gray-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                          title="행 제거"
+                        >
+                          <X className="size-3" />
+                        </button>
+                      </td>
+                    </tr>
+                  );
+                })}
                 {workCenters.map((w) => {
                   const totalRate =
                     w.directLaborRate + w.varOverheadRate + w.fixOverheadRate;

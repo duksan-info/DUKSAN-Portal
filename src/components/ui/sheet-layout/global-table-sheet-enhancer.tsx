@@ -57,6 +57,7 @@ import {
   clearTableSearchHighlights,
 } from "./sheet-search-bar";
 import { SheetCornerActionMenu } from "./sheet-corner-menu";
+import { SHEET_ADD_ROW_EVENT } from "./sheet-paste";
 
 type StoredTableLayout = {
   order: number[];
@@ -3472,6 +3473,13 @@ export function GlobalTableSheetEnhancer() {
             }}
             onOpenLayoutSettings={() => openPopoverForTable(cTable, cornerMenu.left, cornerMenu.top)}
             onExportCsv={() => exportTableToCsv(cTable)}
+            onAddRow={
+              cTable.dataset.sheetCanAddRow === "true"
+                ? () => {
+                    cTable.dispatchEvent(new CustomEvent(SHEET_ADD_ROW_EVENT, { bubbles: true }));
+                  }
+                : undefined
+            }
             onResetAll={() => {
               const colCount = getDataHeaderCells(cTable).length;
               const defaultHidden = getDefaultHiddenIndices(cTable);

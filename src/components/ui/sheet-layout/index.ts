@@ -84,3 +84,12 @@ export {
   SheetCornerActionMenu,
   type SheetCornerActionMenuProps,
 } from "./sheet-corner-menu";
+export {
+  SHEET_ADD_ROW_EVENT,
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
+  parseExcelNumber,
+  parseExcelBoolean,
+  useSheetAddRowEvent,
+} from "./sheet-paste";

@@ -24,6 +24,7 @@ import {
 import {
   getItLedgerItems,
   saveItLedgerItem,
+  bulkSaveItLedgerItems,
   deleteItLedgerItem,
   bulkUpdateItLedgerStatus,
   promoteCompareToLicense,
@@ -51,7 +52,22 @@ import {
   getAuditCellDisplayValue,
   getAuditCsvValues,
   useSheetFilter,
+  parseExcelClipboardText,
+  isMultiCellExcelPaste,
+  stripMatchingHeaderRow,
 } from "@/components/ui/sheet-layout";
+
+type LedgerDraftRow = {
+  tempId: string;
+  id: string;
+  status: string;
+  ownerName: string;
+  checkedAt: string;
+  docId: string;
+  fields: Record<string, string>;
+};
+
+const AUDIT_COL_IDS = new Set<string>(SHEET_AUDIT_COLUMN_DEFS.map((c) => c.id));
 
 type ItLedgerPanelProps = {
   sheetKey: ItSheetKey;
@@ -97,6 +113,9 @@ export function ItLedgerPanel({
   // Doc Viewer Modal
   const [viewerDocId, setViewerDocId] = useState<string | null>(null);
 
+  // Inline 'A' Draft Rows (행추가 · 엑셀 다중 붙여넣기 일괄 입력)
+  const [draftRows, setDraftRows] = useState<LedgerDraftRow[]>([]);
+
   // Create/Edit Modal
   const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -134,6 +153,7 @@ export function ItLedgerPanel({
     setCategoryFilter("ALL");
     setPage(1);
     setSelectedIds(new Set());
+    setDraftRows([]);
     loadItems();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sheetKey]);
@@ -272,6 +292,120 @@ export function ItLedgerPanel({
     setFormSourceUrl(item.sourceUrl || "");
     setFormReason("");
     setModalOpen(true);
+  };
+
+  const createBlankDraftRow = (): LedgerDraftRow => {
+    const fields: Record<string, string> = {};
+    for (const f of meta.fields) fields[f.key] = "";
+    return {
+      tempId: `draft-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+      id: "",
+      status: "확인완료",
+      ownerName: currentUserName || "",
+      checkedAt: todayIso(),
+      docId: "",
+      fields,
+    };
+  };
+
+  const handleAddDraftRow = () => {
+    setDraftRows((prev) => [...prev, createBlankDraftRow()]);
+  };
+
+  const applyDraftColumnValue = (row: LedgerDraftRow, colId: string, value: string): LedgerDraftRow => {
+    const trimmed = value.trim();
+    if (colId === "__id") return { ...row, id: trimmed };
+    if (colId === "__status") return { ...row, status: trimmed || "미확인" };
+    if (colId === "__owner") return { ...row, ownerName: trimmed };
+    if (colId === "__doc") return { ...row, docId: trimmed };
+    if (AUDIT_COL_IDS.has(colId)) return row;
+    return {
+      ...row,
+      fields: {
+        ...row.fields,
+        [colId]: value,
+      },
+    };
+  };
+
+  const handleUpdateDraftCell = (tempId: string, colId: string, value: string) => {
+    setDraftRows((prev) =>
+      prev.map((row) => (row.tempId === tempId ? applyDraftColumnValue(row, colId, value) : row))
+    );
+  };
+
+  const handleDraftCellPaste = (
+    e: React.ClipboardEvent<HTMLInputElement | HTMLSelectElement>,
+    rowIdx: number,
+    colId: string
+  ) => {
+    const rawText = e.clipboardData.getData("text");
+    if (!isMultiCellExcelPaste(rawText)) return;
+
+    const editableCols = gridLayout.visibleColumns.filter((c) => !AUDIT_COL_IDS.has(c.id));
+    const startColIdx = editableCols.findIndex((c) => c.id === colId);
+    if (startColIdx < 0) return;
+
+    const parsed = parseExcelClipboardText(rawText);
+    if (parsed.length === 0) return;
+
+    e.preventDefault();
+    const { rows: dataRows, skippedHeader } = stripMatchingHeaderRow(
+      parsed,
+      editableCols.slice(startColIdx).map((c) => c.label)
+    );
+    if (dataRows.length === 0) return;
+
+    setDraftRows((prev) => {
+      const next = [...prev];
+      while (next.length < rowIdx + dataRows.length) {
+        next.push(createBlankDraftRow());
+      }
+      for (let r = 0; r < dataRows.length; r++) {
+        let updated = next[rowIdx + r];
+        const pastedCells = dataRows[r];
+        for (let c = 0; c < pastedCells.length; c++) {
+          const targetCol = editableCols[startColIdx + c];
+          if (!targetCol) break;
+          updated = applyDraftColumnValue(updated, targetCol.id, pastedCells[c]);
+        }
+        next[rowIdx + r] = updated;
+      }
+      return next;
+    });
+
+    showToast(
+      `엑셀 ${dataRows.length}개 행을 붙여넣었습니다${skippedHeader ? " (헤더 행 자동 제외)" : ""}. 확인 후 [일괄 저장]을 눌러주세요.`
+    );
+  };
+
+  const handleRemoveDraftRow = (tempId: string) => {
+    setDraftRows((prev) => prev.filter((r) => r.tempId !== tempId));
+  };
+
+  const handleSaveDraftRows = () => {
+    if (draftRows.length === 0) return;
+    startTransition(async () => {
+      const res = await bulkSaveItLedgerItems({
+        sheetKey,
+        rows: draftRows.map((d) => ({
+          id: d.id || undefined,
+          status: d.status || "확인완료",
+          ownerName: d.ownerName,
+          checkedAt: d.checkedAt || todayIso(),
+          docId: d.docId,
+          fields: d.fields,
+        })),
+      });
+      if (res.success) {
+        setDraftRows([]);
+        showToast(`${res.count ?? draftRows.length}개 행이 일괄 등록되었습니다.`);
+        loadItems();
+        onChanged?.();
+      } else {
+        alert(res.error || "일괄 저장에 실패했습니다.");
+      }
+    });
   };
 
   const handleSave = () => {
@@ -603,6 +737,14 @@ export function ItLedgerPanel({
             <Download className="size-3.5" /> CSV
           </button>
           <button
+            type="button"
+            onClick={handleAddDraftRow}
+            className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-emerald-300 bg-emerald-50 text-emerald-800 text-xs font-semibold hover:bg-emerald-100 cursor-pointer"
+            title="시트에 입력 행 추가 (엑셀에서 여러 행 복사 후 Ctrl+V 붙여넣기 가능)"
+          >
+            <Plus className="size-3.5" /> 행추가
+          </button>
+          <button
             onClick={openCreateModal}
             className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-semibold hover:bg-indigo-700 shadow-xs cursor-pointer"
           >
@@ -612,6 +754,44 @@ export function ItLedgerPanel({
       </div>
 
       <ItFilterBanner layout={gridLayout} filter={sheetFilter} />
+
+      {draftRows.length > 0 && (
+        <div className="px-3 py-2 bg-emerald-50/90 border-b border-emerald-200 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+          <div className="flex items-center gap-2 text-emerald-900">
+            <span className="inline-flex items-center justify-center px-1.5 py-0.5 rounded bg-[#009966] text-white font-mono text-[10.5px] font-bold">
+              A · 신규 {draftRows.length}행
+            </span>
+            <span className="font-medium text-[11.5px]">
+              엑셀에서 여러 행·열을 복사(Ctrl+C)해 아래 입력 셀에 붙여넣기(Ctrl+V)하면 행이 자동으로 늘어나며 채워집니다.
+            </span>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <button
+              type="button"
+              onClick={handleAddDraftRow}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-emerald-300 bg-white text-emerald-800 hover:bg-emerald-100 text-[11px] font-semibold cursor-pointer"
+            >
+              <Plus className="size-3" /> 행추가
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={handleSaveDraftRows}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-md bg-[#009966] text-white hover:bg-[#008055] disabled:opacity-50 text-[11px] font-bold shadow-xs cursor-pointer"
+            >
+              <Check className="size-3.5" /> {isPending ? "저장 중..." : `신규 ${draftRows.length}행 일괄 저장`}
+            </button>
+            <button
+              type="button"
+              disabled={isPending}
+              onClick={() => setDraftRows([])}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md border border-slate-300 bg-white text-slate-600 hover:bg-rose-50 hover:text-rose-600 hover:border-rose-200 text-[11px] font-semibold cursor-pointer"
+            >
+              <X className="size-3" /> 취소
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Table */}
       <div className="flex-1 min-h-0 overflow-auto bg-white">
@@ -625,7 +805,7 @@ export function ItLedgerPanel({
           <div className="p-12 text-center text-xs text-slate-500">
             데이터를 불러오는 중입니다...
           </div>
-        ) : pagedItems.length === 0 ? (
+        ) : pagedItems.length === 0 && draftRows.length === 0 ? (
           <div className="p-12 text-center text-xs text-slate-400">
             조건에 일치하는 항목이 없습니다.
           </div>
@@ -637,7 +817,12 @@ export function ItLedgerPanel({
           >
             <thead className="sticky top-0 z-10 bg-slate-100/95 backdrop-blur-xs border-b border-slate-200 text-slate-700">
               <tr>
-                <ItCornerMenuTh layout={gridLayout} filter={sheetFilter} onExportCsv={handleExportCsv} />
+                <ItCornerMenuTh
+                  layout={gridLayout}
+                  filter={sheetFilter}
+                  onExportCsv={handleExportCsv}
+                  onAddRow={handleAddDraftRow}
+                />
                 <th className="w-9 px-2 py-2 text-center border-r border-slate-200/80">
                   <input
                     type="checkbox"
@@ -653,6 +838,97 @@ export function ItLedgerPanel({
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-100">
+              {draftRows.map((draft, dIdx) => (
+                <tr
+                  key={draft.tempId}
+                  style={{ height: `${Math.max(32, gridLayout.rowHeight)}px` }}
+                  className="bg-emerald-50/55 hover:bg-emerald-50/90"
+                >
+                  <td
+                    data-ds-rownum-col="true"
+                    className="relative w-10 min-w-[40px] max-w-[40px] px-1 py-1 text-center font-mono text-[11px] font-bold text-[#009966] bg-emerald-100/75 border-r border-emerald-200 select-none"
+                    title="신규 입력 행 (Ctrl+V로 엑셀 다중 행 붙여넣기)"
+                  >
+                    A
+                  </td>
+                  <td className="px-1 py-1 text-center border-r border-emerald-100">
+                    <button
+                      type="button"
+                      onClick={() => handleRemoveDraftRow(draft.tempId)}
+                      className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                      title="이 신규 행 제거"
+                    >
+                      <X className="size-3.5" />
+                    </button>
+                  </td>
+                  {gridLayout.visibleColumns.map((col) => {
+                    const colWidth = gridLayout.widths[col.id] ?? col.defaultWidth;
+                    const cellStyle = { width: `${colWidth}px`, maxWidth: `${colWidth}px` };
+
+                    if (AUDIT_COL_IDS.has(col.id)) {
+                      return (
+                        <td
+                          key={col.id}
+                          style={cellStyle}
+                          className="px-2 py-1 text-[11px] text-slate-300 border-r border-emerald-100 whitespace-nowrap"
+                        >
+                          자동기록
+                        </td>
+                      );
+                    }
+
+                    if (col.id === "__status") {
+                      return (
+                        <td key={col.id} style={cellStyle} className="px-1.5 py-1 border-r border-emerald-100">
+                          <select
+                            value={draft.status}
+                            onChange={(e) => handleUpdateDraftCell(draft.tempId, "__status", e.target.value)}
+                            onPaste={(e) => handleDraftCellPaste(e, dIdx, "__status")}
+                            className="w-full h-6 px-1 rounded border border-emerald-300 bg-white text-[11px] focus:outline-none focus:ring-1 focus:ring-[#009966]"
+                          >
+                            {IT_STATUS_OPTIONS.map((opt) => (
+                              <option key={opt} value={opt}>
+                                {opt}
+                              </option>
+                            ))}
+                          </select>
+                        </td>
+                      );
+                    }
+
+                    const val =
+                      col.id === "__id"
+                        ? draft.id
+                        : col.id === "__owner"
+                        ? draft.ownerName
+                        : col.id === "__doc"
+                        ? draft.docId
+                        : draft.fields[col.id] ?? "";
+                    const placeholder =
+                      col.id === "__id"
+                        ? "자동부여"
+                        : dIdx === 0 && col.id === meta.fields[0]?.key
+                        ? "입력 또는 엑셀 Ctrl+V"
+                        : col.label;
+
+                    return (
+                      <td key={col.id} style={cellStyle} className="px-1.5 py-1 border-r border-emerald-100">
+                        <input
+                          type="text"
+                          value={val}
+                          onChange={(e) => handleUpdateDraftCell(draft.tempId, col.id, e.target.value)}
+                          onPaste={(e) => handleDraftCellPaste(e, dIdx, col.id)}
+                          placeholder={placeholder}
+                          className="w-full h-6 px-1.5 rounded border border-emerald-300/90 bg-white text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#009966]"
+                        />
+                      </td>
+                    );
+                  })}
+                  <td className="px-2 py-1 text-right whitespace-nowrap">
+                    <span className="text-[10.5px] font-semibold text-[#009966]">신규대기</span>
+                  </td>
+                </tr>
+              ))}
               {pagedItems.map((it, rowIdx) => {
                 const isSelected = selectedIds.has(it.id);
                 const contractDDay =
