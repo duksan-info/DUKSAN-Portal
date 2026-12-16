@@ -511,13 +511,12 @@ export function SheetResizableTh({ col, layout, filter }: SheetResizableThProps)
         layout.setDragOverColId(null);
       }}
       style={{ width: `${width}px`, minWidth: `${col.minWidth ?? 48}px`, maxWidth: `${width}px` }}
-      className={`relative px-2.5 py-2 font-bold whitespace-nowrap select-none group border-r border-slate-300/60 transition-colors ${
+      className={`relative px-2 py-2 font-bold whitespace-nowrap select-none group border-r border-slate-300/60 transition-colors cursor-grab active:cursor-grabbing ${
         isDragging ? "opacity-40 bg-indigo-100" : ""
       } ${isDragOver ? "bg-indigo-100/80 ring-2 ring-inset ring-indigo-500" : ""}`}
-      title={`${col.label} — 드래그로 순서 이동, 우측 경계선 드래그로 너비 조절`}
+      title={`${col.label} — 클릭: 정렬, 드래그: 순서 이동, 우측 경계선 드래그: 너비 조절`}
     >
-      <div className={`flex items-center gap-1 pr-2 ${alignCls}`}>
-        <GripVertical className="size-3 text-slate-300 opacity-0 group-hover:opacity-100 shrink-0 cursor-grab transition-opacity" />
+      <div className={`flex items-center gap-1 min-w-0 ${alignCls}`}>
         <span
           onClick={
             filter
@@ -532,73 +531,91 @@ export function SheetResizableTh({ col, layout, filter }: SheetResizableThProps)
         >
           {col.label}
         </span>
-        <div className="flex items-center gap-0.5 ml-auto shrink-0">
-          {filter && (
-            <button
-              type="button"
-              draggable={false}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                filter.toggleColumnSort(col.id);
-              }}
-              className={`p-0.5 rounded cursor-pointer transition-opacity ${
-                sortDir
-                  ? "opacity-100 bg-teal-600 text-white hover:bg-teal-700"
-                  : "opacity-0 group-hover:opacity-100 text-slate-400 hover:text-teal-700 hover:bg-teal-50"
-              }`}
-              title={
-                sortDir === "asc"
-                  ? `'${col.label}' 오름차순 (클릭: 내림차순)`
-                  : sortDir === "desc"
-                  ? `'${col.label}' 내림차순 (클릭: 정렬 해제)`
-                  : `'${col.label}' 정렬`
-              }
-            >
-              {sortDir === "asc" ? (
-                <ArrowUpAZ className="size-3" />
-              ) : sortDir === "desc" ? (
-                <ArrowDownZA className="size-3" />
-              ) : (
-                <ArrowUpDown className="size-3" />
-              )}
-            </button>
-          )}
-          {filter && (
-            <button
-              type="button"
-              draggable={false}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                filter.openPopover(col.id, e.currentTarget);
-              }}
-              className={`p-0.5 rounded cursor-pointer transition-opacity ${
-                isFiltered
-                  ? "opacity-100 bg-indigo-600 text-white hover:bg-indigo-700"
-                  : "opacity-0 group-hover:opacity-100 text-slate-400 hover:text-indigo-700 hover:bg-indigo-50"
-              }`}
-              title={`'${col.label}' 컬럼 필터`}
-            >
-              <Filter className="size-3" />
-            </button>
-          )}
-          {layout.visibleColumns.length > 1 && (
-            <button
-              type="button"
-              draggable={false}
-              onMouseDown={(e) => e.stopPropagation()}
-              onClick={(e) => {
-                e.stopPropagation();
-                layout.toggleColumnVisible(col.id);
-              }}
-              className="opacity-0 group-hover:opacity-100 p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer transition-opacity"
-              title={`'${col.label}' 컬럼 숨기기`}
-            >
-              <EyeOff className="size-3" />
-            </button>
-          )}
-        </div>
+
+        {/* 활성화된 정렬/필터 상태만 컴팩트하게 상시 표시 (미호버 시 텍스트 공간 침범 없음) */}
+        {sortDir && (
+          <span className="shrink-0 inline-flex items-center justify-center size-4 rounded bg-teal-600 text-white">
+            {sortDir === "asc" ? (
+              <ArrowUpAZ className="size-2.5" />
+            ) : (
+              <ArrowDownZA className="size-2.5" />
+            )}
+          </span>
+        )}
+        {isFiltered && (
+          <span className="shrink-0 inline-flex items-center justify-center size-4 rounded bg-indigo-600 text-white">
+            <Filter className="size-2.5" />
+          </span>
+        )}
+      </div>
+
+      {/* 호버 시에만 우측에 떠서 나타나는 정렬·필터·숨김 빠른 버튼 (기본 상태에서 필드명 가리지 않음) */}
+      <div className="hidden group-hover:inline-flex items-center gap-0.5 absolute right-1.5 top-1/2 -translate-y-1/2 z-20 bg-white/95 backdrop-blur-xs border border-slate-200/90 rounded-md px-0.5 py-0.5 shadow-sm">
+        {filter && (
+          <button
+            type="button"
+            draggable={false}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              filter.toggleColumnSort(col.id);
+            }}
+            className={`p-0.5 rounded cursor-pointer transition-colors ${
+              sortDir
+                ? "bg-teal-600 text-white hover:bg-teal-700"
+                : "text-slate-500 hover:text-teal-700 hover:bg-teal-50"
+            }`}
+            title={
+              sortDir === "asc"
+                ? `'${col.label}' 오름차순 (클릭: 내림차순)`
+                : sortDir === "desc"
+                ? `'${col.label}' 내림차순 (클릭: 정렬 해제)`
+                : `'${col.label}' 정렬`
+            }
+          >
+            {sortDir === "asc" ? (
+              <ArrowUpAZ className="size-3" />
+            ) : sortDir === "desc" ? (
+              <ArrowDownZA className="size-3" />
+            ) : (
+              <ArrowUpDown className="size-3" />
+            )}
+          </button>
+        )}
+        {filter && (
+          <button
+            type="button"
+            draggable={false}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              filter.openPopover(col.id, e.currentTarget);
+            }}
+            className={`p-0.5 rounded cursor-pointer transition-colors ${
+              isFiltered
+                ? "bg-indigo-600 text-white hover:bg-indigo-700"
+                : "text-slate-500 hover:text-indigo-700 hover:bg-indigo-50"
+            }`}
+            title={`'${col.label}' 컬럼 필터`}
+          >
+            <Filter className="size-3" />
+          </button>
+        )}
+        {layout.visibleColumns.length > 1 && (
+          <button
+            type="button"
+            draggable={false}
+            onMouseDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              layout.toggleColumnVisible(col.id);
+            }}
+            className="p-0.5 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 shrink-0 cursor-pointer transition-colors"
+            title={`'${col.label}' 컬럼 숨기기`}
+          >
+            <EyeOff className="size-3" />
+          </button>
+        )}
       </div>
 
       <div
