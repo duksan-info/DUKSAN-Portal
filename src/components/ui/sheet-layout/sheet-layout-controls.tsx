@@ -415,7 +415,11 @@ export function SheetLayoutControls({ layout, filter }: SheetLayoutControlsProps
                       </button>
                       <span
                         className={`truncate ${
-                          isVisible ? "font-semibold text-slate-800" : "text-slate-400 line-through"
+                          isVisible
+                            ? col.required
+                              ? "font-bold text-red-600"
+                              : "font-semibold text-slate-800"
+                            : "text-slate-400 line-through"
                         }`}
                       >
                         {col.label}
@@ -515,7 +519,7 @@ export function SheetResizableTh({ col, layout, filter }: SheetResizableThProps)
       className={`relative px-2 py-2 font-bold whitespace-nowrap select-none group border-r border-slate-300/60 transition-colors cursor-grab active:cursor-grabbing ${
         isDragging ? "opacity-40 bg-indigo-100" : ""
       } ${isDragOver ? "bg-indigo-100/80 ring-2 ring-inset ring-indigo-500" : ""}`}
-      title={`${col.label} — 클릭: 정렬, 드래그: 순서 이동, 우측 경계선 드래그: 너비 조절`}
+      title={`${col.label}${col.required ? " [필수 입력]" : ""} — 클릭: 정렬, 드래그: 순서 이동, 우측 경계선 드래그: 너비 조절`}
     >
       <div className={`flex items-center gap-1 min-w-0 ${alignCls}`}>
         <span
@@ -527,8 +531,20 @@ export function SheetResizableTh({ col, layout, filter }: SheetResizableThProps)
                 }
               : undefined
           }
-          className={`truncate ${filter ? "cursor-pointer hover:text-indigo-700" : ""}`}
-          title={filter ? `'${col.label}' 클릭하여 정렬 (오름차순 → 내림차순 → 해제)` : col.label}
+          className={`truncate ${
+            col.required
+              ? "text-red-600 font-extrabold hover:text-red-700"
+              : filter
+              ? "hover:text-indigo-700"
+              : ""
+          } ${filter ? "cursor-pointer" : ""}`}
+          title={
+            filter
+              ? `'${col.label}'${col.required ? " (필수 입력)" : ""} 클릭하여 정렬 (오름차순 → 내림차순 → 해제)`
+              : col.required
+              ? `${col.label} (필수 입력)`
+              : col.label
+          }
         >
           {col.label}
         </span>

@@ -216,6 +216,7 @@ export function ItLedgerPanel({
         defaultWidth: defW,
         minWidth: 64,
         defaultVisible: f.showInTable !== false,
+        required: Boolean(f.required),
       });
     }
     cols.push(
@@ -317,13 +318,14 @@ export function ItLedgerPanel({
     if (colId === "__id") return { ...row, id: trimmed };
     if (colId === "__status") return { ...row, status: trimmed || "미확인" };
     if (colId === "__owner") return { ...row, ownerName: trimmed };
-    if (colId === "__doc") return { ...row, docId: trimmed };
+    if (colId === "__doc" || colId === "__source") return { ...row, docId: trimmed };
     if (AUDIT_COL_IDS.has(colId)) return row;
+    const fieldKey = colId.startsWith("field:") ? colId.slice(6) : colId;
     return {
       ...row,
       fields: {
         ...row.fields,
-        [colId]: value,
+        [fieldKey]: value,
       },
     };
   };
@@ -383,12 +385,32 @@ export function ItLedgerPanel({
     setDraftRows((prev) => prev.filter((r) => r.tempId !== tempId));
   };
 
+  const requiredFields = useMemo(() => meta.fields.filter((f) => f.required), [meta.fields]);
+
   const handleSaveDraftRows = () => {
     if (draftRows.length === 0) return;
+    const nonEmptyDrafts = draftRows.filter((d) =>
+      Object.values(d.fields).some((v) => v.trim() !== "")
+    );
+    if (nonEmptyDrafts.length === 0) {
+      alert("입력된 데이터가 있는 행이 없습니다.");
+      return;
+    }
+    if (requiredFields.length > 0) {
+      for (let i = 0; i < nonEmptyDrafts.length; i++) {
+        const missing = requiredFields.filter((f) => !(nonEmptyDrafts[i].fields[f.key] || "").trim());
+        if (missing.length > 0) {
+          alert(
+            `신규 입력 ${i + 1}번째 행의 필수 항목(${missing.map((m) => m.label).join(", ")})을 입력해 주세요.`
+          );
+          return;
+        }
+      }
+    }
     startTransition(async () => {
       const res = await bulkSaveItLedgerItems({
         sheetKey,
-        rows: draftRows.map((d) => ({
+        rows: nonEmptyDrafts.map((d) => ({
           id: d.id || undefined,
           status: d.status || "확인완료",
           ownerName: d.ownerName,
@@ -399,7 +421,7 @@ export function ItLedgerPanel({
       });
       if (res.success) {
         setDraftRows([]);
-        showToast(`${res.count ?? draftRows.length}개 행이 일괄 등록되었습니다.`);
+        showToast(`${res.count ?? nonEmptyDrafts.length}개 행이 일괄 등록되었습니다.`);
         loadItems();
         onChanged?.();
       } else {
@@ -409,6 +431,13 @@ export function ItLedgerPanel({
   };
 
   const handleSave = () => {
+    if (requiredFields.length > 0) {
+      const missing = requiredFields.filter((f) => !(formFields[f.key] || "").trim());
+      if (missing.length > 0) {
+        alert(`필수 입력 항목(${missing.map((m) => m.label).join(", ")})을 입력해 주세요.`);
+        return;
+      }
+    }
     startTransition(async () => {
       const res = await saveItLedgerItem({
         id: editingId,
@@ -896,19 +925,22 @@ export function ItLedgerPanel({
                       );
                     }
 
+                    const fieldKey = col.id.startsWith("field:") ? col.id.slice(6) : col.id;
                     const val =
                       col.id === "__id"
                         ? draft.id
                         : col.id === "__owner"
                         ? draft.ownerName
-                        : col.id === "__doc"
+                        : col.id === "__doc" || col.id === "__source"
                         ? draft.docId
-                        : draft.fields[col.id] ?? "";
+                        : draft.fields[fieldKey] ?? "";
                     const placeholder =
                       col.id === "__id"
                         ? "자동부여"
-                        : dIdx === 0 && col.id === meta.fields[0]?.key
-                        ? "입력 또는 엑셀 Ctrl+V"
+                        : dIdx === 0 && fieldKey === meta.fields[0]?.key
+                        ? `${col.label}${col.required ? " (필수)" : ""} / Ctrl+V`
+                        : col.required
+                        ? `${col.label} (필수)`
                         : col.label;
 
                     return (
@@ -919,7 +951,11 @@ export function ItLedgerPanel({
                           onChange={(e) => handleUpdateDraftCell(draft.tempId, col.id, e.target.value)}
                           onPaste={(e) => handleDraftCellPaste(e, dIdx, col.id)}
                           placeholder={placeholder}
-                          className="w-full h-6 px-1.5 rounded border border-emerald-300/90 bg-white text-[11px] text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-1 focus:ring-[#009966]"
+                          className={`w-full h-6 px-1.5 rounded border bg-white text-[11px] text-slate-800 focus:outline-none focus:ring-1 ${
+                            col.required && !val.trim()
+                              ? "border-red-300 placeholder:text-red-400 focus:ring-red-500"
+                              : "border-emerald-300/90 placeholder:text-slate-400 focus:ring-[#009966]"
+                          }`}
                         />
                       </td>
                     );
@@ -1266,7 +1302,11 @@ export function ItLedgerPanel({
               <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                 {meta.fields.map((f) => (
                   <div key={f.key} className={f.multiline ? "md:col-span-2" : ""}>
-                    <label className="block text-[11px] font-bold text-slate-700 mb-1">
+                    <label
+                      className={`block text-[11px] font-bold mb-1 ${
+                        f.required ? "text-red-600" : "text-slate-700"
+                      }`}
+                    >
                       {f.label}
                     </label>
                     {f.multiline ? (

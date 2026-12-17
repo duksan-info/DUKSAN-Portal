@@ -1234,10 +1234,10 @@ export function Stdcost0001Screen() {
             >
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="px-2 py-1.5 w-[7%]">구분</th>
-                  <th className="px-2 py-1.5 w-[9%]">품목코드</th>
-                  <th className="px-2 py-1.5 w-[22%]">품목명 / 규격</th>
-                  <th className="px-1.5 py-1.5 text-center w-[5%]">단위</th>
+                  <th className="px-2 py-1.5 w-[7%] text-red-600 font-extrabold">구분</th>
+                  <th className="px-2 py-1.5 w-[9%] text-red-600 font-extrabold">품목코드</th>
+                  <th className="px-2 py-1.5 w-[22%] text-red-600 font-extrabold">품목명 / 규격</th>
+                  <th className="px-1.5 py-1.5 text-center w-[5%] text-red-600 font-extrabold">단위</th>
                   <th className="px-1.5 py-1.5 text-center w-[5%]">통화</th>
                   <th className="px-2 py-1.5 text-right w-[9%]">외화(기준)단가</th>
                   <th className="px-2 py-1.5 text-right w-[7%]">적용환율</th>
@@ -1472,8 +1472,8 @@ export function Stdcost0001Screen() {
             >
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold sticky top-0 z-10">
                 <tr>
-                  <th className="px-2.5 py-1.5 w-[9%]">공정코드</th>
-                  <th className="px-2.5 py-1.5 w-[16%]">공정명 (작업장)</th>
+                  <th className="px-2.5 py-1.5 w-[9%] text-red-600 font-extrabold">공정코드</th>
+                  <th className="px-2.5 py-1.5 w-[16%] text-red-600 font-extrabold">공정명 (작업장)</th>
                   <th className="px-2 py-1.5 text-center w-[8%]">시간단위</th>
                   <th className="px-2.5 py-1.5 text-right w-[11%]">직접노무비율</th>
                   <th className="px-2.5 py-1.5 text-right w-[11%]">변동제조경비율</th>
@@ -1765,7 +1765,7 @@ export function Stdcost0001Screen() {
             <form onSubmit={handleCreateVersion} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">버전 코드 *</label>
+                  <label className="block font-bold text-red-600 mb-1">버전 코드 *</label>
                   <input
                     type="text"
                     required
@@ -1793,7 +1793,7 @@ export function Stdcost0001Screen() {
               </div>
 
               <div>
-                <label className="block font-bold text-gray-700 mb-1">버전 명칭 *</label>
+                <label className="block font-bold text-red-600 mb-1">버전 명칭 *</label>
                 <input
                   type="text"
                   required
@@ -1956,7 +1956,7 @@ export function Stdcost0001Screen() {
 
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">품목코드 *</label>
+                  <label className="block font-bold text-red-600 mb-1">품목코드 *</label>
                   <input
                     type="text"
                     required
@@ -1967,7 +1967,7 @@ export function Stdcost0001Screen() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">품목구분 *</label>
+                  <label className="block font-bold text-red-600 mb-1">품목구분 *</label>
                   <select
                     value={matForm.itemType}
                     onChange={(e) => setMatForm({ ...matForm, itemType: e.target.value })}
@@ -1983,7 +1983,7 @@ export function Stdcost0001Screen() {
 
               <div className="grid grid-cols-3 gap-3">
                 <div className="col-span-2">
-                  <label className="block font-bold text-gray-700 mb-1">품목명 *</label>
+                  <label className="block font-bold text-red-600 mb-1">품목명 *</label>
                   <input
                     type="text"
                     required
@@ -1993,7 +1993,7 @@ export function Stdcost0001Screen() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">단위 *</label>
+                  <label className="block font-bold text-red-600 mb-1">단위 *</label>
                   <input
                     type="text"
                     required
@@ -2106,7 +2106,7 @@ export function Stdcost0001Screen() {
             <form onSubmit={handleSaveWc} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">공정코드 *</label>
+                  <label className="block font-bold text-red-600 mb-1">공정코드 *</label>
                   <input
                     type="text"
                     required
@@ -2130,7 +2130,7 @@ export function Stdcost0001Screen() {
               </div>
 
               <div>
-                <label className="block font-bold text-gray-700 mb-1">공정명 (작업장명) *</label>
+                <label className="block font-bold text-red-600 mb-1">공정명 (작업장명) *</label>
                 <input
                   type="text"
                   required

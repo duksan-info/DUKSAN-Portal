@@ -641,8 +641,8 @@ export function ProgramManagementScreen({ menus }: { menus?: AccessibleMenu[] })
                   />
                 </th>
 
-                {/* 화면내부코드 */}
-                <th className="w-36 px-3 py-1 font-semibold text-center text-gray-700">
+                {/* 화면내부코드 (필수) */}
+                <th className="w-36 px-3 py-1 font-bold text-center text-red-600">
                   화면내부코드
                 </th>
 

@@ -428,9 +428,9 @@ export function Stdcost0002Screen() {
             <table className="w-full table-fixed border-collapse text-left text-[11px]">
               <thead className="bg-gray-50 border-b border-gray-200 text-gray-600 font-bold text-[10px] sticky top-0 z-10">
                 <tr>
-                  <th className="px-2 py-1.5 w-[13%]">모품목</th>
-                  <th className="px-2 py-1.5 w-[21%]">자품목 (투입원료/반제품)</th>
-                  <th className="px-1.5 py-1.5 text-right w-[9%]">정미량</th>
+                  <th className="px-2 py-1.5 w-[13%] text-red-600 font-extrabold">모품목</th>
+                  <th className="px-2 py-1.5 w-[21%] text-red-600 font-extrabold">자품목 (투입원료/반제품)</th>
+                  <th className="px-1.5 py-1.5 text-right w-[9%] text-red-600 font-extrabold">정미량</th>
                   <th className="px-1.5 py-1.5 text-right w-[10%]">Loss / 수율</th>
                   <th className="px-2 py-1.5 text-right bg-purple-50/60 text-purple-900 w-[13%]">
                     표준투입량
@@ -570,7 +570,7 @@ export function Stdcost0002Screen() {
             <form onSubmit={handleSaveBom} className="space-y-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">모품목 (완제품/반제품) *</label>
+                  <label className="block font-bold text-red-600 mb-1">모품목 (완제품/반제품) *</label>
                   <select
                     required
                     value={bomForm.parentItemCode}
@@ -587,7 +587,7 @@ export function Stdcost0002Screen() {
                 </div>
 
                 <div>
-                  <label className="block font-bold text-gray-700 mb-1">자품목 (투입 원부재료/반제품) *</label>
+                  <label className="block font-bold text-red-600 mb-1">자품목 (투입 원부재료/반제품) *</label>
                   <select
                     required
                     value={bomForm.childItemCode}
@@ -617,7 +617,7 @@ export function Stdcost0002Screen() {
                   />
                 </div>
                 <div>
-                  <label className="block font-bold text-blue-700 mb-1">정미소요량 *</label>
+                  <label className="block font-bold text-red-600 mb-1">정미소요량 *</label>
                   <input
                     type="number"
                     step="0.001"

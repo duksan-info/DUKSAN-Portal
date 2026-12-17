@@ -571,9 +571,9 @@ export function ProgramsScreen({
             <thead className="border-b border-[var(--line)] bg-[var(--surface-soft)] text-[var(--muted)]">
               <tr>
                 <th className="px-2.5 py-1.5 font-semibold w-10 text-center">No</th>
-                <th className="px-2.5 py-1.5 font-semibold w-32">업무 구분</th>
-                <th className="px-2.5 py-1.5 font-semibold">프로그램명 (화면명)</th>
-                <th className="px-2.5 py-1.5 font-semibold w-44">프로그램 코드</th>
+                <th className="px-2.5 py-1.5 font-extrabold text-red-600 w-32">업무 구분</th>
+                <th className="px-2.5 py-1.5 font-extrabold text-red-600">프로그램명 (화면명)</th>
+                <th className="px-2.5 py-1.5 font-extrabold text-red-600 w-44">프로그램 코드</th>
                 <th className="px-2.5 py-1.5 font-semibold">표준 폴더 (FE / BE)</th>
                 <th className="px-2.5 py-1.5 font-semibold">실행 URL 경로</th>
                 <th className="px-2.5 py-1.5 font-semibold">메뉴 트리 소속</th>
@@ -736,8 +736,8 @@ export function ProgramsScreen({
             <form onSubmit={handleSaveProgram} className="space-y-4 text-xs">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <label className="block font-bold text-[var(--foreground)] mb-1">
-                    프로그램 코드 <span className="text-red-500">*</span>
+                  <label className="block font-bold text-red-600 mb-1">
+                    프로그램 코드 *
                   </label>
                   <input
                     type="text"
@@ -751,8 +751,8 @@ export function ProgramsScreen({
                 </div>
 
                 <div>
-                  <label className="block font-bold text-[var(--foreground)] mb-1">
-                    프로그램명 (화면명) <span className="text-red-500">*</span>
+                  <label className="block font-bold text-red-600 mb-1">
+                    프로그램명 (화면명) *
                   </label>
                   <input
                     type="text"
@@ -770,8 +770,8 @@ export function ProgramsScreen({
               <div className={formCategory === "custom" ? "grid grid-cols-2 gap-3" : ""}>
                 <div>
                   <div className="flex items-center justify-between mb-1">
-                    <label className="block font-bold text-[var(--foreground)]">
-                      업무 구분 (모듈) <span className="text-red-500">*</span>
+                    <label className="block font-bold text-red-600">
+                      업무 구분 (모듈) *
                     </label>
                     <button
                       type="button"
@@ -803,8 +803,8 @@ export function ProgramsScreen({
 
                 {formCategory === "custom" && (
                   <div>
-                    <label className="block font-bold text-[var(--foreground)] mb-1">
-                      직접 입력할 구분 코드 <span className="text-red-500">*</span>
+                    <label className="block font-bold text-red-600 mb-1">
+                      직접 입력할 구분 코드 *
                     </label>
                     <input
                       type="text"

@@ -10,6 +10,7 @@ export type SheetColumnDef = {
   minWidth?: number;
   defaultVisible?: boolean;
   align?: "left" | "center" | "right";
+  required?: boolean;
 };
 
 type PersistedSheetLayout = {

@@ -737,8 +737,8 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                 <thead className="sticky top-0 z-10 bg-[#dce6f1] text-slate-800 border-b border-slate-300 font-bold">
                   <tr className="divide-x divide-slate-300">
                     <th className="py-1.5 px-1.5 w-9 text-center bg-[#cfd8e3]">No</th>
-                    <th className="py-1.5 px-2.5 text-left">대분류명</th>
-                    <th className="py-1.5 px-2.5 w-24 text-left bg-[#f1f5f9]">
+                    <th className="py-1.5 px-2.5 text-left text-red-600 font-extrabold">대분류명</th>
+                    <th className="py-1.5 px-2.5 w-24 text-left bg-[#f1f5f9] text-red-600 font-extrabold">
                       대분류코드
                     </th>
                   </tr>
@@ -914,10 +914,10 @@ export function SystemCodesScreen({ refreshKey }: { refreshKey?: number }) {
                       />
                     </th>
                     <th className="py-1.5 px-1.5 w-9 text-center bg-[#cfd8e3]">No</th>
-                    <th className="py-1.5 px-2.5 w-28 text-center bg-[#dce6f1]">
+                    <th className="py-1.5 px-2.5 w-28 text-center bg-[#dce6f1] text-red-600 font-extrabold">
                       소분류코드
                     </th>
-                    <th className="py-1.5 px-2.5 w-44 text-center">소분류명</th>
+                    <th className="py-1.5 px-2.5 w-44 text-center text-red-600 font-extrabold">소분류명</th>
                     <th className="py-1.5 px-2 w-20 text-center">순서</th>
                     <th className="py-1.5 px-2.5 text-center">비고</th>
                     <th className="py-1.5 px-2.5 w-32 text-center bg-[#e8f2fb]">

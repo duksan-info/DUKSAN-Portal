@@ -28,6 +28,7 @@ export type ItFieldDef = {
   isUrl?: boolean;
   showInTable?: boolean;
   placeholder?: string;
+  required?: boolean;
 };
 
 export type ItSheetMeta = {
@@ -83,10 +84,10 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "지역",
     subCategoryField: "서버명",
     fields: [
-      { key: "지역", label: "지역", showInTable: true, placeholder: "안산 / 진천" },
-      { key: "공인IP 원문", label: "공인 IP", showInTable: true, copyable: true, placeholder: "220.88.54.XX" },
+      { key: "지역", label: "지역", showInTable: true, placeholder: "안산 / 진천", required: true },
+      { key: "공인IP 원문", label: "공인 IP", showInTable: true, copyable: true, placeholder: "220.88.54.XX", required: true },
       { key: "그 외 대역폭", label: "그 외 대역폭", showInTable: true, copyable: true },
-      { key: "내부IP 원문", label: "내부 IP (200번대)", showInTable: true, copyable: true, placeholder: "192.168.200.XX" },
+      { key: "내부IP 원문", label: "내부 IP (200번대)", showInTable: true, copyable: true, placeholder: "192.168.200.XX", required: true },
       { key: "서버명", label: "사용중 서버명", showInTable: true },
       { key: "비고", label: "비고", showInTable: true, multiline: true },
     ],
@@ -102,13 +103,13 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "구분",
     subCategoryField: "공장 또는 건물",
     fields: [
-      { key: "구분", label: "구분", showInTable: true, placeholder: "일반 IP / 100번대 IP" },
+      { key: "구분", label: "구분", showInTable: true, placeholder: "일반 IP / 100번대 IP", required: true },
       { key: "공장 또는 건물", label: "공장/건물", showInTable: true, placeholder: "1공장 / 2공장 / 진천" },
       { key: "층", label: "층", showInTable: true },
       { key: "Gateway 원문", label: "Gateway", showInTable: true },
       { key: "부서", label: "부서", showInTable: true },
       { key: "이름", label: "사용자/이름", showInTable: true },
-      { key: "IP 또는 끝자리", label: "IP/끝자리", showInTable: true, copyable: true },
+      { key: "IP 또는 끝자리", label: "IP/끝자리", showInTable: true, copyable: true, required: true },
       { key: "장비명", label: "장비명", showInTable: true },
       { key: "Hostname", label: "Hostname", showInTable: false, copyable: true },
       { key: "MAC", label: "MAC 주소", showInTable: true, copyable: true },
@@ -128,8 +129,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "부서",
     subCategoryField: "원문 상태",
     fields: [
-      { key: "내선", label: "내선번호", showInTable: true, copyable: true },
-      { key: "이름", label: "이름/위치", showInTable: true },
+      { key: "내선", label: "내선번호", showInTable: true, copyable: true, required: true },
+      { key: "이름", label: "이름/위치", showInTable: true, required: true },
       { key: "원문 상태", label: "기기상태", showInTable: true, placeholder: "정상 / 미기동" },
       { key: "부서", label: "부서", showInTable: true },
       { key: "IP 원문", label: "IP (192.168.1.N)", showInTable: true, copyable: true },
@@ -152,8 +153,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "구분",
     subCategoryField: "유형",
     fields: [
-      { key: "구분", label: "구분", showInTable: true, placeholder: "Microsoft 볼륨 / Office 개별 / Windows 11 USB / 일반 라이선스" },
-      { key: "제품 또는 라이선스", label: "제품/라이선스", showInTable: true },
+      { key: "구분", label: "구분", showInTable: true, placeholder: "Microsoft 볼륨 / Office 개별 / Windows 11 USB / 일반 라이선스", required: true },
+      { key: "제품 또는 라이선스", label: "제품/라이선스", showInTable: true, required: true },
       { key: "제품키 또는 시리얼", label: "제품키/시리얼", showInTable: true, copyable: true, secret: true },
       { key: "관리 식별정보", label: "관리 식별정보", showInTable: false },
       { key: "유형", label: "유형", showInTable: true, placeholder: "MAK / 리테일 / USB/개별 / 서버 / 개인용" },
@@ -175,8 +176,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
       "개별 라이선스 문서(MS Office/Windows/MS 제외) 대조용 시트입니다. 구매 수량 합산 제외, 확인된 누락/변경분만 정식 대장으로 반영하세요.",
     categoryField: "개별 문서",
     fields: [
-      { key: "개별 문서", label: "개별 문서명", showInTable: true },
-      { key: "원문 상세", label: "원문 상세 내용", showInTable: true, multiline: true },
+      { key: "개별 문서", label: "개별 문서명", showInTable: true, required: true },
+      { key: "원문 상세", label: "원문 상세 내용", showInTable: true, multiline: true, required: true },
     ],
   },
   PURCHASE_ORDER: {
@@ -189,10 +190,10 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "주문번호",
     subCategoryField: "부품번호",
     fields: [
-      { key: "주문번호", label: "주문번호", showInTable: true, copyable: true },
+      { key: "주문번호", label: "주문번호", showInTable: true, copyable: true, required: true },
       { key: "주문일 및 시작날짜 원문", label: "주문일/시작일", showInTable: true },
       { key: "부품번호", label: "부품번호", showInTable: true, copyable: true },
-      { key: "제품명", label: "제품명", showInTable: true },
+      { key: "제품명", label: "제품명", showInTable: true, required: true },
       { key: "수량", label: "수량", showInTable: true },
     ],
   },
@@ -208,10 +209,10 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     subCategoryField: "비고",
     fields: [
       { key: "원문번호", label: "No", showInTable: false },
-      { key: "제조사", label: "제조사", showInTable: true },
-      { key: "사용프로그램", label: "사용프로그램", showInTable: true, multiline: true },
+      { key: "제조사", label: "제조사", showInTable: true, required: true },
+      { key: "사용프로그램", label: "사용프로그램", showInTable: true, multiline: true, required: true },
       { key: "URL", label: "포털 URL", showInTable: true, isUrl: true, copyable: true },
-      { key: "ID", label: "아이디(ID)", showInTable: true, copyable: true },
+      { key: "ID", label: "아이디(ID)", showInTable: true, copyable: true, required: true },
       { key: "PW", label: "비밀번호(PW)", showInTable: true, secret: true, copyable: true },
       { key: "비고", label: "비고", showInTable: true },
     ],
@@ -228,8 +229,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     subCategoryField: "OS",
     fields: [
       { key: "팀", label: "사업장/팀", showInTable: true },
-      { key: "이름", label: "사용자/이름", showInTable: true },
-      { key: "PC명", label: "PC명", showInTable: true, copyable: true },
+      { key: "이름", label: "사용자/이름", showInTable: true, required: true },
+      { key: "PC명", label: "PC명", showInTable: true, copyable: true, required: true },
       { key: "MAC", label: "MAC 주소", showInTable: true, copyable: true },
       { key: "OS", label: "OS 버전", showInTable: true },
       { key: "정책", label: "보안 정책", showInTable: true },
@@ -252,8 +253,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     subCategoryField: "기능",
     fields: [
       { key: "원문번호", label: "No", showInTable: false },
-      { key: "관리번호", label: "관리번호", showInTable: true, copyable: true },
-      { key: "IP", label: "IP 주소", showInTable: true, copyable: true },
+      { key: "관리번호", label: "관리번호", showInTable: true, copyable: true, required: true },
+      { key: "IP", label: "IP 주소", showInTable: true, copyable: true, required: true },
       { key: "사업장", label: "사업장", showInTable: true },
       { key: "위치", label: "설치 위치", showInTable: true },
       { key: "기능", label: "기능", showInTable: true, placeholder: "L2 / L3 / 방화벽 / AP / CALL BOX" },
@@ -275,7 +276,7 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     subCategoryField: "부서",
     fields: [
       { key: "원문번호", label: "No", showInTable: false },
-      { key: "IP 끝자리", label: "IP(끝자리)", showInTable: true, copyable: true },
+      { key: "IP 끝자리", label: "IP(끝자리)", showInTable: true, copyable: true, required: true },
       { key: "관리번호", label: "관리번호", showInTable: true },
       { key: "사업장", label: "사업장", showInTable: true },
       { key: "부서", label: "부서", showInTable: true },
@@ -283,7 +284,7 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
       { key: "렌탈 여부", label: "렌탈", showInTable: true, placeholder: "유 / 무" },
       { key: "관리업체", label: "관리업체", showInTable: true },
       { key: "메이커", label: "메이커", showInTable: true },
-      { key: "제품명", label: "모델명", showInTable: true },
+      { key: "제품명", label: "모델명", showInTable: true, required: true },
       { key: "기타", label: "기타/AS 연락처", showInTable: true, multiline: true },
     ],
   },
@@ -299,9 +300,9 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     fields: [
       { key: "워크센터", label: "워크센터(팀장명)", showInTable: true },
       { key: "이메일", label: "이메일", showInTable: true, copyable: true },
-      { key: "이름", label: "이름", showInTable: true },
+      { key: "이름", label: "이름", showInTable: true, required: true },
       { key: "사번", label: "사번", showInTable: true, copyable: true },
-      { key: "기기", label: "기기명", showInTable: true },
+      { key: "기기", label: "기기명", showInTable: true, required: true },
       { key: "디바이스ID", label: "디바이스 ID", showInTable: true, copyable: true },
     ],
   },
@@ -316,8 +317,8 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "계약상대방",
     subCategoryField: "갱신방식",
     fields: [
-      { key: "계약명", label: "계약명", showInTable: true },
-      { key: "계약상대방", label: "계약상대방", showInTable: true },
+      { key: "계약명", label: "계약명", showInTable: true, required: true },
+      { key: "계약상대방", label: "계약상대방", showInTable: true, required: true },
       { key: "계약번호", label: "계약번호", showInTable: true },
       { key: "시작일", label: "시작일", showInTable: true, placeholder: "YYYY-MM-DD" },
       { key: "종료일", label: "종료일", showInTable: true, placeholder: "YYYY-MM-DD" },
@@ -337,7 +338,7 @@ export const IT_SHEET_CONFIG: Record<ItSheetKey, ItSheetMeta> = {
     categoryField: "유형",
     subCategoryField: "문서ID",
     fields: [
-      { key: "파일명", label: "파일명", showInTable: true, copyable: true },
+      { key: "파일명", label: "파일명", showInTable: true, copyable: true, required: true },
       { key: "원문 크기", label: "크기", showInTable: true },
       { key: "유형", label: "유형", showInTable: true, placeholder: "첨부 / 이미지" },
     ],
