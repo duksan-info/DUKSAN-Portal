@@ -25,7 +25,8 @@ import {
   AppWindow,
   FolderTree,
   BookOpen,
-  Globe
+  Globe,
+  Sparkles,
 } from "lucide-react";
 
 import { getDatabaseDisplayName } from "@/lib/db-config";
@@ -151,6 +152,7 @@ type AdminTabSheetProps = {
   favoriteScreens?: { code: string; title: string; href: string }[];
   onToggleFavorite?: (code: string, title?: string, href?: string) => void;
   onRefreshTab?: (href: string) => void;
+  onOpenAiChat?: () => void;
 };
 
 export function AdminTabSheet({
@@ -166,6 +168,7 @@ export function AdminTabSheet({
   favoriteScreens = [],
   onToggleFavorite,
   onRefreshTab,
+  onOpenAiChat,
 }: AdminTabSheetProps) {
   const [contextMenuTabId, setContextMenuTabId] = useState<string | null>(null);
   const [isPickerOpen, setIsPickerOpen] = useState(false);
@@ -441,8 +444,20 @@ export function AdminTabSheet({
           </button>
         )}
 
-        {/* Right Utility: Open Tabs List, DB Indicator, User Info & Tab Actions */}
+        {/* Right Utility: AI Chat, Open Tabs List, User Info & Tab Actions */}
         <div className="flex items-center gap-2.5 px-3 py-1 text-gray-200 shrink-0 border-l border-white/10">
+          {onOpenAiChat && (
+            <button
+              type="button"
+              onClick={onOpenAiChat}
+              className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border border-violet-300/50 bg-gradient-to-r from-violet-500/85 to-indigo-500/85 hover:from-violet-500 hover:to-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
+              title="DUKSAN AI 챗봇 열기 (Ctrl+Shift+A)"
+            >
+              <Sparkles className="size-3 text-amber-200 shrink-0" />
+              <span className="hidden lg:inline">AI 챗봇</span>
+            </button>
+          )}
+
           {/* Open Tabs Switcher */}
           <div className="relative">
             <button

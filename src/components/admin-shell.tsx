@@ -25,6 +25,7 @@ import {
   UiItemSettings,
 } from "@/components/erp/erp-settings-modal";
 import { getPersonalUiItemSettings } from "@/app/actions/theme";
+import { AiChatbotWidget, triggerOpenAiChatbot } from "@/components/ai/ai-chatbot-widget";
 
 const DEFAULT_ADMIN_TABS: AdminTab[] = [
   { 
@@ -562,6 +563,7 @@ export function AdminShell({
           favoriteScreens={favoriteScreens}
           onToggleFavorite={handleToggleFavorite}
           onRefreshTab={handleRefreshTab}
+          onOpenAiChat={triggerOpenAiChatbot}
         />
 
         {/* 활성 탭 화면 본문 콘텐츠 - 모든 열린 탭을 DOM에 유지하여 탭 전환 시 작업 내용 100% 보존 (새로고침 방지) */}
@@ -600,6 +602,25 @@ export function AdminShell({
         database={user.database}
         onLogout={signOut}
         onCloseAllTabs={handleCloseAllTabs}
+      />
+
+      {/* 관리자 AI 챗봇 어시스턴트 (엔진 설정 포함) */}
+      <AiChatbotWidget
+        initialAllowed={true}
+        userName={user.name}
+        activeScreenCode={activeTab?.code}
+        activeScreenTitle={activeScreenTitle}
+        permittedScreens={ADMIN_AVAILABLE_SCREENS.map((s) => ({
+          code: s.code,
+          name: s.title,
+          category: s.category,
+        }))}
+        onOpenScreen={(code) => {
+          const found = ADMIN_AVAILABLE_SCREENS.find((s) => s.code === code);
+          if (found) {
+            handleSelectTab(found.href, found.title);
+          }
+        }}
       />
     </div>
   );

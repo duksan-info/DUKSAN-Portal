@@ -14,6 +14,7 @@ export type GlobalServiceAccessRow = {
   canAccessPortal: boolean;
   canAccessBi: boolean;
   canAccessWms: boolean;
+  canAccessAi: boolean;
   configured: boolean;
   remark: string;
   createdAt: string | null;
@@ -27,11 +28,12 @@ export type GlobalServiceAccessSummary = {
   portalAllowedCount: number;
   biAllowedCount: number;
   wmsAllowedCount: number;
+  aiAllowedCount: number;
 };
 
 const initializedGlobalDbs = new Set<string>();
 const inflightGlobalPromises = new Map<string, Promise<void>>();
-const GLOBAL_SETUP_VERSION = "v20261207_global_access_v1";
+const GLOBAL_SETUP_VERSION = "v20261217_global_access_ai_v2";
 
 async function resolveActiveUser(): Promise<AuthUser | null> {
   try {
@@ -106,7 +108,7 @@ export async function ensureGlobalAccessInfrastructure(
   const runPromise = (async () => {
     const db = getPrisma(normDb);
     try {
-      // 1. 테이블 DDL 보장
+      // 1. 테이블 DDL 보장 (+ AI 챗봇 권한 컬럼 canAccessAi 자동 확장)
       await db.$executeRawUnsafe(`
         IF OBJECT_ID(N'dbo.DuksanPortal_GlobalServiceAccess', N'U') IS NULL
         BEGIN
@@ -115,6 +117,7 @@ export async function ensureGlobalAccessInfrastructure(
             [canAccessPortal] BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Portal    DEFAULT (1),
             [canAccessBi]     BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Bi        DEFAULT (0),
             [canAccessWms]    BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Wms       DEFAULT (0),
+            [canAccessAi]     BIT            NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Ai        DEFAULT (0),
             [remark]          NVARCHAR(500)  NULL,
             [updatedBy]       NVARCHAR(100)  NULL,
             [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_CreatedAt DEFAULT (GETDATE()),
@@ -122,7 +125,12 @@ export async function ensureGlobalAccessInfrastructure(
             CONSTRAINT PK_DuksanPortal_GlobalServiceAccess PRIMARY KEY CLUSTERED ([userId] ASC)
           );
           CREATE NONCLUSTERED INDEX IX_DuksanPortal_GlobalServiceAccess_Flags
-            ON dbo.DuksanPortal_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms]);
+            ON dbo.DuksanPortal_GlobalServiceAccess ([canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi]);
+        END
+        ELSE IF COL_LENGTH(N'dbo.DuksanPortal_GlobalServiceAccess', N'canAccessAi') IS NULL
+        BEGIN
+          ALTER TABLE dbo.DuksanPortal_GlobalServiceAccess
+            ADD [canAccessAi] BIT NOT NULL CONSTRAINT DF_DuksanPortal_GlobalServiceAccess_Ai DEFAULT (0);
         END
       `);
 
@@ -130,8 +138,14 @@ export async function ensureGlobalAccessInfrastructure(
       await db.$executeRawUnsafe(`
         IF NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = N'admin')
         BEGIN
-          INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
-          VALUES (N'admin', 1, 1, 1, N'슈퍼 관리자 기본 전체 권한', N'SYSTEM');
+          INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [remark], [updatedBy])
+          VALUES (N'admin', 1, 1, 1, 1, N'슈퍼 관리자 기본 전체 권한', N'SYSTEM');
+        END
+        ELSE
+        BEGIN
+          UPDATE dbo.DuksanPortal_GlobalServiceAccess
+          SET [canAccessAi] = 1
+          WHERE [userId] = N'admin' AND [updatedBy] = N'SYSTEM';
         END
       `);
 
@@ -303,12 +317,13 @@ export async function getGlobalServiceAccessData(): Promise<{
           canAccessPortal: boolean | number;
           canAccessBi: boolean | number;
           canAccessWms: boolean | number;
+          canAccessAi: boolean | number;
           remark: string | null;
           createdAt: Date | null;
           updatedBy: string | null;
           updatedAt: Date | null;
         }>
-      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [createdAt], [updatedBy], [updatedAt] FROM dbo.DuksanPortal_GlobalServiceAccess`,
+      >`SELECT [userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [remark], [createdAt], [updatedBy], [updatedAt] FROM dbo.DuksanPortal_GlobalServiceAccess`,
       db.userGroupAssignment.findMany({
         select: {
           userId: true,
@@ -352,6 +367,7 @@ export async function getGlobalServiceAccessData(): Promise<{
         canAccessPortal: rec ? Boolean(rec.canAccessPortal) : true,
         canAccessBi: rec ? Boolean(rec.canAccessBi) : isSuperAdmin,
         canAccessWms: rec ? Boolean(rec.canAccessWms) : isSuperAdmin,
+        canAccessAi: rec ? Boolean(rec.canAccessAi) : isSuperAdmin,
         configured: Boolean(rec),
         remark: rec?.remark || "",
         createdAt: rec?.createdAt ? new Date(rec.createdAt).toISOString() : null,
@@ -374,6 +390,7 @@ export async function getGlobalServiceAccessData(): Promise<{
         canAccessPortal: Boolean(r.canAccessPortal),
         canAccessBi: Boolean(r.canAccessBi),
         canAccessWms: Boolean(r.canAccessWms),
+        canAccessAi: Boolean(r.canAccessAi),
         configured: true,
         remark: r.remark || "",
         createdAt: r.createdAt ? new Date(r.createdAt).toISOString() : null,
@@ -396,6 +413,7 @@ export async function getGlobalServiceAccessData(): Promise<{
       portalAllowedCount: rows.filter((r) => r.canAccessPortal).length,
       biAllowedCount: rows.filter((r) => r.canAccessBi).length,
       wmsAllowedCount: rows.filter((r) => r.canAccessWms).length,
+      aiAllowedCount: rows.filter((r) => r.canAccessAi).length,
     };
 
     return {
@@ -415,6 +433,7 @@ export async function getGlobalServiceAccessData(): Promise<{
         portalAllowedCount: 0,
         biAllowedCount: 0,
         wmsAllowedCount: 0,
+        aiAllowedCount: 0,
       },
     };
   }
@@ -425,6 +444,7 @@ export async function saveGlobalServiceAccess(input: {
   canAccessPortal: boolean;
   canAccessBi: boolean;
   canAccessWms: boolean;
+  canAccessAi?: boolean;
   remark?: string;
 }): Promise<{ success: boolean; error?: string }> {
   try {
@@ -439,6 +459,7 @@ export async function saveGlobalServiceAccess(input: {
     const portalBit = input.canAccessPortal ? 1 : 0;
     const biBit = input.canAccessBi ? 1 : 0;
     const wmsBit = input.canAccessWms ? 1 : 0;
+    const aiBit = input.canAccessAi ? 1 : 0;
     const remark = (input.remark ?? "").trim().slice(0, 500);
     const updatedBy = (actor.name ? `${actor.name}(${actor.userId})` : actor.userId).slice(0, 100);
 
@@ -449,6 +470,7 @@ export async function saveGlobalServiceAccess(input: {
         SET [canAccessPortal] = ${portalBit},
             [canAccessBi]     = ${biBit},
             [canAccessWms]    = ${wmsBit},
+            [canAccessAi]     = ${aiBit},
             [remark]          = ${remark || null},
             [updatedBy]       = ${updatedBy},
             [updatedAt]       = GETDATE()
@@ -457,9 +479,9 @@ export async function saveGlobalServiceAccess(input: {
       ELSE
       BEGIN
         INSERT INTO dbo.DuksanPortal_GlobalServiceAccess
-          ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [remark], [updatedBy])
+          ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [remark], [updatedBy])
         VALUES
-          (${targetId}, ${portalBit}, ${biBit}, ${wmsBit}, ${remark || null}, ${updatedBy});
+          (${targetId}, ${portalBit}, ${biBit}, ${wmsBit}, ${aiBit}, ${remark || null}, ${updatedBy});
       END
     `;
 
@@ -468,13 +490,14 @@ export async function saveGlobalServiceAccess(input: {
         data: {
           action: "글로벌 포털 접근 권한 변경",
           actorEmail: actor.userId || actor.email,
-          target: `${targetId} [Portal:${portalBit ? "O" : "X"}, BI:${biBit ? "O" : "X"}, WMS:${wmsBit ? "O" : "X"}]`,
+          target: `${targetId} [Portal:${portalBit ? "O" : "X"}, BI:${biBit ? "O" : "X"}, WMS:${wmsBit ? "O" : "X"}, AI:${aiBit ? "O" : "X"}]`,
         },
       })
       .catch(() => {});
 
     revalidatePath("/admin/global-access");
     revalidatePath("/user-dashboard/system/global-access");
+    revalidatePath("/user-dashboard");
     return { success: true };
   } catch (err) {
     return {
@@ -486,7 +509,7 @@ export async function saveGlobalServiceAccess(input: {
 
 export async function bulkUpdateGlobalServiceAccess(input: {
   userIds: string[];
-  service: "portal" | "bi" | "wms";
+  service: "portal" | "bi" | "wms" | "ai";
   allowed: boolean;
 }): Promise<{ success: boolean; updatedCount?: number; error?: string }> {
   try {
@@ -510,30 +533,39 @@ export async function bulkUpdateGlobalServiceAccess(input: {
       const defPortal = input.service === "portal" ? valBit : 1;
       const defBi = input.service === "bi" ? valBit : isSuperAdmin ? 1 : 0;
       const defWms = input.service === "wms" ? valBit : isSuperAdmin ? 1 : 0;
+      const defAi = input.service === "ai" ? valBit : isSuperAdmin ? 1 : 0;
 
       if (input.service === "portal") {
         await db.$executeRaw`
           IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
             UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessPortal] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
-            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${defAi}, ${updatedBy})
         `;
       } else if (input.service === "bi") {
         await db.$executeRaw`
           IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
             UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessBi] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
-            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${defAi}, ${updatedBy})
         `;
-      } else {
+      } else if (input.service === "wms") {
         await db.$executeRaw`
           IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
             UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessWms] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
           ELSE
-            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [updatedBy])
-            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${updatedBy})
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${defAi}, ${updatedBy})
+        `;
+      } else {
+        await db.$executeRaw`
+          IF EXISTS (SELECT 1 FROM dbo.DuksanPortal_GlobalServiceAccess WHERE [userId] = ${uid})
+            UPDATE dbo.DuksanPortal_GlobalServiceAccess SET [canAccessAi] = ${valBit}, [updatedBy] = ${updatedBy}, [updatedAt] = GETDATE() WHERE [userId] = ${uid}
+          ELSE
+            INSERT INTO dbo.DuksanPortal_GlobalServiceAccess ([userId], [canAccessPortal], [canAccessBi], [canAccessWms], [canAccessAi], [updatedBy])
+            VALUES (${uid}, ${defPortal}, ${defBi}, ${defWms}, ${defAi}, ${updatedBy})
         `;
       }
     }
@@ -582,4 +614,68 @@ export async function resetGlobalServiceAccess(
       error: err instanceof Error ? err.message : "기본값 초기화에 실패했습니다.",
     };
   }
+}
+
+/**
+ * 특정 로그인 사용자의 AI 챗봇 사용 권한 여부를 DB 기준으로 엄격히 판별합니다.
+ * - 일반 사용자 기본값: false (차단, 관리자가 허용해야만 사용 가능)
+ * - 슈퍼 관리자(admin / role=ADMIN) 기본값: true
+ */
+export async function checkUserCanAccessAi(user: AuthUser | null): Promise<boolean> {
+  if (!user) return false;
+  const uid = String(user.userId || user.id || "").trim();
+  if (!uid) return false;
+  const isSuper = uid.toLowerCase() === "admin" || user.role === "ADMIN";
+  const dbKey = normalizeDatabaseKey(user.database ?? "default");
+  try {
+    await ensureGlobalAccessInfrastructure(dbKey);
+    const db = getPrisma(dbKey);
+    const rows = await db.$queryRaw<Array<{ canAccessAi: boolean | number }>>`
+      SELECT TOP 1 [canAccessAi]
+      FROM dbo.DuksanPortal_GlobalServiceAccess
+      WHERE LOWER([userId]) = LOWER(${uid})
+    `;
+    if (rows.length > 0) {
+      return Boolean(rows[0].canAccessAi);
+    }
+    return isSuper;
+  } catch {
+    return isSuper;
+  }
+}
+
+export async function getSingleUserAiAccess(targetUserId: string): Promise<{
+  success: boolean;
+  canAccessAi: boolean;
+}> {
+  try {
+    const actor = await requireGlobalAccessManager();
+    const dbKey = normalizeDatabaseKey(actor.database ?? "default");
+    await ensureGlobalAccessInfrastructure(dbKey);
+    const db = getPrisma(dbKey);
+    const uid = String(targetUserId || "").trim();
+    if (!uid) return { success: false, canAccessAi: false };
+    const rows = await db.$queryRaw<Array<{ canAccessAi: boolean | number }>>`
+      SELECT TOP 1 [canAccessAi]
+      FROM dbo.DuksanPortal_GlobalServiceAccess
+      WHERE LOWER([userId]) = LOWER(${uid})
+    `;
+    if (rows.length > 0) {
+      return { success: true, canAccessAi: Boolean(rows[0].canAccessAi) };
+    }
+    return { success: true, canAccessAi: uid.toLowerCase() === "admin" };
+  } catch {
+    return { success: false, canAccessAi: false };
+  }
+}
+
+export async function setSingleUserAiAccess(
+  targetUserId: string,
+  canAccessAi: boolean
+): Promise<{ success: boolean; error?: string }> {
+  return bulkUpdateGlobalServiceAccess({
+    userIds: [targetUserId],
+    service: "ai",
+    allowed: canAccessAi,
+  });
 }

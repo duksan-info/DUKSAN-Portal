@@ -56,6 +56,7 @@ import {
   MobileErpSheetDrawer,
   type MobileSheetType,
 } from "./mobile-erp-shell-bars";
+import { AiChatbotWidget, triggerOpenAiChatbot } from "@/components/ai/ai-chatbot-widget";
 
 type ErpWorkspaceProps = {
   user?: any;
@@ -66,6 +67,7 @@ type ErpWorkspaceProps = {
   onLogout?: () => void;
   menus?: AccessibleMenu[];
   menuTree?: TreeNode[];
+  canAccessAi?: boolean;
   initialIsMobile?: boolean;
   children?: React.ReactNode;
 };
@@ -79,6 +81,7 @@ export function ErpWorkspace({
   onLogout,
   menus = [],
   menuTree = [],
+  canAccessAi = false,
   initialIsMobile = false,
   children
 }: ErpWorkspaceProps) {
@@ -672,6 +675,18 @@ export function ErpWorkspace({
     return list;
   }, [menus]);
 
+  // AI 챗봇에 전달할 현재 사용자의 허용 화면 요약 목록
+  const aiPermittedScreens = useMemo(
+    () =>
+      menus.map((m) => ({
+        code: m.code,
+        name: m.name,
+        category:
+          [m.functionName, m.processName].filter(Boolean).join(" > ") || undefined,
+      })),
+    [menus]
+  );
+
   // 활성 탭에 대한 권한 검사
   const isCurrentScreenPermitted = activeTab ? permittedCodeSet.has(activeTab.code) : true;
 
@@ -757,6 +772,8 @@ export function ErpWorkspace({
             onToggleFavorite={handleToggleFavorite}
             onSwitchToMobileMode={() => setViewMode("mobile")}
             isForcedDesktopOnMobile={isNarrowScreen && !isMobile}
+            canAccessAi={canAccessAi}
+            onOpenAiChat={triggerOpenAiChatbot}
           />
         )}
 
@@ -1365,13 +1382,24 @@ export function ErpWorkspace({
         <button
           type="button"
           onClick={() => setViewMode("mobile")}
-          className="fixed bottom-8 right-3 z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-extrabold shadow-lg border border-emerald-300 transition-all cursor-pointer"
+          className={`fixed ${canAccessAi ? "bottom-20 right-5" : "bottom-8 right-3"} z-40 inline-flex items-center gap-1.5 px-3 py-2 rounded-full bg-emerald-500 hover:bg-emerald-400 active:scale-95 text-slate-950 text-xs font-extrabold shadow-lg border border-emerald-300 transition-all cursor-pointer`}
           title="모바일 화면으로 돌아가기"
         >
           <Smartphone className="size-3.5 shrink-0" />
           <span>모바일 화면</span>
         </button>
       )}
+
+      {/* 사용자별 권한 연동 AI 챗봇 어시스턴트 (권한 허용 시에만 노출) */}
+      <AiChatbotWidget
+        initialAllowed={Boolean(canAccessAi)}
+        userName={userName}
+        activeScreenCode={activeTab?.code}
+        activeScreenTitle={activeTab?.title}
+        permittedScreens={aiPermittedScreens}
+        onOpenScreen={(code, title) => handleOpenScreen(code, title)}
+        isMobile={isMobile}
+      />
 
       {/* 5. 플로팅 토스트 알림 (즐겨찾기 추가/해제 피드백) */}
       {toastMessage && (

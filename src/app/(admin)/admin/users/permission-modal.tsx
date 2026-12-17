@@ -19,6 +19,7 @@ import {
   Search,
   ChevronsUpDown,
   ChevronsDownUp,
+  Sparkles,
 } from "lucide-react";
 import { saveUserPermissions, getUserPermissions } from "@/app/actions/admin-menus";
 import {
@@ -26,6 +27,10 @@ import {
   assignUserToGroups,
   getUserAssignedGroups,
 } from "@/app/actions/admin-groups";
+import {
+  getSingleUserAiAccess,
+  setSingleUserAiAccess,
+} from "@/app/actions/global-access";
 import {
   buildThreeTierTreeFromMenus,
   type EnrichedMenuItem,
@@ -57,6 +62,9 @@ export function PermissionModal({
     new Set(initialAssignedGroupIds)
   );
   const [selectedMenuIds, setSelectedMenuIds] = useState<Set<string>>(new Set());
+  const [canAccessAi, setCanAccessAi] = useState<boolean>(
+    userId.toLowerCase() === "admin"
+  );
   const [menuSearch, setMenuSearch] = useState("");
   const [message, setMessage] = useState<{ type: "success" | "error"; text: string } | null>(null);
 
@@ -106,14 +114,18 @@ export function PermissionModal({
     setActiveTab("groups");
     setExpandedNodes(new Set(allFolderNodeIds));
     try {
-      const [directPerms, assignedGroups] = await Promise.all([
+      const [directPerms, assignedGroups, aiAccess] = await Promise.all([
         getUserPermissions(userId),
         getUserAssignedGroups(userId),
+        getSingleUserAiAccess(userId),
       ]);
       setSelectedMenuIds(
         new Set(directPerms.filter((id) => assignableMenuMap.has(id)))
       );
       setSelectedGroupIds(new Set(assignedGroups));
+      setCanAccessAi(
+        userId.toLowerCase() === "admin" ? true : Boolean(aiAccess.canAccessAi)
+      );
     } catch (err) {
       console.error("Failed to load user permissions or groups:", err);
     } finally {
@@ -264,15 +276,16 @@ export function PermissionModal({
         const cleanMenuIds = Array.from(selectedMenuIds).filter((id) =>
           assignableMenuMap.has(id)
         );
-        const [groupRes, menuRes] = await Promise.all([
+        const [groupRes, menuRes, aiRes] = await Promise.all([
           assignUserToGroups(userId, Array.from(selectedGroupIds)),
           saveUserPermissions(userId, cleanMenuIds),
+          setSingleUserAiAccess(userId, isSuperAdmin ? true : canAccessAi),
         ]);
 
-        if (groupRes.success && menuRes.success) {
+        if (groupRes.success && menuRes.success && aiRes.success) {
           setMessage({
             type: "success",
-            text: "권한 그룹 및 메뉴 권한이 성공적으로 저장되었습니다.",
+            text: "권한 그룹, 메뉴 권한 및 AI 챗봇 사용 권한이 성공적으로 저장되었습니다.",
           });
           setTimeout(() => {
             setIsOpen(false);
@@ -280,7 +293,10 @@ export function PermissionModal({
           }, 1200);
         } else {
           const errorMsg =
-            groupRes.error || menuRes.error || "권한 저장 중 오류가 발생했습니다.";
+            groupRes.error ||
+            menuRes.error ||
+            aiRes.error ||
+            "권한 저장 중 오류가 발생했습니다.";
           setMessage({ type: "error", text: errorMsg });
         }
       } catch (err) {
@@ -586,6 +602,76 @@ export function PermissionModal({
                             <span
                               className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
                                 isAdmin ? "translate-x-5" : "translate-x-0"
+                              }`}
+                            />
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  </div>
+
+                  {/* 사용자별 AI 챗봇 사용 권한 설정 카드 */}
+                  <div
+                    className={`p-4 rounded-xl border transition-all ${
+                      canAccessAi
+                        ? "bg-violet-50/70 border-violet-300 shadow-xs"
+                        : "bg-[var(--surface-soft)]/60 border-[var(--line)]"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between gap-3">
+                      <div className="flex items-start gap-3">
+                        <div
+                          className={`p-2.5 rounded-lg shrink-0 ${
+                            canAccessAi
+                              ? "bg-violet-600 text-white shadow-xs"
+                              : "bg-gray-200 text-gray-500"
+                          }`}
+                        >
+                          <Sparkles className="size-5" />
+                        </div>
+                        <div>
+                          <div className="flex items-center gap-2 flex-wrap">
+                            <h4 className="font-bold text-sm text-[var(--foreground)]">
+                              AI 챗봇 사용 권한
+                            </h4>
+                            {canAccessAi ? (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-bold bg-violet-100 text-violet-800 border border-violet-300 flex items-center gap-1">
+                                <Sparkles className="size-3" />
+                                AI 챗봇 허용됨
+                              </span>
+                            ) : (
+                              <span className="px-2 py-0.5 rounded-full text-[11px] font-medium bg-gray-100 text-gray-600 border border-gray-200">
+                                차단됨 (기본값)
+                              </span>
+                            )}
+                          </div>
+                          <p className="text-xs text-[var(--muted)] mt-1 leading-relaxed">
+                            {canAccessAi
+                              ? "해당 사용자의 포털 화면에 AI 챗봇 버튼이 표시되며, 본인이 접근 권한을 가진 화면 범위 내에서 안내·검색·질의응답을 이용할 수 있습니다."
+                              : "현재 AI 챗봇 사용이 차단되어 있습니다. 스위치를 켜고 저장하면 이 사용자에게만 AI 챗봇 기능이 활성화됩니다."}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="shrink-0 flex items-center gap-2">
+                        {isSuperAdmin ? (
+                          <span className="text-xs font-semibold px-2.5 py-1 rounded bg-violet-200/80 text-violet-900 border border-violet-300">
+                            기본 허용 (고정)
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            role="switch"
+                            aria-checked={canAccessAi}
+                            onClick={() => setCanAccessAi((prev) => !prev)}
+                            className={`relative inline-flex h-6 w-11 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none ${
+                              canAccessAi ? "bg-violet-600" : "bg-gray-300 hover:bg-gray-400"
+                            }`}
+                            title={canAccessAi ? "AI 챗봇 사용 차단" : "AI 챗봇 사용 허용"}
+                          >
+                            <span
+                              className={`pointer-events-none inline-block size-5 transform rounded-full bg-white shadow ring-0 transition duration-200 ease-in-out ${
+                                canAccessAi ? "translate-x-5" : "translate-x-0"
                               }`}
                             />
                           </button>
@@ -924,6 +1010,14 @@ export function PermissionModal({
                         </span>
                       </>
                     )}
+                    <span>•</span>
+                    <span
+                      className={
+                        canAccessAi ? "text-violet-700 font-semibold" : "text-gray-500"
+                      }
+                    >
+                      AI 챗봇: {canAccessAi ? "허용" : "차단"}
+                    </span>
                   </div>
                 )}
               </div>

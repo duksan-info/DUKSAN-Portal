@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { getCurrentUser } from "@/lib/auth";
 import { signOutUser } from "@/app/actions/user-auth";
 import { getAccessibleMenus, getAccessibleMenuTree } from "@/app/actions/user-menus";
+import { checkUserCanAccessAi } from "@/app/actions/global-access";
 import { isDevelopmentDatabase } from "@/lib/db-config";
 import { ErpWorkspace } from "@/components/erp/erp-workspace";
 import { AdaptiveViewportProvider } from "@/components/erp/adaptive";
@@ -28,9 +29,10 @@ export default async function UserDashboardLayout({
   const initialIsMobile =
     /Android|webOS|iPhone|iPad|iPod|BlackBerry|IEMobile|Opera Mini|Mobile/i.test(ua);
 
-  const [menus, menuTree] = await Promise.all([
+  const [menus, menuTree, canAccessAi] = await Promise.all([
     getAccessibleMenus(),
     getAccessibleMenuTree(),
+    checkUserCanAccessAi(user),
   ]);
 
   return (
@@ -43,6 +45,7 @@ export default async function UserDashboardLayout({
         isDevDb={isDevelopmentDatabase(user.database)}
         menus={menus}
         menuTree={menuTree}
+        canAccessAi={canAccessAi}
         initialIsMobile={initialIsMobile}
         onLogout={signOutUser}
       >

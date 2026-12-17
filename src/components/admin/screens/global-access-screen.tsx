@@ -12,6 +12,8 @@ import {
   Save,
   Lock,
   Unlock,
+  Sparkles,
+  Settings2,
 } from "lucide-react";
 import {
   getGlobalServiceAccessData,
@@ -22,8 +24,9 @@ import {
   type GlobalServiceAccessSummary,
 } from "@/app/actions/global-access";
 import { getAuditRowDataAttrs } from "@/components/ui/sheet-layout";
+import { AiEngineConfigModal } from "@/components/ai/ai-engine-config-modal";
 
-type FilterMode = "all" | "configured" | "bi" | "wms" | "portalBlocked";
+type FilterMode = "all" | "configured" | "bi" | "wms" | "ai" | "portalBlocked";
 
 export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) {
   const [rows, setRows] = useState<GlobalServiceAccessRow[]>([]);
@@ -33,6 +36,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
     portalAllowedCount: 0,
     biAllowedCount: 0,
     wmsAllowedCount: 0,
+    aiAllowedCount: 0,
   });
   const [dbName, setDbName] = useState<string>("");
   const [loading, setLoading] = useState(true);
@@ -44,6 +48,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
   const [savingUserId, setSavingUserId] = useState<string | null>(null);
   const [bulkBusy, setBulkBusy] = useState(false);
   const [remarkDrafts, setRemarkDrafts] = useState<Record<string, string>>({});
+  const [aiConfigOpen, setAiConfigOpen] = useState(false);
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
@@ -82,6 +87,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
       if (filterMode === "configured" && !r.configured) return false;
       if (filterMode === "bi" && !r.canAccessBi) return false;
       if (filterMode === "wms" && !r.canAccessWms) return false;
+      if (filterMode === "ai" && !r.canAccessAi) return false;
       if (filterMode === "portalBlocked" && r.canAccessPortal) return false;
       if (!q) return true;
       return (
@@ -119,7 +125,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
 
   const handleTogglePermission = async (
     row: GlobalServiceAccessRow,
-    field: "canAccessPortal" | "canAccessBi" | "canAccessWms"
+    field: "canAccessPortal" | "canAccessBi" | "canAccessWms" | "canAccessAi"
   ) => {
     setSavingUserId(row.userId);
     const nextVal = !row[field];
@@ -128,6 +134,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
       canAccessPortal: field === "canAccessPortal" ? nextVal : row.canAccessPortal,
       canAccessBi: field === "canAccessBi" ? nextVal : row.canAccessBi,
       canAccessWms: field === "canAccessWms" ? nextVal : row.canAccessWms,
+      canAccessAi: field === "canAccessAi" ? nextVal : row.canAccessAi,
       remark: remarkDrafts[row.userId] ?? row.remark,
     };
 
@@ -144,7 +151,9 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
         ? "덕산 포탈"
         : field === "canAccessBi"
           ? "DUKSAN BI"
-          : "Duksan WMS";
+          : field === "canAccessWms"
+            ? "Duksan WMS"
+            : "AI 챗봇";
     showToast(
       `${row.userName}(${row.userId}) — ${svcLabel} ${nextVal ? "접근 허용" : "접근 차단"} 반영 완료`
     );
@@ -158,6 +167,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
       canAccessPortal: row.canAccessPortal,
       canAccessBi: row.canAccessBi,
       canAccessWms: row.canAccessWms,
+      canAccessAi: row.canAccessAi,
       remark: remarkDrafts[row.userId] ?? "",
     });
     setSavingUserId(null);
@@ -181,7 +191,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
     await loadData();
   };
 
-  const handleBulk = async (service: "portal" | "bi" | "wms", allowed: boolean) => {
+  const handleBulk = async (service: "portal" | "bi" | "wms" | "ai", allowed: boolean) => {
     const ids = Array.from(selectedIds);
     if (ids.length === 0) return;
     setBulkBusy(true);
@@ -191,7 +201,14 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
       setError(res.error || "일괄 변경 실패");
       return;
     }
-    const label = service === "portal" ? "덕산 포탈" : service === "bi" ? "DUKSAN BI" : "Duksan WMS";
+    const label =
+      service === "portal"
+        ? "덕산 포탈"
+        : service === "bi"
+          ? "DUKSAN BI"
+          : service === "wms"
+            ? "Duksan WMS"
+            : "AI 챗봇";
     showToast(`선택된 ${res.updatedCount}명의 ${label} 권한을 '${allowed ? "허용" : "차단"}'으로 일괄 반영했습니다.`);
     setSelectedIds(new Set());
     await loadData();
@@ -217,23 +234,33 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
               )}
             </div>
             <p className="text-xs text-gray-500 mt-0.5">
-              Duksan Global Portal 로그인 시 ERP 계정별 <strong>덕산 포탈 · DUKSAN BI · Duksan WMS</strong> 접근 가능 여부를 제어합니다. (미등록 일반 사용자 기본값: 포탈 허용, BI·WMS 차단)
+              Duksan Global Portal 로그인 시 ERP 계정별 <strong>덕산 포탈 · DUKSAN BI · Duksan WMS · AI 챗봇</strong> 접근 가능 여부를 제어합니다. (미등록 일반 사용자 기본값: 포탈 허용, BI·WMS·AI 챗봇 차단)
             </p>
           </div>
         </div>
-        <button
-          type="button"
-          onClick={loadData}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 disabled:opacity-50"
-        >
-          <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-          새로고침
-        </button>
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setAiConfigOpen(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-violet-300 bg-violet-50 hover:bg-violet-100 text-violet-800 cursor-pointer"
+          >
+            <Settings2 className="size-3.5 text-violet-600" />
+            AI 엔진 설정
+          </button>
+          <button
+            type="button"
+            onClick={loadData}
+            disabled={loading}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-semibold rounded-lg border border-gray-300 bg-white hover:bg-gray-50 text-gray-700 disabled:opacity-50 cursor-pointer"
+          >
+            <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+            새로고침
+          </button>
+        </div>
       </div>
 
       {/* KPI 카드 */}
-      <div className="shrink-0 px-5 pt-3 pb-2 grid grid-cols-2 sm:grid-cols-5 gap-2.5">
+      <div className="shrink-0 px-5 pt-3 pb-2 grid grid-cols-2 sm:grid-cols-6 gap-2.5">
         <div className="bg-white rounded-lg border border-gray-200 px-3.5 py-2.5">
           <div className="text-[11px] text-gray-500 font-medium">전체 ERP 사용자</div>
           <div className="text-lg font-bold text-gray-900 mt-0.5">{summary.totalUsers}명</div>
@@ -253,6 +280,13 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
         <div className="bg-white rounded-lg border border-purple-200 px-3.5 py-2.5">
           <div className="text-[11px] text-purple-700 font-semibold">Duksan WMS 허용</div>
           <div className="text-lg font-bold text-purple-800 mt-0.5">{summary.wmsAllowedCount}명</div>
+        </div>
+        <div className="bg-white rounded-lg border border-violet-200 px-3.5 py-2.5">
+          <div className="text-[11px] text-violet-700 font-semibold flex items-center gap-1">
+            <Sparkles className="size-3 text-violet-600" />
+            AI 챗봇 허용
+          </div>
+          <div className="text-lg font-bold text-violet-800 mt-0.5">{summary.aiAllowedCount}명</div>
         </div>
       </div>
 
@@ -276,6 +310,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
                 ["configured", "개별 설정"],
                 ["bi", "BI 허용"],
                 ["wms", "WMS 허용"],
+                ["ai", "AI 허용"],
                 ["portalBlocked", "포탈 차단"],
               ] as const
             ).map(([key, label]) => (
@@ -348,6 +383,22 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
             >
               WMS 차단
             </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => handleBulk("ai", true)}
+              className="px-2 py-0.5 rounded bg-violet-600 hover:bg-violet-500 font-medium"
+            >
+              AI 허용
+            </button>
+            <button
+              type="button"
+              disabled={bulkBusy}
+              onClick={() => handleBulk("ai", false)}
+              className="px-2 py-0.5 rounded bg-slate-600 hover:bg-slate-500 font-medium"
+            >
+              AI 차단
+            </button>
           </div>
         )}
       </div>
@@ -393,6 +444,9 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
                 <th className="py-2.5 px-3 text-center font-semibold text-purple-800">
                   Duksan WMS
                 </th>
+                <th className="py-2.5 px-3 text-center font-semibold text-violet-800">
+                  AI 챗봇
+                </th>
                 <th className="py-2.5 px-3 text-left font-semibold min-w-[200px]">비고 / 사유</th>
                 <th className="py-2.5 px-3 text-center font-semibold w-24">작업</th>
               </tr>
@@ -400,13 +454,13 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
             <tbody className="divide-y divide-gray-100">
               {loading ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-gray-400">
+                  <td colSpan={11} className="py-12 text-center text-gray-400">
                     ERP 사용자 및 글로벌 권한 정보를 불러오는 중...
                   </td>
                 </tr>
               ) : filteredRows.length === 0 ? (
                 <tr>
-                  <td colSpan={10} className="py-12 text-center text-gray-400">
+                  <td colSpan={11} className="py-12 text-center text-gray-400">
                     조건에 해당하는 사용자가 없습니다.
                   </td>
                 </tr>
@@ -472,6 +526,7 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
                           ["canAccessPortal", "teal"],
                           ["canAccessBi", "blue"],
                           ["canAccessWms", "purple"],
+                          ["canAccessAi", "violet"],
                         ] as const
                       ).map(([field, tone]) => {
                         const allowed = row[field];
@@ -480,7 +535,9 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
                             ? "bg-teal-50 text-teal-700 border-teal-300 hover:bg-teal-100"
                             : tone === "blue"
                               ? "bg-blue-50 text-blue-700 border-blue-300 hover:bg-blue-100"
-                              : "bg-purple-50 text-purple-700 border-purple-300 hover:bg-purple-100";
+                              : tone === "purple"
+                                ? "bg-purple-50 text-purple-700 border-purple-300 hover:bg-purple-100"
+                                : "bg-violet-50 text-violet-700 border-violet-300 hover:bg-violet-100";
                         return (
                           <td key={field} className="py-2 px-3 text-center">
                             <button
@@ -557,6 +614,11 @@ export function GlobalAccessScreen({ refreshKey = 0 }: { refreshKey?: number }) 
           </table>
         </div>
       </div>
+
+      <AiEngineConfigModal
+        open={aiConfigOpen}
+        onClose={() => setAiConfigOpen(false)}
+      />
     </div>
   );
 }

@@ -13,6 +13,7 @@ import {
   Search,
   Star,
   Smartphone,
+  Sparkles,
 } from "lucide-react";
 import { ErpTab } from "./types";
 
@@ -32,6 +33,8 @@ type ErpTabSheetProps = {
   onToggleFavorite?: (code: string, title?: string) => void;
   onSwitchToMobileMode?: () => void;
   isForcedDesktopOnMobile?: boolean;
+  canAccessAi?: boolean;
+  onOpenAiChat?: () => void;
 };
 
 export function ErpTabSheet({
@@ -49,6 +52,8 @@ export function ErpTabSheet({
   onToggleFavorite,
   onSwitchToMobileMode,
   isForcedDesktopOnMobile = false,
+  canAccessAi = false,
+  onOpenAiChat,
 }: ErpTabSheetProps) {
   const [contextMenuTabId, setContextMenuTabId] = useState<string | null>(null);
   const [isTabListOpen, setIsTabListOpen] = useState(false);
@@ -290,8 +295,20 @@ export function ErpTabSheet({
         </button>
       )}
 
-      {/* 우측 유틸리티: 열린 탭 전체 목록 선택기 + DB 배지 + 탭 관리 */}
+      {/* 우측 유틸리티: AI 챗봇 + 열린 탭 전체 목록 선택기 + 탭 관리 */}
       <div className="shrink-0 flex items-center gap-2 px-2.5 py-1 text-gray-200 border-l border-white/10">
+        {canAccessAi && onOpenAiChat && (
+          <button
+            type="button"
+            onClick={onOpenAiChat}
+            className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold border border-violet-300/50 bg-gradient-to-r from-violet-500/85 to-indigo-500/85 hover:from-violet-500 hover:to-indigo-500 text-white shadow-xs transition-colors cursor-pointer shrink-0"
+            title="DUKSAN AI 챗봇 열기 (Ctrl+Shift+A)"
+          >
+            <Sparkles className="size-3 text-amber-200 shrink-0" />
+            <span className="hidden lg:inline">AI 챗봇</span>
+          </button>
+        )}
+
         {/* 열린 탭 전체 목록 드롭다운 (가려진 탭도 한눈에 보고 선택 가능) */}
         <div className="relative">
           <button
