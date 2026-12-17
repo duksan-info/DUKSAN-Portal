@@ -14,6 +14,7 @@ import {
   EyeOff,
   ArrowUpDown,
   Plus,
+  Layers,
 } from "lucide-react";
 import type { SheetSplitMode } from "./sheet-split-overlay";
 
@@ -34,6 +35,8 @@ export type SheetCornerActionMenuProps = {
   onChangeSplit: (mode: SheetSplitMode) => void;
   onToggleAuditColumns?: () => void;
   onOpenLayoutSettings: () => void;
+  onOpenGroupConfig?: () => void;
+  isGrouped?: boolean;
   onExportCsv?: () => void;
   onAddRow?: () => void;
   onResetAll: () => void;
@@ -61,6 +64,8 @@ export function SheetCornerActionMenu({
   onChangeSplit,
   onToggleAuditColumns,
   onOpenLayoutSettings,
+  onOpenGroupConfig,
+  isGrouped = false,
   onExportCsv,
   onAddRow,
   onResetAll,
@@ -178,6 +183,27 @@ export function SheetCornerActionMenu({
             <span>컬럼보기설정</span>
           </span>
         </button>
+
+        {onOpenGroupConfig && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onOpenGroupConfig();
+            }}
+            className="w-full px-3.5 py-2 text-left flex items-center justify-between gap-2 text-slate-700 hover:bg-[#009966] hover:text-white transition-colors cursor-pointer group"
+          >
+            <span className="inline-flex items-center gap-2 font-medium">
+              <Layers className="size-3.5 text-slate-400 group-hover:text-white" />
+              <span>소계 · 집계 화면설정</span>
+            </span>
+            {isGrouped && (
+              <span className="px-1.5 py-0.2 rounded-full bg-[#009966] group-hover:bg-white group-hover:text-[#009966] text-white text-[9.5px] font-bold">
+                적용중
+              </span>
+            )}
+          </button>
+        )}
 
         <div className="flex items-center hover:bg-[#009966] hover:text-white transition-colors group">
           <button

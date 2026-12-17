@@ -93,3 +93,29 @@ export {
   parseExcelBoolean,
   useSheetAddRowEvent,
 } from "./sheet-paste";
+export {
+  DEFAULT_SHEET_GROUP_CONFIG,
+  parseNumericCellValue,
+  formatMetricNumber,
+  buildGroupedTree,
+  loadSheetGroupPrefs,
+  saveSheetGroupPrefs,
+  extractTableSchemaForGrouping,
+  type SheetGroupViewMode,
+  type SheetAggOp,
+  type SheetGroupFieldDef,
+  type SheetMetricFieldDef,
+  type SheetGroupConfig,
+  type SheetSavedViewPreset,
+  type SheetMetricSummary,
+  type SheetGroupNode,
+  type SheetGroupedResult,
+} from "./sheet-grouping";
+export {
+  SHEET_GROUP_REQUEST_EVENT,
+  requestTableGroupConfig,
+  useSheetGroupPreferences,
+  SheetGroupConfigModal,
+  SheetUniversalGroupOverlay,
+  type SheetGroupConfigModalProps,
+} from "./sheet-grouping-ui";

@@ -58,6 +58,19 @@ import {
 } from "./sheet-search-bar";
 import { SheetCornerActionMenu } from "./sheet-corner-menu";
 import { SHEET_ADD_ROW_EVENT } from "./sheet-paste";
+import {
+  DEFAULT_SHEET_GROUP_CONFIG,
+  extractTableSchemaForGrouping,
+  loadSheetGroupPrefs,
+  saveSheetGroupPrefs,
+  type SheetGroupConfig,
+  type SheetSavedViewPreset,
+} from "./sheet-grouping";
+import {
+  SheetGroupConfigModal,
+  SheetUniversalGroupOverlay,
+  SHEET_GROUP_REQUEST_EVENT,
+} from "./sheet-grouping-ui";
 
 type StoredTableLayout = {
   order: number[];
@@ -1571,6 +1584,17 @@ export function GlobalTableSheetEnhancer() {
   const [splitState, setSplitState] = useState<{ table: HTMLTableElement; mode: SheetSplitMode } | null>(null);
   const [splitMenu, setSplitMenu] = useState<{ table: HTMLTableElement; top: number; left: number } | null>(null);
   const [cornerMenu, setCornerMenu] = useState<{ table: HTMLTableElement; top: number; left: number } | null>(null);
+  const [groupModal, setGroupModal] = useState<{
+    table: HTMLTableElement;
+    storageKey: string;
+    config: SheetGroupConfig;
+    savedViews: SheetSavedViewPreset[];
+  } | null>(null);
+  const [activeGroupView, setActiveGroupView] = useState<{
+    table: HTMLTableElement;
+    storageKey: string;
+    config: SheetGroupConfig;
+  } | null>(null);
   const [searchBar, setSearchBar] = useState<{ table: HTMLTableElement; colId: string } | null>(null);
   const [popoverTable, setPopoverTable] = useState<HTMLTableElement | null>(null);
   const [popoverPos, setPopoverPos] = useState<{ top: number; left: number } | null>(null);
@@ -1586,10 +1610,16 @@ export function GlobalTableSheetEnhancer() {
   const popoverTableRef = useRef<HTMLTableElement | null>(null);
   const filterPopoverRef = useRef<FilterPopoverState | null>(null);
   const splitStateRef = useRef<{ table: HTMLTableElement; mode: SheetSplitMode } | null>(null);
+  const activeGroupViewRef = useRef<{
+    table: HTMLTableElement;
+    storageKey: string;
+    config: SheetGroupConfig;
+  } | null>(null);
   hoverPillRef.current = hoverPill;
   popoverTableRef.current = popoverTable;
   filterPopoverRef.current = filterPopover;
   splitStateRef.current = splitState;
+  activeGroupViewRef.current = activeGroupView;
 
   const lastHoverEdgeElRef = useRef<HTMLElement | null>(null);
 
@@ -2173,6 +2203,8 @@ export function GlobalTableSheetEnhancer() {
       setSplitState(null);
       setSplitMenu(null);
       setCornerMenu(null);
+      setGroupModal(null);
+      setActiveGroupView(null);
       setSearchBar((prev) => {
         if (prev) clearTableSearchHighlights(prev.table);
         return null;
@@ -2205,14 +2237,44 @@ export function GlobalTableSheetEnhancer() {
       setSearchBar({ table: detail.table, colId: detail.colId ?? "ALL" });
     };
 
+    const openUniversalGroupModal = (targetTable: HTMLTableElement) => {
+      if (targetTable.dataset.sheetNativeGroup === "true") {
+        targetTable.dispatchEvent(new CustomEvent("duksan-sheet-native-group-open", { bubbles: true }));
+        return;
+      }
+      const sKey = getTableStorageKey(targetTable);
+      const prefs = loadSheetGroupPrefs(sKey);
+      setPopoverTable(null);
+      setContextMenu(null);
+      setSplitMenu(null);
+      setCornerMenu(null);
+      setGroupModal({
+        table: targetTable,
+        storageKey: sKey,
+        config:
+          activeGroupViewRef.current?.table === targetTable
+            ? activeGroupViewRef.current.config
+            : prefs.activeConfig,
+        savedViews: prefs.savedViews,
+      });
+    };
+
+    const onGroupRequestEvent = (ev: Event) => {
+      const detail = (ev as CustomEvent<{ table: HTMLTableElement | null }>).detail;
+      if (!detail?.table || !detail.table.isConnected) return;
+      openUniversalGroupModal(detail.table);
+    };
+
     window.addEventListener(SHEET_RESET_FILTERS_EVENT, onResetFiltersEvent);
     window.addEventListener(SHEET_SPLIT_REQUEST_EVENT, onSplitRequestEvent);
     window.addEventListener(SHEET_SEARCH_REQUEST_EVENT, onSearchRequestEvent);
+    window.addEventListener(SHEET_GROUP_REQUEST_EVENT, onGroupRequestEvent);
 
     return () => {
       window.removeEventListener(SHEET_RESET_FILTERS_EVENT, onResetFiltersEvent);
       window.removeEventListener(SHEET_SPLIT_REQUEST_EVENT, onSplitRequestEvent);
       window.removeEventListener(SHEET_SEARCH_REQUEST_EVENT, onSearchRequestEvent);
+      window.removeEventListener(SHEET_GROUP_REQUEST_EVENT, onGroupRequestEvent);
       observer.disconnect();
       if (rafId !== null) window.cancelAnimationFrame(rafId);
     };
@@ -3472,6 +3534,22 @@ export function GlobalTableSheetEnhancer() {
               }
             }}
             onOpenLayoutSettings={() => openPopoverForTable(cTable, cornerMenu.left, cornerMenu.top)}
+            onOpenGroupConfig={() => {
+              if (cTable.dataset.sheetNativeGroup === "true") {
+                cTable.dispatchEvent(new CustomEvent("duksan-sheet-native-group-open", { bubbles: true }));
+                return;
+              }
+              const sKey = getTableStorageKey(cTable);
+              const prefs = loadSheetGroupPrefs(sKey);
+              setGroupModal({
+                table: cTable,
+                storageKey: sKey,
+                config:
+                  activeGroupView?.table === cTable ? activeGroupView.config : prefs.activeConfig,
+                savedViews: prefs.savedViews,
+              });
+            }}
+            isGrouped={activeGroupView?.table === cTable}
             onExportCsv={() => exportTableToCsv(cTable)}
             onAddRow={
               cTable.dataset.sheetCanAddRow === "true"
@@ -3489,6 +3567,7 @@ export function GlobalTableSheetEnhancer() {
               clearTableSearchHighlights(cTable);
               setSearchBar((prev) => (prev?.table === cTable ? null : prev));
               setSplitState((prev) => (prev?.table === cTable ? null : prev));
+              setActiveGroupView((prev) => (prev?.table === cTable ? null : prev));
               saveTableLayout(cTable, def);
               applyLayoutToTable(cTable, def);
               refreshPillForTable(cTable);
@@ -3596,6 +3675,97 @@ export function GlobalTableSheetEnhancer() {
           table={searchBar.table}
           initialColId={searchBar.colId}
           onClose={() => setSearchBar(null)}
+        />
+      )}
+
+      {groupModal && groupModal.table.isConnected && (() => {
+        const schema = extractTableSchemaForGrouping(groupModal.table);
+        const groupOpts = schema.columns.filter((c) => !c.isNumeric).map((c) => ({ id: c.id, label: c.label }));
+        const fallbackGroupOpts =
+          groupOpts.length > 0 ? groupOpts : schema.columns.map((c) => ({ id: c.id, label: c.label }));
+        const metricOpts = schema.columns
+          .filter((c) => c.isNumeric)
+          .map((c) => ({ id: c.id, label: c.label, defaultOp: "sum" as const }));
+
+        return (
+          <SheetGroupConfigModal
+            open={true}
+            groupOptions={fallbackGroupOpts}
+            metricOptions={metricOpts}
+            savedViews={groupModal.savedViews}
+            config={groupModal.config}
+            onApply={(nextCfg) => {
+              saveSheetGroupPrefs(groupModal.storageKey, {
+                activeConfig: nextCfg,
+                savedViews: groupModal.savedViews,
+              });
+              if (nextCfg.viewMode === "none" || nextCfg.groupByCols.length === 0) {
+                setActiveGroupView((prev) => (prev?.table === groupModal.table ? null : prev));
+              } else {
+                setSplitState(null);
+                setActiveGroupView({
+                  table: groupModal.table,
+                  storageKey: groupModal.storageKey,
+                  config: nextCfg,
+                });
+              }
+            }}
+            onSavePreset={(name, cfg) => {
+              const preset: SheetSavedViewPreset = {
+                id: `user-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+                name,
+                config: { ...cfg, groupByCols: [...cfg.groupByCols], aggOps: { ...cfg.aggOps } },
+              };
+              const nextViews = [...groupModal.savedViews, preset];
+              saveSheetGroupPrefs(groupModal.storageKey, {
+                activeConfig: cfg,
+                savedViews: nextViews,
+              });
+              setGroupModal((prev) => (prev ? { ...prev, config: cfg, savedViews: nextViews } : null));
+            }}
+            onDeletePreset={(id) => {
+              const nextViews = groupModal.savedViews.filter((v) => v.id !== id);
+              saveSheetGroupPrefs(groupModal.storageKey, {
+                activeConfig: groupModal.config,
+                savedViews: nextViews,
+              });
+              setGroupModal((prev) => (prev ? { ...prev, savedViews: nextViews } : null));
+            }}
+            onClose={() => setGroupModal(null)}
+          />
+        );
+      })()}
+
+      {activeGroupView && activeGroupView.table.isConnected && (
+        <SheetUniversalGroupOverlay
+          table={activeGroupView.table}
+          storageKey={activeGroupView.storageKey}
+          config={activeGroupView.config}
+          onChangeConfig={(nextCfg) => {
+            const prefs = loadSheetGroupPrefs(activeGroupView.storageKey);
+            saveSheetGroupPrefs(activeGroupView.storageKey, {
+              activeConfig: nextCfg,
+              savedViews: prefs.savedViews,
+            });
+            setActiveGroupView((prev) => (prev ? { ...prev, config: nextCfg } : null));
+          }}
+          onOpenConfig={() => {
+            const prefs = loadSheetGroupPrefs(activeGroupView.storageKey);
+            setGroupModal({
+              table: activeGroupView.table,
+              storageKey: activeGroupView.storageKey,
+              config: activeGroupView.config,
+              savedViews: prefs.savedViews,
+            });
+          }}
+          onClose={() => {
+            const prefs = loadSheetGroupPrefs(activeGroupView.storageKey);
+            saveSheetGroupPrefs(activeGroupView.storageKey, {
+              activeConfig: { ...DEFAULT_SHEET_GROUP_CONFIG },
+              savedViews: prefs.savedViews,
+            });
+            setActiveGroupView(null);
+          }}
         />
       )}
 

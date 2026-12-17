@@ -42,6 +42,7 @@ import {
   clearTableSearchHighlights,
 } from "./sheet-search-bar";
 import { SheetCornerActionMenu } from "./sheet-corner-menu";
+import { requestTableGroupConfig } from "./sheet-grouping-ui";
 
 type SheetLayoutControlsProps = {
   layout: SheetLayoutApi;
@@ -801,6 +802,10 @@ export function SheetCornerMenuTh({
             }
             cur = cur.parentElement;
           }
+        }}
+        onOpenGroupConfig={() => {
+          const tbl = thRef.current?.closest("table") as HTMLTableElement | null;
+          requestTableGroupConfig(tbl);
         }}
         onExportCsv={onExportCsv}
         onAddRow={onAddRow}
