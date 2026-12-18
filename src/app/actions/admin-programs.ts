@@ -6,6 +6,7 @@ import { getCurrentUser } from "@/lib/auth";
 import { ensureStdCostInfrastructure } from "@/app/actions/stdcost/stdcost-setup";
 import { ensureItAssetInfrastructure } from "@/app/actions/it/it-setup";
 import { ensureGlobalAccessInfrastructure } from "@/app/actions/global-access";
+import { ensureAiMailInfrastructure } from "@/app/actions/common/ai-mail";
 
 export type ProgramItem = {
   id: string;
@@ -93,6 +94,9 @@ export async function ensureBaseProgramInfrastructure(
 
     // 글로벌 포털 서비스 접근 권한 테이블 및 관리 메뉴(SYS_GLOBAL_ACCESS) 보장
     await ensureGlobalAccessInfrastructure(dbKey);
+
+    // AI 메일 승인 · 자동 답장(Human-in-the-Loop) 테이블 및 메뉴(MAIL_0001) 보장
+    await ensureAiMailInfrastructure(dbKey);
   } catch (e) {
     console.error("ensureBaseProgramInfrastructure failed:", e);
   }

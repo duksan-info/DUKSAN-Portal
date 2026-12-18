@@ -36,6 +36,7 @@ import {
   It0005Screen,
 } from "./screens/it";
 import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
+import { AiMailApprovalScreen } from "./screens/common/ai-mail-approval-screen";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
 import {
   ErpSettingsModal,
@@ -905,6 +906,10 @@ export function ErpWorkspace({
               effCode === "PGM_IT_0005" ||
               Boolean(tab.path?.includes("it-0005"));
             const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005;
+            const isAiMail0001 =
+              effCode === "MAIL_0001" ||
+              effCode === "PGM_MAIL_0001" ||
+              Boolean(tab.path?.includes("ai-mail"));
 
             return (
               <div
@@ -1190,6 +1195,13 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [AI 업무지원 MAIL_0001] AI 메일 승인 · 자동 답장 (Human-in-the-Loop) */}
+                    {isAiMail0001 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <AiMailApprovalScreen />
+                      </div>
+                    )}
+
                     {/* 기타 허용된 메뉴 화면 */}
                     {![
                       "PRG_SYS_001",
@@ -1210,6 +1222,7 @@ export function ErpWorkspace({
                     ].includes(effCode) &&
                       !isAnyStdCost &&
                       !isAnyIt &&
+                      !isAiMail0001 &&
                       !tab.path?.includes("global-access") &&
                       !tab.path?.includes("system-codes") &&
                       !tab.title.includes("시스템 정의 코드") &&
