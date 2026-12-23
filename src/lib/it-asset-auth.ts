@@ -21,6 +21,7 @@ export const IT_ALL_PROGRAM_CODES = [
   "IT_0003",
   "IT_0004",
   "IT_0005",
+  "IT_0006",
 ] as const;
 
 export const IT_FORBIDDEN_MESSAGE =

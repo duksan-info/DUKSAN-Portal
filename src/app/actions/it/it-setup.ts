@@ -5,10 +5,11 @@ import { getCurrentUser } from "@/lib/auth";
 import { normalizeDatabaseKey } from "@/lib/db-config";
 import { invalidateRbacCache } from "@/lib/rbac-server";
 import { IT_TEAM_GROUP_CODE } from "@/lib/it-asset-auth";
+import { ensureWorkLogTables } from "@/lib/worklog-schema";
 
 const initializedDbs = new Set<string>();
 const inflightPromises = new Map<string, Promise<void>>();
-const IT_SETUP_VERSION = "v20261204_it_asset_v1";
+const IT_SETUP_VERSION = "v20261223_job_survey_v2";
 
 /**
  * 기본 IT팀 초기 사용자 ID 목록 (최초 GRP_IT 생성 시 1회 자동 배정, 이후 관리자 콘솔 :3001에서 자유 편집 가능)
@@ -137,6 +138,11 @@ export async function ensureItAssetInfrastructure(
         END
       `);
 
+      // 1-2. 업무일지(IT_0006) 테이블 3종 + 업무 구분 코드 보장 (실패해도 기존 IT 화면은 계속 동작)
+      await ensureWorkLogTables(db).catch((err) => {
+        console.error("[IT Setup] ensureWorkLogTables error:", err);
+      });
+
       // 2. 시스템 정의 코드 1001(업무구분)에 IT관리 추가 보장
       await db.$executeRawUnsafe(`
         IF OBJECT_ID(N'dbo.DuksanPortal_SysCodeMinor', N'U') IS NOT NULL
@@ -148,7 +154,7 @@ export async function ensureItAssetInfrastructure(
         END
       `).catch(() => {});
 
-      // 3. 3-Tier 메뉴 구조 (FN_IT -> 3 Processes -> IT_0001 ~ IT_0005)
+      // 3. 3-Tier 메뉴 구조 (FN_IT -> 4 Processes -> IT_0001 ~ IT_0006)
       await db.menuFunction.upsert({
         where: { functionId: "FN_IT" },
         update: {
@@ -172,6 +178,7 @@ export async function ensureItAssetInfrastructure(
         { processId: "PROC_IT_OVERVIEW", processName: "IT 통합 현황", processSort: 1 },
         { processId: "PROC_IT_INFRA", processName: "인프라 · 라이선스 · 자산", processSort: 2 },
         { processId: "PROC_IT_DOCS", processName: "계약 · 문서 · 매뉴얼", processSort: 3 },
+        { processId: "PROC_IT_WORKLOG", processName: "업무일지", processSort: 4 },
       ];
 
       for (const p of procDefs) {
@@ -223,7 +230,7 @@ export async function ensureItAssetInfrastructure(
         }
       }
 
-      // 5. 5개 IT 프로그램 & 메뉴 등록 + GRP_IT 전용 권한 부여
+      // 5. 6개 IT 프로그램 & 메뉴 등록 + GRP_IT 전용 권한 부여
       const programDefs = [
         {
           code: "IT_0001",
@@ -268,6 +275,15 @@ export async function ensureItAssetInfrastructure(
           path: "/user-dashboard/it/it-0005",
           icon: "FileText",
           processId: "PROC_IT_DOCS",
+          sortOrder: 1,
+        },
+        {
+          code: "IT_0006",
+          programId: "PGM_IT_0006",
+          name: "업무일지 · 직무조사표",
+          path: "/user-dashboard/it/it-0006",
+          icon: "FileText",
+          processId: "PROC_IT_WORKLOG",
           sortOrder: 1,
         },
       ];

@@ -1236,8 +1236,157 @@ GO
 PRINT N'[TABLE] AI 메일 승인 · 자동 답장(DuksanPortal_Mail*) 테이블 4종 확인/생성 완료';
 GO
 
+/* ==============================================================================
+   28. [업무일지 (IT_0006) 테이블 3종]
+   - 업무(WorkTask) 하나에 일지(WorkLog) 여러 건이 달리는 구조, 요청자(WorkTaskRequester) 여러 명
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanPortal_WorkTask', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_WorkTask (
+        [taskId]       BIGINT IDENTITY(1,1) NOT NULL,
+        [teamCode]     NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_teamCode DEFAULT (N'IT'),
+        [title]        NVARCHAR(300)  NOT NULL,
+        [categoryCode] NVARCHAR(50)   NULL,
+        [status]       NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_status DEFAULT (N'진행'),
+        [priority]     TINYINT        NULL,
+        [difficulty]   TINYINT        NULL,
+        [actionPlan]   NVARCHAR(MAX)  NULL,
+        [ownerUserId]  NVARCHAR(100)  NULL,
+        [receivedDate] DATE           NULL,
+        [followUpDate] DATE           NULL,
+        [closedDate]   DATE           NULL,
+        [sourceRef]    NVARCHAR(100)  NULL,
+        [createdBy]    NVARCHAR(100)  NULL,
+        [updatedBy]    NVARCHAR(100)  NULL,
+        [createdAt]    DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_createdAt DEFAULT (GETDATE()),
+        [updatedAt]    DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_updatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_WorkTask PRIMARY KEY CLUSTERED ([taskId] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkTask_Owner
+        ON dbo.DuksanPortal_WorkTask ([teamCode] ASC, [ownerUserId] ASC, [status] ASC, [followUpDate] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_WorkLog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_WorkLog (
+        [logId]          BIGINT IDENTITY(1,1) NOT NULL,
+        [taskId]         BIGINT         NOT NULL,
+        [workDate]       DATE           NOT NULL,
+        [workerUserId]   NVARCHAR(100)  NOT NULL,
+        [content]        NVARCHAR(MAX)  NOT NULL,
+        [workMinutes]    INT            NULL,
+        [reviewerUserId] NVARCHAR(100)  NULL,
+        [revNo]          INT            NOT NULL CONSTRAINT DF_DuksanPortal_WorkLog_revNo DEFAULT (1),
+        [isDeleted]      BIT            NOT NULL CONSTRAINT DF_DuksanPortal_WorkLog_isDeleted DEFAULT (0),
+        [sourceRef]      NVARCHAR(100)  NULL,
+        [createdBy]      NVARCHAR(100)  NULL,
+        [updatedBy]      NVARCHAR(100)  NULL,
+        [createdAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkLog_createdAt DEFAULT (GETDATE()),
+        [updatedAt]      DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkLog_updatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_WorkLog PRIMARY KEY CLUSTERED ([logId] ASC),
+        CONSTRAINT FK_DuksanPortal_WorkLog_Task FOREIGN KEY ([taskId])
+            REFERENCES dbo.DuksanPortal_WorkTask ([taskId])
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkLog_Worker
+        ON dbo.DuksanPortal_WorkLog ([workerUserId] ASC, [workDate] DESC);
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkLog_Task
+        ON dbo.DuksanPortal_WorkLog ([taskId] ASC, [workDate] DESC);
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkLog_Date
+        ON dbo.DuksanPortal_WorkLog ([workDate] DESC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_WorkTaskRequester', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_WorkTaskRequester (
+        [id]         BIGINT IDENTITY(1,1) NOT NULL,
+        [taskId]     BIGINT         NOT NULL,
+        [userId]     NVARCHAR(100)  NULL,
+        [personName] NVARCHAR(100)  NULL,
+        [deptName]   NVARCHAR(100)  NULL,
+        CONSTRAINT PK_DuksanPortal_WorkTaskRequester PRIMARY KEY CLUSTERED ([id] ASC),
+        CONSTRAINT FK_DuksanPortal_WorkTaskRequester_Task FOREIGN KEY ([taskId])
+            REFERENCES dbo.DuksanPortal_WorkTask ([taskId]) ON DELETE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkTaskRequester_Task
+        ON dbo.DuksanPortal_WorkTaskRequester ([taskId] ASC);
+END
+GO
+
+PRINT N'[TABLE] 업무일지(IT_0006) 테이블 3종 확인/생성 완료';
+GO
+
+/* ==============================================================================
+   29. [전사 범용 직무조사표 (직무기술서 + 직무명세서 · 인사평가 실적 연계) 테이블 2종]
+   - 인사팀 직무조사표 양식(Ⅰ~Ⅴ장) 및 실제 업무일지(WorkLog) 직무량·업무비중(100%) 비교 지원
+   ============================================================================== */
+
+IF OBJECT_ID(N'dbo.DuksanPortal_JobSurvey', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_JobSurvey (
+        [surveyId]         BIGINT IDENTITY(1,1) NOT NULL,
+        [userId]           NVARCHAR(100)  NOT NULL,
+        [surveyYear]       INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Year DEFAULT (YEAR(GETDATE())),
+        [teamCode]         NVARCHAR(30)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Team DEFAULT (N'IT'),
+        [deptName]         NVARCHAR(100)  NOT NULL,
+        [jobTitle]         NVARCHAR(150)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Title DEFAULT (N''),
+        [positionName]     NVARCHAR(60)   NULL,
+        [supervisorName]   NVARCHAR(150)  NULL,
+        [subordinateNames] NVARCHAR(300)  NULL,
+        [reviewer1Name]    NVARCHAR(100)  NULL,
+        [reviewer2Name]    NVARCHAR(100)  NULL,
+        [status]           NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Status DEFAULT (N'작성중'),
+        [jobOverview]      NVARCHAR(MAX)  NULL,
+        [purposesJson]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Purposes DEFAULT (N'[]'),
+        [specJson]         NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Spec DEFAULT (N'{}'),
+        [revNo]            INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_RevNo DEFAULT (1),
+        [createdBy]        NVARCHAR(100)  NULL,
+        [updatedBy]        NVARCHAR(100)  NULL,
+        [createdAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_CreatedAt DEFAULT (GETDATE()),
+        [updatedAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_UpdatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_JobSurvey PRIMARY KEY CLUSTERED ([surveyId] ASC),
+        CONSTRAINT UQ_DuksanPortal_JobSurvey_UserYear UNIQUE ([userId] ASC, [surveyYear] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_JobSurvey_TeamYear
+        ON dbo.DuksanPortal_JobSurvey ([teamCode] ASC, [surveyYear] DESC, [userId] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_JobSurveyDuty', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_JobSurveyDuty (
+        [dutyId]        BIGINT IDENTITY(1,1) NOT NULL,
+        [surveyId]      BIGINT         NOT NULL,
+        [sortOrder]     INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Sort DEFAULT (1),
+        [unitWork]      NVARCHAR(120)  NOT NULL,
+        [processDesc]   NVARCHAR(500)  NOT NULL,
+        [categoryCodes] NVARCHAR(500)  NULL,
+        [approverRank]  NVARCHAR(50)   NULL,
+        [difficulty]    TINYINT        NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Diff DEFAULT (3),
+        [proficiency]   TINYINT        NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Prof DEFAULT (3),
+        [freqPeriod]    NVARCHAR(16)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Period DEFAULT (N'MONTH'),
+        [freqCount]     DECIMAL(10,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Count DEFAULT (1),
+        [durationValue] DECIMAL(10,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_DurVal DEFAULT (1),
+        [durationUnit]  NVARCHAR(4)    NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_DurUnit DEFAULT (N'H'),
+        [annualHours]   DECIMAL(12,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_AnnualH DEFAULT (0),
+        [weightPct]     DECIMAL(6,2)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Weight DEFAULT (0),
+        [createdAt]     DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_CreatedAt DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_JobSurveyDuty PRIMARY KEY CLUSTERED ([dutyId] ASC),
+        CONSTRAINT FK_DuksanPortal_JobSurveyDuty_Survey FOREIGN KEY ([surveyId])
+            REFERENCES dbo.DuksanPortal_JobSurvey ([surveyId]) ON DELETE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_JobSurveyDuty_Survey
+        ON dbo.DuksanPortal_JobSurveyDuty ([surveyId] ASC, [sortOrder] ASC);
+END
+GO
+
+PRINT N'[TABLE] 직무조사표(DuksanPortal_JobSurvey*) 테이블 2종 확인/생성 완료';
+GO
+
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanPortal 데이터베이스 모든 테이블(30종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
+PRINT N'>>> DuksanPortal 데이터베이스 모든 테이블(35종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
 PRINT N'>>> 표준원가 SP 3종 포함 전체 프로시저(7종) 일괄 배포는 Database_SP/00_DuksanPortal_SP_Master.sql을 실행하세요.';
 PRINT N'==============================================================================';
 GO

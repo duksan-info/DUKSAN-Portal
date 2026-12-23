@@ -1,6 +1,6 @@
 # DUKSAN Portal 작업 진행 내역 및 향후 할 일 (`WORK_PROGRESS.md`)
 
-> **최종 갱신일:** `2026-12-09`  
+> **최종 갱신일:** `2026-12-23`  
 > **프로젝트 경로:** `D:\Rev_work\07_Project\DUKSAN-Portal`  
 > **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal (`main`)  
 > **운영 목표 서버:** `192.168.200.64` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, Hyper-V `PORTAL VM`)
@@ -32,9 +32,26 @@
   - 관리자 콘솔(`:3001`): `사용자 및 권한 관리 (RBAC) > 글로벌 포털 접근 권한` (`/admin/global-access`, `ADM_GLOBAL_ACCESS`)
 - [x] TypeScript 정적 타입 검증(`tsc --noEmit`) 오류 0건 통과 및 로컬 서버(`:3000`, `:3001`) 기동·글로벌 포털(`:4173`) 연동 검증 완료
 
+### 3) 전사 범용 업무일지 · 직무조사표(인사평가 연계) 통합 구축 (`IT_0006` 선검증 후 전사 확대 구조)
+- [x] 첫 화면은 엑셀 방식 그리드(`it-worklog-grid.tsx`): 맨 위 새 행에 바로 입력, 칸 단위 자동 저장, 제목 칸에서 이어쓰기, 업무난이도(1~5점 기준표 연동), 여러 건 구분·상태·난이도 바꾸기, 엑셀 붙여넣기, 기간·부서 조회
+- [x] 휴대폰용 `빠른 입력` 탭: 빠른 입력(`@요청자`, `#구분`, 글 끝 `1.5h`, `+ 난이도 1~5`), 이어쓰기, 날짜별 기록 수정·삭제. CSV 내보내기는 그리드·빠른 입력 공통
+- [x] **인사팀 직무조사표(직무기술서+직무명세서) Ⅰ~Ⅴ장 및 인사평가 실적 연계 탭 (`it-job-survey-panel.tsx`, `it-job-survey-spec-section.tsx`)**:
+  - 인사팀 작성지침(10대 유의사항, 희망·추측·모호 표현 실시간 점검 안내, 난이도 1~5단계·숙련도 1~5단계 공식 루브릭) 내장
+  - 직무량(발생빈도: 일/주/월/분기/반기/년 × 1회 소요시간: M분/H시간/D일·8시간) ➔ **연간 표준공수(H) 및 업무비중(합계 100.0%) 자동 환산**
+  - **실제 업무일지(WorkLog) 기반 초안 자동 채우기 & 계획 대비 실적 비교**: 단위업무·세부업무별 계획 비중 vs 실제 일지 투입 비중(%p 편차), 일치도(%), 가중 직무난이도(계획/실적), 고난도(4~5점) 업무 비중, 미반영 실제 수행업무 원클릭 편입 및 근거 업무 제목 열람
+  - 인사팀 원본 양식(Ⅰ~Ⅴ장 + 인사평가 실적 비교표) 엑셀(`.xls`) 다운로드 및 부서원 열람 전용 검토 모드 지원
+- [x] **전사 모든 부서 확장 아키텍처 (`src/lib/worklog-context.ts`)**: 영림원 ERP 부서(`_TDADept`)·직위(`_THRAdmOrdEmp`) 자동 연동 및 부서별 구분 코드(`WL_DEPT_*`) 자동 부트스트랩 (현재 `IT_0006` 메뉴 권한으로 선검증 후 메뉴 권한만으로 전사 즉시 오픈 가능)
+- [x] 테이블 5종: `DuksanPortal_WorkTask`, `DuksanPortal_WorkLog`, `DuksanPortal_WorkTaskRequester`, `DuksanPortal_JobSurvey`, `DuksanPortal_JobSurveyDuty` (`Database_Table/28_DuksanPortal_WorkLog.sql`, `src/lib/worklog-schema.ts`)
+- [x] 도메인 로직 및 단위 테스트: `src/lib/worklog-parse.ts`(`worklog-parse.test.ts`), `src/lib/job-survey.ts`(`job-survey.test.ts`)
+
 ---
 
 ## 2. 앞으로 해야 될 작업 (To-Do)
+
+### [진행 중] IT팀 업무일지 (`IT_0006`)
+- [ ] `DUKSANTEST1`에서 저장·수정·삭제·붙여넣기 실제 확인 (개발은 DB 연결 없이 진행됨)
+- [ ] 2단계: 엑셀 이관 스크립트, 업무·미결 탭. (전체 조회는 그리드의 기간·팀 보기로 대신함) `db:promote-live`는 일지 데이터를 옮기지 않으므로 이관 스크립트를 운영 DB에서 따로 실행
+- [ ] 3단계: 주간보고 취합, 작업시간 집계
 
 ### [우선순위 높음] 타 작업자 협의 및 LIVE DB · `prod-runtime` 최초 발행
 - [x] **DB 테이블·뷰·저장 프로시저 접두사 `DuksanBI_*` ➔ `DuksanPortal_*` 전면 전환 완료 (2026-12-15)**

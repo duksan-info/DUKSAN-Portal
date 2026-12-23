@@ -34,6 +34,7 @@ import {
   It0003Screen,
   It0004Screen,
   It0005Screen,
+  It0006Screen,
 } from "./screens/it";
 import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
 import { AiMailApprovalScreen } from "./screens/common/ai-mail-approval-screen";
@@ -905,7 +906,11 @@ export function ErpWorkspace({
               effCode === "IT_0005" ||
               effCode === "PGM_IT_0005" ||
               Boolean(tab.path?.includes("it-0005"));
-            const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005;
+            const isIt0006 =
+              effCode === "IT_0006" ||
+              effCode === "PGM_IT_0006" ||
+              Boolean(tab.path?.includes("it-0006"));
+            const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005 || isIt0006;
             const isAiMail0001 =
               effCode === "MAIL_0001" ||
               effCode === "PGM_MAIL_0001" ||
@@ -1183,6 +1188,13 @@ export function ErpWorkspace({
                     {isIt0005 && (
                       <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
                         <It0005Screen />
+                      </div>
+                    )}
+
+                    {/* [IT관리 IT_0006] IT팀 업무일지 (IT팀 전용) */}
+                    {isIt0006 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <It0006Screen />
                       </div>
                     )}
 
