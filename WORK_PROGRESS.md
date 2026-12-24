@@ -3,7 +3,7 @@
 > **최종 갱신일:** `2026-12-24`  
 > **프로젝트 경로:** `D:\Rev_work\07_Project\DUKSAN-Portal`  
 > **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal (`main`)  
-> **운영 목표 서버:** `192.168.200.65` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, 기존 DuksanBI 서버를 전환하며 글로벌 포털 `:4173`과 함께 운영)
+> **운영 목표 서버:** `192.168.200.65` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, 기존 DuksanBI 서버를 전환)
 
 본 문서는 기존 `DuksanBI`를 계승하여 통합 업무 포탈로 전환한 **`DUKSAN-Portal`** 프로젝트의 현재까지 완료된 작업 내역과 앞으로 수행해야 할 잔여 작업(To-Do)을 정리한 문서입니다. 작업을 이어서 진행하기 전에 반드시 본 문서를 먼저 확인해 주세요.
 
@@ -45,14 +45,15 @@
 - [x] 테이블 3종: `DuksanPortal_WorkTask`, `DuksanPortal_WorkLog`, `DuksanPortal_WorkTaskRequester` (`Database_Table/28_DuksanPortal_WorkLog.sql`, `src/lib/worklog-schema.ts`)
 - [x] 도메인 로직 및 단위 테스트: `src/lib/worklog-parse.ts`(`worklog-parse.test.ts`)
 
-### 4) 65번 서버 통합 전환 준비 (2026-12-24)
-- [x] **결정:** DuksanBI를 종료하고 65번 서버에서 덕산 포탈과 글로벌 포털을 함께 운영 (63번·64번 VM 분리 계획은 보류). BI는 되살릴 수 있도록 폴더, `.env`, `DuksanBI_*` 테이블을 보관
+### 4) DuksanBI → 덕산 포탈 전환 준비 (2026-12-24)
+- [x] **결정:** 65번 서버의 DuksanBI를 종료하고 덕산 포탈로 전환. **글로벌 포털은 이번 진행에서 제외.** BI는 되살릴 수 있도록 폴더, `.env`, `DuksanBI_*` 테이블을 보관
 - [x] **`deploy/01_setup_windows_prod.ps1` 수정**
-  - 재부팅 자동 시작 작업이 로그인한 상태에서만 실행되던 설정을, 로그인하지 않아도 실행되도록 변경 (`S4U`). 글로벌 포털도 같은 작업으로 복구
+  - 재부팅 자동 시작 작업이 로그인한 상태에서만 실행되던 설정을, 로그인하지 않아도 실행되도록 변경 (`S4U`)
   - 3000/3001 등 전용 포트를 BI가 아직 사용 중이면 설치를 중단하고 안내
-- [x] 운영 문서의 서버 주소를 65번 기준으로 변경하고, 글로벌 포털까지 중단시키는 `pm2 delete all` 안내를 수정
-- [x] 서버 주소는 `src/` 코드에 들어 있지 않아 주소 변경을 위한 소스 수정은 없음
-- 상세 절차: [`Duksan-Global-Portal/deploy/CUTOVER_65_SINGLE_SERVER.md`](https://github.com/duksan-info/Duksan-Global-Portal/blob/main/deploy/CUTOVER_65_SINGLE_SERVER.md). **Windows 서버에서는 아직 실행하지 않음** (구문 검사만 완료)
+- [x] 운영 문서의 서버 주소를 65번 기준으로 변경
+- [x] 화면·서버 소스(`src/`)는 변경 없음 (서버 주소가 코드에 들어 있지 않음을 확인)
+- 상세 절차: [`deploy/CUTOVER_BI_TO_PORTAL.md`](./deploy/CUTOVER_BI_TO_PORTAL.md). **Windows 서버에서는 아직 실행하지 않음** (구문 검사만 완료)
+- **롤백 기록 (2026-12-24):** 릴리즈 `v2026.12.24-1138`에 들어간 글로벌 포털 자동 로그인(SSO), 포탈 권한에 따른 직접 로그인 차단, 관리자 역할 검사 변경을 모두 이전 상태로 되돌림. 업무일지(`IT_0006`)와 직무조사·인사평가(`HR_0001`)는 그대로 유지
 
 ### 5) 인사 직무조사 · 인사평가 (`HR_0001`, 인사관리 > 직무 · 평가)
 업무일지에 붙어 있던 직무조사표·인사평가를 HR 기준으로 다시 만들었습니다. 예전 화면은 사람마다 직무명을 자유롭게 적고 업무일지 구분으로 업무를 채워, 직무별로 모을 수 없었습니다.
@@ -64,13 +65,6 @@
 - [x] **권한**: `GRP_HR`(인사 담당)만 평가 기준과 전사 평가를 봄. 관리자 콘솔 관리자는 직무·부서·조사표만 관리. 확인자는 맡은 사람만, 본인은 자기 것만(결과는 공개한 해에만)
 - [x] 테이블 9종(`Database_Table/29_DuksanPortal_HR_JobSurvey.sql`, `src/lib/hr-schema.ts`), 서버 기능(`src/app/actions/hr/`), 화면(`src/components/erp/screens/hr/`), 계산과 테스트(`src/lib/job-survey.ts`, `src/lib/hr-eval.ts`)
 - [x] 예전 `DuksanPortal_JobSurvey*` 테이블과 자료는 지우지 않음. `엑셀 가져오기` 화면에서 새 구조로 옮길 수 있음. `it-job-survey-panel.tsx`, `it-job-survey-spec-section.tsx`, `job-survey-actions.ts`는 빈 파일이며 지워도 됨
-
-### 글로벌 포털 자동 로그인(SSO) 및 포탈 권한 적용 (2026-12-24)
-- [x] **SSO 수신부 추가 (`src/app/api/sso/callback/route.ts`):** 글로벌 포털이 준 일회용 코드를 서버끼리 확인한 뒤, ERP 계정이고 같은 DB를 쓰고 덕산 포탈 권한이 있을 때만 **일반 사용자(`USER`) 세션**을 발급. 관리자 콘솔(:3001)은 대상이 아님
-- [x] **포탈 권한 실제 적용 (`src/lib/portal-access.ts`, `user-auth.ts`):** `글로벌 포털 접근 권한 관리`에서 덕산 포탈을 끈 사용자는 `:3000` 직접 로그인도 거부 (이전에는 글로벌 포털 버튼만 잠겼음). `admin`은 항상 허용. 이미 로그인한 세션은 만료(최대 8시간)까지 유지
-- [x] **관리자 역할 검사 강화 (`src/proxy.ts`, `src/lib/auth.ts`):** `USER가 아니면 관리자`에서 `ADMIN / OPERATOR / VIEWER만 관리자`로 변경
-- [x] 설정은 `Duksan-Global-Portal`에서 `npm run sso:link` 실행 (이 프로젝트 `.env`에 `SSO_EXCHANGE_SECRET`, `GLOBAL_PORTAL_INTERNAL_URL` 추가). 설정하지 않으면 기존처럼 직접 로그인
-- 검증 범위: 변경 파일 타입 검사(실제 Prisma 타입), 모의 DB를 사용한 Next.js 16.4.6 빌드와 브라우저 시험. **전체 프로젝트 `typecheck`와 실제 DB 확인은 남음**
 
 ---
 
@@ -92,7 +86,7 @@
 - [x] **DB 테이블·뷰·저장 프로시저 접두사 `DuksanBI_*` ➔ `DuksanPortal_*` 전면 전환 완료 (2026-12-15)**
   - SQL 파일(`Database_Table/`, `Database_SP/`), Prisma 스키마(`prisma/`), 서버 액션(`src/`), 이관 스크립트(`scripts/`) 일괄 전환
   - `DUKSANTEST1`(개발) 및 `DUKSAN`(운영) 양쪽 DB에 `DuksanPortal_*` 테이블 26종·뷰 3종·SP 7종 신규 생성 및 기존 `DuksanBI_*` 데이터 전량 복제 완료 (기존 `DuksanBI_*` 객체 무중단 보존)
-  - `Duksan-Global-Portal`의 `DuksanBI_GlobalServiceAccess` / `DuksanBI_USER` 참조도 `DuksanPortal_*`로 전환 완료 (2026-12-24, 실제 DB 연결 확인은 남음)
+  - `Duksan-Global-Portal`의 `DuksanBI_GlobalServiceAccess` / `DuksanBI_USER` 참조 전환은 글로벌 포털을 다시 진행할 때 처리 (이번 진행에서 제외)
   - ⚠️ 2026-12-15 복사 이후 BI에서 입력·수정한 데이터는 `DuksanPortal_*`에 없을 수 있음. BI 종료 전에 `check_bi_portal_diff.sql`로 확인 필요
 - [ ] **`DUKSAN-Portal` 전용 무소스 런타임 브랜치(`origin/prod-runtime`) 최초 발행**
   - `DUKSANTEST1`에서 `SYS_GLOBAL_ACCESS` 권한 관리 화면 및 전체 주요 메뉴 최종 테스트 완료 후 정식 릴리즈 수행
@@ -100,18 +94,22 @@
 - [ ] **운영 LIVE DB(`DUKSAN`) 사용자별 글로벌 포털 접근 권한 초기 부여**
   - 관리자 콘솔 또는 사용자 포털에서 부서/임직원별 `덕산 포탈`, `Duksan WMS` 접근 권한 일괄 설정 (`DUKSAN BI` 권한 값은 재가동에 대비해 유지)
 
-### [우선순위 높음] 65번 서버(`192.168.200.65`) 전환 — [전환 절차서](https://github.com/duksan-info/Duksan-Global-Portal/blob/main/deploy/CUTOVER_65_SINGLE_SERVER.md) 순서대로 진행
+### [우선순위 높음] 65번 서버(`192.168.200.65`) 전환 — [전환 절차서](./deploy/CUTOVER_BI_TO_PORTAL.md) 순서대로 진행
 - [ ] 수정된 설치 스크립트가 서버에 전달되도록 `prod-runtime` 재발행 (`release:ui`, DB 변경이 있으면 `release:live`)
 - [ ] 운영 DB에서 BI와 포탈 데이터 차이 확인 및 처리
 - [ ] BI 종료 (PM2 목록 백업, 자동 시작 작업 사용 안 함, 파일과 테이블은 보관)
-- [ ] `C:\DUKSAN-Portal` 설치 및 운영 전용 `.env` 작성 (`AUTH_SECRET`은 글로벌 포털과 다른 값)
-- [ ] 글로벌 포털 설치 후 `02_deploy_prod_update.ps1`을 한 번 더 실행해 SSO 설정 반영
-- [ ] 글로벌 포털 설치 후 재부팅 시험 (로그인하지 않은 상태에서 두 포탈 접속 확인)
+- [ ] `C:\DUKSAN-Portal` 설치 및 운영 전용 `.env` 작성
+- [ ] 설치 후 재부팅 시험 (서버에 로그인하지 않은 상태에서 접속 확인)
 - [ ] **방화벽:** `:3001`(관리자 콘솔)은 IT팀 대역만 허용
 - [ ] `05_rollback_slot.ps1` 롤백 리허설
+
+### [우선순위 중간] 관리자 세션 검사 강화 (권장)
+- [ ] `src/proxy.ts`와 `src/lib/auth.ts`의 관리자 판별이 `role !== "USER"`라서, `role`이 없는 토큰도 관리자로 통과함. 글로벌 포털과 `AUTH_SECRET`이 같으면 일반 사용자가 관리자 콘솔에 들어갈 수 있음
+  - 현재는 두 서비스의 비밀키를 다르게 강제해 차단 (글로벌 포털 설치 시 자동 점검)
+  - 코드에서도 `ADMIN` / `OPERATOR` / `VIEWER`인 경우만 허용하도록 변경 권장
 
 ### [우선순위 낮음 / 후속 정리] 개발 편의성 및 독립 BI 분리 대응
 - [ ] **개발 PC 빌드 스크립트 호환성 보강 (`package.json`, `deploy/03_release_to_live.ps1`, `deploy/04_release_ui_only.ps1`)**
   - 현재 개발 PC(`pnpm` + Node v24 환경)에서 `npm.cmd` 부재 및 Turbopack PostCSS 워커 오류를 우회해 1줄 릴리즈가 가능하도록 `node` 직접 호출 / `--webpack` 폴백 옵션 반영 검토
-- [ ] **DuksanBI를 되살리게 될 경우:** 전환 절차서 9장에 따라 새 주소로 실행하고, 덕산 포탈과 중복되는 분석 메뉴를 숨길지(`isVisible = false`) 결정
+- [ ] **DuksanBI를 되살리게 될 경우:** 전환 절차서 8장에 따라 새 주소로 실행하고, 덕산 포탈과 중복되는 분석 메뉴를 숨길지(`isVisible = false`) 결정
 - [ ] 65번 서버 전환이 안정화되면 원본 `DuksanBI` 인수인계 문서 마감

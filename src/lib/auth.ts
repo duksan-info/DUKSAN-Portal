@@ -28,11 +28,6 @@ export type AuthUser = {
   databaseName?: string;
 };
 
-// role 이 없거나 알 수 없는 토큰이 관리자로 통과하지 않도록 허용 목록으로 확인합니다.
-function isAdminRole(role: unknown): boolean {
-  return role === "ADMIN" || role === "OPERATOR" || role === "VIEWER";
-}
-
 type SessionPayload = {
   user: AuthUser;
   expiresAt: number;
@@ -292,11 +287,11 @@ export async function getCurrentUser(preferredRole?: "ADMIN" | "USER"): Promise<
   if (preferredRole === "ADMIN" || (!preferredRole && (port === 3001 || port === 3003))) {
     const adminToken = cookieStore.get(SESSION_ADMIN_COOKIE)?.value;
     const adminPayload = readToken(adminToken);
-    if (adminPayload?.user && isAdminRole(adminPayload.user.role)) {
+    if (adminPayload?.user && adminPayload.user.role !== "USER") {
       return returnUserWithDbName(adminPayload.user);
     }
     const legacyPayload = readToken(cookieStore.get(SESSION_COOKIE)?.value);
-    if (legacyPayload?.user && isAdminRole(legacyPayload.user.role)) {
+    if (legacyPayload?.user && legacyPayload.user.role !== "USER") {
       return returnUserWithDbName(legacyPayload.user);
     }
     return null;
@@ -316,7 +311,7 @@ export async function getCurrentUser(preferredRole?: "ADMIN" | "USER"): Promise<
   }
 
   const adminPayload = readToken(cookieStore.get(SESSION_ADMIN_COOKIE)?.value);
-  if (adminPayload?.user && isAdminRole(adminPayload.user.role)) {
+  if (adminPayload?.user && adminPayload.user.role !== "USER") {
     return returnUserWithDbName(adminPayload.user);
   }
 

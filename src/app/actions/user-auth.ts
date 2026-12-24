@@ -3,7 +3,6 @@
 import { redirect } from "next/navigation";
 import { getPrisma } from "@/lib/db";
 import { getDatabaseDisplayName } from "@/lib/db-config";
-import { isPortalAccessAllowed } from "@/lib/portal-access";
 import {
   createSession,
   clearSession,
@@ -53,10 +52,6 @@ export async function signInUser(formData: FormData) {
     }
 
     clearLoginFailures(lockoutKey);
-
-    if (!(await isPortalAccessAllowed(db, userData.UserId))) {
-      redirect(`/user-login?error=portal_denied${dbQuery}`);
-    }
 
     // SP authentication successful -> create session
     await createSession({

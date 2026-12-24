@@ -70,7 +70,7 @@
             $ProcName = (Get-Process -Id $Conn.OwningProcess -ErrorAction SilentlyContinue).ProcessName
             Write-Host "      포트 $($Conn.LocalPort) 사용 중: $ProcName (PID $($Conn.OwningProcess))" -ForegroundColor Yellow
         }
-        throw "덕산 포탈 포트를 다른 프로그램이 사용 중입니다. 기존 DuksanBI를 먼저 종료하세요 (Duksan-Global-Portal\deploy\CUTOVER_65_SINGLE_SERVER.md 3단계)."
+        throw "덕산 포탈 포트를 다른 프로그램이 사용 중입니다. 기존 DuksanBI를 먼저 종료하세요 (덕산 포탈 저장소 deploy\CUTOVER_BI_TO_PORTAL.md 3장)."
     }
 
     npm.cmd ci
@@ -111,7 +111,6 @@
         if (-not $Pm2Cmd) { $Pm2Cmd = "pm2.cmd" }
         # PM2 목록(dump.pm2)은 Windows 계정별로 저장되므로 현재 계정의 PM2_HOME을 명시합니다.
         # LogonType S4U: 아무도 로그인하지 않은 재부팅 직후에도 실행됩니다 (비밀번호 저장 없음).
-        # 같은 PM2에 등록된 글로벌 포털(duksan-global-portal)도 이 작업 하나로 함께 복구됩니다.
         $Pm2Home = if ($env:PM2_HOME) { $env:PM2_HOME } else { Join-Path $env:USERPROFILE ".pm2" }
         $TaskUser = [Security.Principal.WindowsIdentity]::GetCurrent().Name
         $Action = New-ScheduledTaskAction -Execute "cmd.exe" -Argument "/c `"set `"PM2_HOME=$Pm2Home`"&& `"$Pm2Cmd`" resurrect`"" -WorkingDirectory $ProjectRoot
@@ -119,7 +118,7 @@
         $Trigger.Delay = "PT30S"
         $TaskPrincipal = New-ScheduledTaskPrincipal -UserId $TaskUser -LogonType S4U -RunLevel Highest
         $TaskSettings = New-ScheduledTaskSettingsSet -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1)
-        Register-ScheduledTask -TaskName "DUKSAN_Portal_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Principal $TaskPrincipal -Settings $TaskSettings -Description "Windows 재부팅 시 덕산 포탈(3000/3001)과 글로벌 포털 PM2 프로세스 자동 복구." -Force | Out-Null
+        Register-ScheduledTask -TaskName "DUKSAN_Portal_PM2_AutoResurrect" -Action $Action -Trigger $Trigger -Principal $TaskPrincipal -Settings $TaskSettings -Description "Windows 재부팅 시 덕산 포탈(3000/3001) PM2 프로세스 자동 복구." -Force | Out-Null
 
         # 기존 DuksanBI 등 다른 PM2 자동 복구 작업이 켜져 있으면 중복 기동되므로 안내
         $OtherTasks = @(Get-ScheduledTask | Where-Object {

@@ -5,7 +5,6 @@
 
 - **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal
 - **운영(LIVE) 서버:** `http://192.168.200.65:3000` (사용자) / `http://192.168.200.65:3001` (관리자) — 기존 DuksanBI 서버를 전환
-- **글로벌 진입 포털 (같은 서버):** `http://192.168.200.65:4173` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
 
 Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma (`@prisma/adapter-mssql`), Microsoft SQL Server(영림원 K-System ERP 직접 연동) 기반의 고성능 엔터프라이즈 통합 업무 포탈 및 시스템 관리자 콘솔입니다.
 
@@ -146,23 +145,16 @@ NODE_ENV="production"
 APP_ENV="production"
 NEXT_PUBLIC_APP_ENV="production"
 
-# 같은 서버의 Duksan-Global-Portal AUTH_SECRET 과 반드시 다른 값
 AUTH_SECRET="CHANGE_THIS_TO_A_STRONG_RANDOM_PRODUCTION_SECRET_64_CHARS"
 
 # 운영 데이터베이스 단독 연결
 DATABASE_URL="sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;user=<DB_USER>;password=<DB_PASSWORD>;encrypt=true;trustServerCertificate=true"
 DATABASE_NAME="덕산 포탈 (DUKSAN)"
 DB_OPTIONS="default:덕산 포탈 (DUKSAN)"
-
-# 글로벌 포털 자동 로그인: Duksan-Global-Portal 의 npm run sso:link 가 자동으로 입력
-SSO_EXCHANGE_SECRET=""
-GLOBAL_PORTAL_INTERNAL_URL="http://127.0.0.1:4173"
 ```
 
 ### 3. 세션 격리 및 쿠키 충돌 방지 (`src/lib/auth.ts`, `src/proxy.ts`)
 - **세션 쿠키명 독립 분리:** `duksan_portal_user_session`, `duksan_portal_admin_session`, `duksan_portal_session`을 사용하여 기존 `DuksanBI`(`duksanbi_*_session`) 및 `Duksan-Global-Portal`(`duksan_global_session`)과 브라우저 쿠키가 충돌하지 않습니다.
-- **글로벌 포털 자동 로그인 (`src/app/api/sso/callback/route.ts`):** 글로벌 포털의 일회용 코드를 서버끼리 확인해 일반 사용자 세션을 발급합니다. `Duksan-Global-Portal`에서 `npm run sso:link`로 설정하며, 관리자 콘솔(:3001)은 대상이 아닙니다.
-- **덕산 포탈 접근 권한 (`src/lib/portal-access.ts`):** `글로벌 포털 접근 권한 관리`에서 덕산 포탈을 끈 사용자는 직접 로그인도 할 수 없습니다.
 - **동적 DB 컨텍스트:** 선택된 DB 키(`default`, `db2`)가 서명된 세션 토큰에 바인딩되어 요청별 Prisma Client / MSSQL 풀로 라우팅됩니다.
 
 ---
@@ -205,7 +197,7 @@ GLOBAL_PORTAL_INTERNAL_URL="http://127.0.0.1:4173"
 
 ## 별도 Windows 운영서버(`192.168.200.65`) 구축 및 운영 가이드
 
-DuksanBI 종료부터 시작하는 최초 전환은 [65번 서버 통합 전환 절차서](https://github.com/duksan-info/Duksan-Global-Portal/blob/main/deploy/CUTOVER_65_SINGLE_SERVER.md)를, 이후 운영은 [deploy/README_WINDOWS_DEPLOY.md](./deploy/README_WINDOWS_DEPLOY.md)를 따르세요.
+DuksanBI 종료부터 시작하는 최초 전환은 [BI → 포탈 전환 절차서](./deploy/CUTOVER_BI_TO_PORTAL.md)를, 이후 운영은 [deploy/README_WINDOWS_DEPLOY.md](./deploy/README_WINDOWS_DEPLOY.md)를 따르세요.
 
 ### 1. 최초 1회 Windows 운영서버 구축 (관리자 권한 PowerShell)
 ```powershell
