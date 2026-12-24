@@ -107,6 +107,8 @@ BEGIN
         [priority]     TINYINT        NULL,
         [difficulty]   TINYINT        NULL,
         [actionPlan]   NVARCHAR(MAX)  NULL,
+        [solutionText] NVARCHAR(MAX)  NULL,
+        [isLongTerm]   BIT            NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0),
         [ownerUserId]  NVARCHAR(100)  NULL,
         [receivedDate] DATE           NULL,
         [followUpDate] DATE           NULL,
@@ -125,6 +127,15 @@ ELSE IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'teamCode') IS NOT NULL
     AND COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'teamCode') < 60
 BEGIN
     ALTER TABLE dbo.DuksanPortal_WorkTask ALTER COLUMN [teamCode] NVARCHAR(30) NOT NULL;
+END`,
+  // 장기미결과제 탭(2026-12-24)에서 쓰는 열. 처리예정에 우선순위 '장기'로 넣어 둔 업무는 새 탭으로 옮깁니다.
+  `
+IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'isLongTerm') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanPortal_WorkTask ADD
+        [solutionText] NVARCHAR(MAX) NULL,
+        [isLongTerm]   BIT NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0);
+    EXEC(N'UPDATE dbo.DuksanPortal_WorkTask SET isLongTerm = 1 WHERE priority = 3 AND sourceRef LIKE N''처리예정%''');
 END`,
   `
 IF OBJECT_ID(N'dbo.DuksanPortal_WorkLog', N'U') IS NULL
@@ -177,13 +188,23 @@ export function getWorkLogTableDdl(): readonly string[] {
   return TABLE_DDL;
 }
 
-/** 업무일지 테이블 3종과 기본 업무 구분 코드를 보장합니다. 이미 있으면 아무것도 바꾸지 않습니다. */
-export async function ensureWorkLogTables(db: ReturnType<typeof getPrisma>): Promise<void> {
-  for (const ddl of TABLE_DDL) {
-    await db.$executeRawUnsafe(ddl);
-  }
+const running = new WeakMap<object, Promise<void>>();
 
-  await ensureTeamCategoryMajor(db, WORKLOG_TEAM_CODE, "IT팀");
+/**
+ * 업무일지 테이블 3종과 기본 업무 구분 코드를 보장합니다. 이미 있으면 아무것도 바꾸지 않습니다.
+ * 처음 열 때 여러 요청이 같은 열을 동시에 추가하지 않도록, 진행 중인 준비가 있으면 함께 기다립니다.
+ */
+export function ensureWorkLogTables(db: ReturnType<typeof getPrisma>): Promise<void> {
+  const current = running.get(db);
+  if (current) return current;
+  const work = (async () => {
+    for (const ddl of TABLE_DDL) {
+      await db.$executeRawUnsafe(ddl);
+    }
+    await ensureTeamCategoryMajor(db, WORKLOG_TEAM_CODE, "IT팀");
+  })().finally(() => running.delete(db));
+  running.set(db, work);
+  return work;
 }
 
 /**

@@ -5,8 +5,11 @@
     - dbo.DuksanPortal_WorkTaskRequester : 업무별 요청자 (이름·부서를 입력 시점 그대로 보관)
     직무조사표와 인사평가는 29_DuksanPortal_HR_JobSurvey.sql에 있습니다.
 
-    WorkTask의 일부 열은 처리예정 탭에서 씁니다.
-    - actionPlan   : 처리예정 내용
+    WorkTask의 일부 열은 처리예정 탭과 장기미결과제 탭에서 씁니다.
+    - isLongTerm   : 1이면 장기미결과제 탭에 두는 업무
+    - actionPlan   : 처리예정 내용, 장기미결과제에서는 현상 및 요구사항
+    - solutionText : 처리방안
+    - followUpDate : 후속일, 장기미결과제에서는 다음 확인일
     - priority     : 우선순위 (1 긴급, 2 중기, 3 장기, NULL 보통)
     - ownerUserId  : 담당 (NULL이면 미정)
     - receivedDate : 발생일
@@ -31,6 +34,8 @@ BEGIN
         [priority]     TINYINT        NULL,
         [difficulty]   TINYINT        NULL,
         [actionPlan]   NVARCHAR(MAX)  NULL,
+        [solutionText] NVARCHAR(MAX)  NULL,
+        [isLongTerm]   BIT            NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0),
         [ownerUserId]  NVARCHAR(100)  NULL,
         [receivedDate] DATE           NULL,
         [followUpDate] DATE           NULL,
@@ -44,6 +49,16 @@ BEGIN
     );
     CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkTask_Owner
         ON dbo.DuksanPortal_WorkTask ([teamCode] ASC, [ownerUserId] ASC, [status] ASC, [followUpDate] ASC);
+END
+GO
+
+-- 장기미결과제 탭(2026-12-24)에서 쓰는 열. 처리예정에 우선순위 '장기'로 넣어 둔 업무는 새 탭으로 옮깁니다.
+IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'isLongTerm') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanPortal_WorkTask ADD
+        [solutionText] NVARCHAR(MAX) NULL,
+        [isLongTerm]   BIT NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0);
+    EXEC(N'UPDATE dbo.DuksanPortal_WorkTask SET isLongTerm = 1 WHERE priority = 3 AND sourceRef LIKE N''처리예정%''');
 END
 GO
 

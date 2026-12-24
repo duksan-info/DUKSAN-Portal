@@ -1,11 +1,13 @@
 "use client";
 
-import { useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
 import {
+  describeRelativeDate,
   normalizeKey,
   searchPeople,
   selectableCategories,
+  shiftIsoMonths,
   WORK_STATUSES,
   type WorkCategoryDto,
   type WorkPersonDto,
@@ -29,6 +31,61 @@ export function categoryLabel(categories: readonly WorkCategoryDto[], code: stri
   if (!code) return "미분류";
   const c = categories.find((x) => x.code === code);
   return c ? `${c.group} · ${c.name}` : code;
+}
+
+export type PickOption = { value: string; label: string };
+
+/** 장기미결과제에 둘 때 함께 정하는 다음 확인일. value는 몇 달 뒤인지이고, none이면 정하지 않습니다. */
+export const reviewOptions = (today: string): PickOption[] => [
+  ...[1, 3, 6, 12].map((n) => ({ value: String(n), label: `${n === 12 ? "1년" : `${n}개월`} 뒤 (${shiftIsoMonths(today, n)})` })),
+  { value: "none", label: "확인일 없이" },
+];
+export const reviewDate = (today: string, value: string) => (value === "none" ? null : shiftIsoMonths(today, Number(value)));
+export const describeReview = (iso: string | null, today: string) =>
+  iso ? `다음 확인일은 ${describeRelativeDate(iso, today)}입니다.` : "다음 확인일은 정하지 않았습니다.";
+
+/** 누르면 고를 것이 펼쳐지는 작은 단추. 행 끝의 좁은 자리에서 씁니다. */
+export function PickButton({
+  label,
+  title,
+  groups,
+  onPick,
+  className = "",
+  children,
+}: {
+  /** 화면 낭독기가 읽는 이름 */
+  label: string;
+  title: string;
+  groups: ReadonlyArray<{ label: string; options: readonly PickOption[] }>;
+  onPick: (value: string) => void;
+  className?: string;
+  children: ReactNode;
+}) {
+  return (
+    <span title={title} className={`relative inline-flex items-center focus-within:ring-1 focus-within:ring-indigo-500 ${className}`}>
+      {children}
+      <select
+        aria-label={label}
+        tabIndex={-1}
+        value=""
+        onChange={(e) => e.target.value && onPick(e.target.value)}
+        className="absolute inset-0 w-full cursor-pointer opacity-0"
+      >
+        <option value="" disabled hidden>
+          {title}
+        </option>
+        {groups.map((g) => (
+          <optgroup key={g.label} label={g.label}>
+            {g.options.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </optgroup>
+        ))}
+      </select>
+    </span>
+  );
 }
 
 export function StatusBadge({ status }: { status: string }) {

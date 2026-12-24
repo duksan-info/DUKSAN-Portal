@@ -9,6 +9,8 @@ export const WORK_TITLE_MAX = 300;
 export const WORK_CONTENT_MAX = 20_000;
 export const WORK_MINUTES_MAX = 24 * 60;
 export const WORK_BULK_MAX = 200;
+/** 그리드 한 쪽에 보이는 일지 수 */
+export const GRID_PAGE_SIZE = 500;
 
 export type WorkCategoryDto = {
   code: string;
@@ -37,13 +39,15 @@ export function isWorkStatus(value: unknown): value is WorkStatus {
   return typeof value === "string" && (WORK_STATUSES as readonly string[]).includes(value);
 }
 
-/** 우선순위. 미결 LIST 엑셀에서 쓰던 1 긴급, 2 중기, 3 장기 기준을 그대로 씁니다. 비어 있으면 보통입니다. */
+/**
+ * 우선순위. 미결 LIST 엑셀의 우선순위 칸 메모(1 긴급, 2 중기, 3 장기)를 그대로 씁니다. 비어 있으면 보통입니다.
+ * 장기미결과제 탭에 두는지는 우선순위와 상관없이 isLong으로 정합니다. 엑셀 시트에도 1, 2, 3이 모두 있습니다.
+ */
 export const WORK_PRIORITIES = [
   { level: 1, label: "긴급" },
   { level: 2, label: "중기" },
   { level: 3, label: "장기" },
 ] as const;
-export const WORK_PRIORITY_LONG = 3;
 
 export function priorityLabel(level: number | null | undefined): string {
   return WORK_PRIORITIES.find((p) => p.level === level)?.label ?? "";
@@ -74,6 +78,25 @@ export function daysBetween(from: string | null | undefined, to: string): number
 }
 
 const WEEKDAYS = ["일", "월", "화", "수", "목", "금", "토"] as const;
+
+/** 몇 달 뒤 날짜. 그 달에 없는 날이면 말일로 맞춥니다. */
+export function shiftIsoMonths(iso: string, months: number): string {
+  const [y, m, d] = iso.split("-").map(Number);
+  const last = new Date(Date.UTC(y, m + months, 0)).getUTCDate();
+  return new Date(Date.UTC(y, m - 1 + months, Math.min(d, last))).toISOString().slice(0, 10);
+}
+
+/** 접수한 뒤 지난 기간. 두 달까지는 일, 그 뒤로는 개월과 년으로 적습니다. */
+export function describeAge(from: string | null | undefined, today: string): string {
+  const days = daysBetween(from, today);
+  if (!from || days === null || days < 0) return "";
+  if (days <= 60) return `${days}일`;
+  const [y1, m1, d1] = from.split("-").map(Number);
+  const [y2, m2, d2] = today.split("-").map(Number);
+  const months = (y2 - y1) * 12 + (m2 - m1) - (d2 < d1 ? 1 : 0);
+  const years = Math.floor(months / 12);
+  return [years > 0 ? `${years}년` : "", months % 12 > 0 ? `${months % 12}개월` : ""].filter(Boolean).join(" ");
+}
 
 export function formatKoreanDate(iso: string): string {
   if (!isIsoDate(iso)) return iso;
@@ -205,7 +228,8 @@ export function searchCategories(all: readonly WorkCategoryDto[], query: string,
     .map((s) => s.c);
 }
 
-function findUniquePerson(people: readonly WorkPersonDto[], name: string): WorkPersonDto | null {
+/** 이름이 정확히 한 사람과 맞을 때만 돌려줍니다. */
+export function findUniquePerson(people: readonly WorkPersonDto[], name: string): WorkPersonDto | null {
   const key = normalizeKey(name);
   if (!key) return null;
   const hits = people.filter((p) => normalizeKey(p.name) === key);
@@ -325,17 +349,58 @@ export function resolveRequesterText(
 }
 
 // ============================================================================
+// 지난 일지 찾기
+// ============================================================================
+
+const SEARCH_TERMS_MAX = 6;
+
+/** 찾을 말을 빈칸으로 나눕니다. 나눈 말이 모두 들어 있는 일지를 찾습니다. */
+export function searchTerms(query: string | null | undefined): string[] {
+  const words = String(query ?? "").toLowerCase().split(/\s+/).filter(Boolean);
+  return [...new Set(words.map((w) => w.slice(0, 50)))].slice(0, SEARCH_TERMS_MAX);
+}
+
+export type SearchSnippet = { line: number; before: string; hit: string; after: string };
+
+/** 내용에서 찾은 말이 처음 나오는 줄과 그 앞뒤 글을 돌려줍니다. 띄어쓰기는 무시합니다. */
+export function findSnippet(text: string, terms: readonly string[], around = 34): SearchSnippet | null {
+  const lines = text.split("\n");
+  for (const [line, raw] of lines.entries()) {
+    const at: number[] = [];
+    let packed = "";
+    for (let i = 0; i < raw.length; i++) {
+      if (/\s/.test(raw[i])) continue;
+      at.push(i);
+      packed += raw[i].toLowerCase()[0];
+    }
+    const hits = terms.map((t) => ({ i: packed.indexOf(t), n: t.length })).filter((h) => h.i >= 0);
+    if (hits.length === 0) continue;
+    const { i, n } = hits.reduce((a, b) => (b.i < a.i ? b : a));
+    const start = at[i];
+    const end = at[i + n - 1] + 1;
+    return {
+      line,
+      before: `${start > around ? "…" : ""}${raw.slice(Math.max(0, start - around), start)}`,
+      hit: raw.slice(start, end),
+      after: `${raw.slice(end, end + around)}${raw.length > end + around ? "…" : ""}`,
+    };
+  }
+  return null;
+}
+
+// ============================================================================
 // 비밀번호·인증키 감지
 // ============================================================================
 
+/** 첫 번째 괄호가 있으면 그 부분(비밀번호: 같은 앞말)은 가릴 때 남깁니다. */
 const SECRET_PATTERNS: ReadonlyArray<{ label: string; re: RegExp }> = [
   {
     label: "비밀번호",
-    re: /(?:비밀번호|비번|패스워드|암호|password|passwd|\bpwd|\bpw)\s*(?:는|은|[:=\-/])\s*(?!https?:)[!-~]{4,}/i,
+    re: /((?:비밀번호|비번|패스워드|암호|password|passwd|\bpwd|\bpw)\s*(?:는|은|[:=\-/])\s*)(?!https?:)[!-~]{4,}/i,
   },
-  { label: "인증키", re: /(?:api[ _-]?key|access[ _-]?token|secret(?:[ _-]?key)?|client[ _-]?secret)\s*[:=]\s*[!-~]{8,}/i },
+  { label: "인증키", re: /((?:api[ _-]?key|access[ _-]?token|secret(?:[ _-]?key)?|client[ _-]?secret)\s*[:=]\s*)[!-~]{8,}/i },
   { label: "인증키", re: /\b(?:sk-[A-Za-z0-9_-]{16,}|gh[pousr]_[A-Za-z0-9]{20,}|AKIA[0-9A-Z]{16})\b/ },
-  { label: "인증키", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----/ },
+  { label: "인증키", re: /-----BEGIN [A-Z ]*PRIVATE KEY-----(?:[\s\S]*?-----END [A-Z ]*PRIVATE KEY-----|[\s\S]*)/ },
   { label: "주민등록번호", re: /(?<!\d)\d{6}-[1-4]\d{6}(?!\d)/ },
 ];
 
@@ -347,6 +412,14 @@ export function findSecretKinds(...texts: Array<string | null | undefined>): str
     for (const p of SECRET_PATTERNS) if (p.re.test(t)) kinds.add(p.label);
   }
   return [...kinds];
+}
+
+/** 저장하면 안 되는 값으로 보이는 부분만 지웁니다. */
+export function maskSecrets(text: string): string {
+  return SECRET_PATTERNS.reduce(
+    (out, p) => out.replace(new RegExp(p.re.source, `${p.re.flags}g`), (_, prefix) => `${typeof prefix === "string" ? prefix : ""}(지움)`),
+    text
+  );
 }
 
 // ============================================================================
@@ -533,14 +606,14 @@ export type BulkResolvedRow = {
 
 export type BulkRowCheck = { row: BulkResolvedRow; errors: string[]; warnings: string[] };
 
-function splitNames(value: string): string[] {
+export function splitNames(value: string): string[] {
   return value
     .split(/[\n,/·]+/)
     .map((v) => v.trim())
     .filter(Boolean);
 }
 
-function resolveCategory(group: string, name: string, categories: readonly WorkCategoryDto[]): string | null {
+export function resolveCategory(group: string, name: string, categories: readonly WorkCategoryDto[]): string | null {
   const n = normalizeKey(name);
   if (!n) return null;
   const sameName = selectableCategories(categories).filter((c) => normalizeKey(c.name) === n);
@@ -558,7 +631,7 @@ export function splitTopicAndBody(topic: string, body: string): { title: string;
   };
 }
 
-function resolveRequesterCells(requesterText: string, deptCell: string, people: readonly WorkPersonDto[]): WorkRequesterDto[] {
+export function resolveRequesterCells(requesterText: string, deptCell: string, people: readonly WorkPersonDto[]): WorkRequesterDto[] {
   const deptText = splitNames(deptCell).join(", ").slice(0, 100);
   const requesters: WorkRequesterDto[] = splitNames(requesterText).map((n) => {
     const p = findUniquePerson(people, n);
@@ -655,10 +728,15 @@ export function resolveBulkRow(cells: readonly string[], ctx: BulkContext): Bulk
 // 처리예정 목록 붙여넣기
 // ============================================================================
 
-/** 처리예정 한 건. 담당과 발생일은 비워 둘 수 있습니다. */
+/** 처리예정이나 장기미결과제 한 건. 담당과 발생일은 비워 둘 수 있습니다. */
 export type NewWorkTodo = {
   title: string;
+  /** 처리예정 내용. 장기미결과제에서는 '현상 및 요구사항'입니다. */
   plan: string;
+  /** 처리방안 */
+  solution: string;
+  /** 장기미결과제 탭에 두는 업무 */
+  isLong: boolean;
   categoryCode: string | null;
   status: WorkStatus;
   priority: number | null;
@@ -690,13 +768,15 @@ const OPEN_ISSUE_COLUMNS = [
 const OPEN_ISSUE_MIN_WIDTH = 13;
 
 /** 미결 LIST에서 쓰던 옛 대분류 이름 */
-const OLD_GROUP_NAMES: Record<string, string> = {
+export const OLD_GROUP_NAMES: Record<string, string> = {
   소프트웨어유지보수: "SoftWare개발",
   서버네트웍유지보수: "HardWare운용",
   신규시스템: "전산기획",
 };
 
 export type TodoSourceRow = {
+  /** 읽은 표에서 몇 번째 줄인지 (0부터) */
+  at: number;
   /** 미결 LIST 시트에서 왔으면 true */
   isOpenIssue: boolean;
   group: string;
@@ -745,9 +825,10 @@ export function readTodoSheet(
   }
 
   if (shift >= 0) {
-    const all = table.slice(headerAt + 1).map((r): TodoSourceRow => {
+    const all = table.slice(headerAt + 1).map((r, i): TodoSourceRow => {
       const cell = (label: (typeof OPEN_ISSUE_COLUMNS)[number]) => clean(r[shift + OPEN_ISSUE_COLUMNS.indexOf(label)]);
       return {
+        at: headerAt + 1 + i,
         isOpenIssue: true,
         group: cell("대분류"),
         category: cell("구분"),
@@ -772,10 +853,11 @@ export function readTodoSheet(
   }
 
   const isHeader = (r: readonly string[]) => r.some((c) => normalizeKey(c) === "발생일" || normalizeKey(c) === "작업일");
-  const body = table.filter((r) => r.some((c) => clean(c) !== "") && !isHeader(r));
-  const all = alignPastedRows(body, today).map((r): TodoSourceRow => {
+  const lines = table.map((_, i) => i).filter((i) => table[i].some((c) => clean(c) !== "") && !isHeader(table[i]));
+  const all = alignPastedRows(lines.map((i) => table[i]), today).map((r, i): TodoSourceRow => {
     const cell = (label: (typeof WORKLOG_SHEET_COLUMNS)[number]) => clean(r[WORKLOG_SHEET_COLUMNS.indexOf(label)]);
     return {
+      at: lines[i],
       isOpenIssue: false,
       group: cell("분야"),
       category: cell("구분"),
@@ -798,6 +880,20 @@ export function readTodoSheet(
   return { rows, closed: 0, duplicated: filled.length - rows.length };
 }
 
+const linesOf = (text: string) => text.split("\n").map(normalizeKey).filter(Boolean);
+
+/** 이미 등록한 업무와 같은 할 일인지 봅니다. 장기미결은 처리방안을 내용에 합쳐 넣던 때의 업무도 같은 것으로 봅니다. */
+export function sameTodo(
+  saved: { title: string; plan: string },
+  row: { title?: string; plan?: string; solution?: string; isLong?: boolean }
+): boolean {
+  if (normalizeKey(saved.title) !== normalizeKey(row.title)) return false;
+  if (normalizeKey(saved.plan) === normalizeKey(row.plan)) return true;
+  if (!row.isLong) return false;
+  const old = linesOf(saved.plan);
+  return linesOf(`${row.plan ?? ""}\n${row.solution ? `> 처리방안: ${row.solution}` : ""}`).every((x) => old.includes(x));
+}
+
 export type TodoRowCheck = { row: NewWorkTodo; errors: string[]; warnings: string[] };
 
 /** 처리예정 원본 한 행을 저장할 값으로 바꿉니다. 옮기지 못한 값은 내용에 남깁니다. */
@@ -808,8 +904,8 @@ export function resolveTodoRow(
     people: readonly WorkPersonDto[];
     categories: readonly WorkCategoryDto[];
     today: string;
-    /** 미결 LIST를 모두 장기로 넣습니다. 엑셀의 우선순위는 내용에 남깁니다. */
-    allLong: boolean;
+    /** 장기미결과제 탭에 넣습니다. */
+    asLong: boolean;
   }
 ): TodoRowCheck {
   const errors: string[] = [];
@@ -825,8 +921,6 @@ export function resolveTodoRow(
     warnings.push(`제목을 ${WORK_TITLE_MAX}자로 줄였습니다`);
   }
   if (!title) errors.push("제목이나 내용이 없습니다");
-  if (src.solution) extra.push(`> 처리방안: ${src.solution}`);
-
   const categoryCode = resolveCategory(OLD_GROUP_NAMES[normalizeKey(src.group)] ?? src.group, src.category, ctx.categories);
   if (!categoryCode) {
     warnings.push(src.group || src.category ? "구분이 기준표에 없어 미분류로 넣습니다" : "구분이 없어 미분류로 넣습니다");
@@ -859,23 +953,23 @@ export function resolveTodoRow(
   const followUpDate = readDate(src.due, "데드라인", "future");
 
   const level = Number(src.priority);
-  let priority = WORK_PRIORITIES.some((x) => x.level === level) ? level : null;
-  if (src.isOpenIssue && (ctx.allLong || priority === null)) {
-    if (src.priority && level !== WORK_PRIORITY_LONG) extra.push(`> 엑셀 우선순위: ${priorityLabel(level) || src.priority}`);
-    priority = WORK_PRIORITY_LONG;
-  }
+  const priority = WORK_PRIORITIES.some((x) => x.level === level) ? level : null;
+  if (src.priority && priority === null) extra.push(`> 엑셀 우선순위: ${src.priority}`);
   const d = Number(src.difficulty);
 
   if (src.memo) extra.push(`> 메모: ${src.memo}`);
   const plan = [content, ...extra].filter(Boolean).join("\n");
   if (plan.length > WORK_CONTENT_MAX) errors.push("내용이 너무 깁니다");
-  const secretKinds = findSecretKinds(title, plan);
+  if (src.solution.length > WORK_CONTENT_MAX) errors.push("처리방안이 너무 깁니다");
+  const secretKinds = findSecretKinds(title, plan, src.solution);
   if (secretKinds.length > 0) errors.push(`${secretKinds.join(", ")}로 보이는 값이 있습니다. 엑셀에서 지우고 다시 붙여넣어 주세요`);
 
   return {
     row: {
       title,
       plan,
+      solution: src.solution,
+      isLong: ctx.asLong,
       categoryCode,
       status: normalizeKey(src.status) === "보류" ? "보류" : "대기",
       priority,
@@ -898,6 +992,48 @@ function csvCell(value: string): string {
   // 엑셀이 =, +, -, @로 시작하는 글을 수식으로 실행하지 않게 합니다.
   const safe = /^[=+\-@\t\r]/.test(value) ? `'${value}` : value;
   return `"${safe.replace(/"/g, '""')}"`;
+}
+
+/** 장기미결과제를 엑셀 시트와 같은 열 순서로 내보냅니다. 고친 파일을 다시 붙여넣을 수 있습니다. */
+export type OpenIssueExportRow = {
+  received: string;
+  followUp: string;
+  closed: string;
+  status: string;
+  difficulty: number | null;
+  priority: number | null;
+  group: string;
+  category: string;
+  dept: string;
+  title: string;
+  plan: string;
+  solution: string;
+  owner: string;
+  requester: string;
+  memo: string;
+};
+
+export function buildOpenIssueCsv(rows: readonly OpenIssueExportRow[]): string {
+  return buildCsv(
+    ["접수일", "데드라인", "처리일", "완료여부", "난이도", "우선순위", "대분류", "구분", "부서", "업무명", "현상 및 요구사항", "처리방안", "처리담당자", "요청자", "비고"],
+    rows.map((r) => [
+      r.received,
+      r.followUp,
+      r.closed,
+      ["완료", "보류"].includes(r.status) ? r.status : "",
+      String(r.difficulty ?? ""),
+      String(r.priority ?? ""),
+      r.group,
+      r.category,
+      r.dept,
+      r.title,
+      r.plan,
+      r.solution,
+      r.owner,
+      r.requester,
+      r.memo,
+    ])
+  );
 }
 
 export type WorkLogExportRow = {

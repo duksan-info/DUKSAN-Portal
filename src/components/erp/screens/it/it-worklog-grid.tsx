@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
-import { AlertTriangle, ClipboardPaste, CornerDownRight, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, ChevronLeft, ChevronRight, ClipboardPaste, CornerDownRight, FolderInput, Search, Trash2, X } from "lucide-react";
 import {
   deleteWorkLog,
   getWorkLogGrid,
@@ -17,7 +17,9 @@ import {
   describeLastWork,
   findSecretKinds,
   findSimilarTasks,
+  findSnippet,
   formatMinutes,
+  GRID_PAGE_SIZE,
   isIsoDate,
   isWorkStatus,
   normalizeGridEntry,
@@ -27,6 +29,7 @@ import {
   resolveRequesterText,
   searchCategories,
   searchPeople,
+  searchTerms,
   shiftIsoDate,
   statusToContinue,
   WORK_STATUSES,
@@ -40,7 +43,7 @@ import { ItCornerMenuTh, ItFilterBanner, ItGridLayoutControls, ItResizableTh, It
 import { useItGridLayout, type ItGridColumnDef } from "./use-it-grid-layout";
 import { ComboCell, ContentCell, TextCell, type ComboOption } from "./it-worklog-grid-cells";
 import { WorkLogPaste, type WorkLogPasteHandle } from "./it-worklog-paste";
-import { CategorySelect, WORK_STATUS_STYLE } from "./it-worklog-shared";
+import { CategorySelect, describeReview, PickButton, reviewDate, reviewOptions, WORK_STATUS_STYLE } from "./it-worklog-shared";
 
 // ============================================================================
 // 열과 기간
@@ -62,16 +65,61 @@ const GRID_COLUMNS: ItGridColumnDef[] = [
   { id: "reviewer", label: "검토", defaultWidth: 76, minWidth: 56, defaultVisible: false },
 ];
 const COLUMN_IDS = GRID_COLUMNS.map((c) => c.id);
-const FIXED_WIDTH = 40 + 34 + 64;
+const ACTION_WIDTH = 88;
+const FIXED_WIDTH = 40 + 34 + ACTION_WIDTH;
 
-type Period = "today" | "week" | "month" | "custom";
-const PERIOD_LABELS: Record<Period, string> = { today: "오늘", week: "최근 7일", month: "이번 달", custom: "기간 지정" };
+type Period = "today" | "week" | "month" | "all" | "custom";
+const PERIOD_LABELS: Record<Period, string> = { today: "오늘", week: "최근 7일", month: "이번 달", all: "전체 기간", custom: "기간 지정" };
+/** 기간이 길면 일지가 한 화면에 다 오지 않으므로 서버에서 찾고 쪽을 나눕니다. */
+const isWide = (period: Period) => period === "all" || period === "custom";
 
 function periodRange(period: Period, today: string, custom: { from: string; to: string }): { from: string; to: string } {
   if (period === "today") return { from: today, to: today };
   if (period === "week") return { from: shiftIsoDate(today, -6), to: today };
   if (period === "month") return { from: `${today.slice(0, 7)}-01`, to: shiftIsoDate(`${shiftIsoDate(`${today.slice(0, 7)}-28`, 4).slice(0, 7)}-01`, -1) };
+  if (period === "all") return { from: "1900-01-01", to: "2999-12-31" };
   return custom;
+}
+
+/** 기간 전체에서 찾는 칸. 글자를 칠 때마다 표를 다시 그리지 않도록 잠깐 멈췄을 때만 찾습니다. */
+function WideSearch({ initial, className, onSearch }: { initial: string; className: string; onSearch: (query: string) => void }) {
+  const [text, setText] = useState(initial);
+  const latest = useRef({ onSearch, sent: initial.trim() });
+  useEffect(() => {
+    latest.current.onSearch = onSearch;
+  });
+  const send = (value: string) => {
+    if (value.trim() === latest.current.sent) return;
+    latest.current.sent = value.trim();
+    latest.current.onSearch(value.trim());
+  };
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (text.trim() === latest.current.sent) return;
+      latest.current.sent = text.trim();
+      latest.current.onSearch(text.trim());
+    }, 400);
+    return () => clearTimeout(timer);
+  }, [text]);
+  return (
+    <input
+      ref={(el) => {
+        if (el && initial && !el.dataset.ready) {
+          el.dataset.ready = "1";
+          el.focus();
+        }
+      }}
+      type="search"
+      aria-label="지난 일지 찾기"
+      placeholder="제목, 내용, 요청자, 작업자"
+      value={text}
+      onChange={(e) => setText(e.target.value)}
+      onKeyDown={(e) => {
+        if (e.key === "Enter" && !e.nativeEvent.isComposing) send(text);
+      }}
+      className={className}
+    />
+  );
 }
 
 const requesterNames = (list: readonly WorkRequesterDto[]) => list.map((r) => r.name).filter(Boolean).join(", ");
@@ -183,7 +231,7 @@ function storeDrafts(userId: string, drafts: Draft[]) {
 
 type RowNote = { error: string; patch: WorkLogPatch | null; secret: boolean };
 
-const TASK_FIELDS = ["title", "categoryCode", "status", "difficulty", "followUpDate", "requesters"] as const;
+const TASK_FIELDS = ["title", "categoryCode", "status", "difficulty", "followUpDate", "isLong", "requesters"] as const;
 
 function applyPatch(rows: WorkGridRowDto[], target: WorkGridRowDto, patch: WorkLogPatch): WorkGridRowDto[] {
   const taskPart: Partial<WorkGridRowDto> = {};
@@ -193,6 +241,22 @@ function applyPatch(rows: WorkGridRowDto[], target: WorkGridRowDto, patch: WorkL
     if (r.logId === target.logId) return { ...r, ...patch, ...taskPart } as WorkGridRowDto;
     return r.taskId === target.taskId && Object.keys(taskPart).length > 0 ? { ...r, ...taskPart } : r;
   });
+}
+
+/** 다른 사람 일지의 내용 칸에 스크롤 없이 보이는 줄 수 */
+const OTHERS_LINES = 8;
+
+/** 찾은 말이 접힌 줄에 있으면 그 부분을 따로 보여 줍니다. */
+function FoundIn({ content, terms, hiddenFrom }: { content: string; terms: readonly string[]; hiddenFrom: number }) {
+  const hit = findSnippet(content, terms);
+  if (!hit || hit.line < hiddenFrom - 1) return null;
+  return (
+    <span className="block px-1.5 pb-1 text-[11px] leading-relaxed text-slate-600 break-words">
+      {hit.line + 1}번째 줄: {hit.before}
+      <mark className="rounded-sm bg-amber-200 px-0.5 font-semibold text-slate-900">{hit.hit}</mark>
+      {hit.after}
+    </span>
+  );
 }
 
 export type WorkLogGridHandle = {
@@ -229,9 +293,18 @@ export function WorkLogGrid({
   const [period, setPeriod] = useState<Period>("week");
   const [custom, setCustom] = useState({ from: shiftIsoDate(today, -30), to: today });
   const { from, to } = periodRange(period, today, custom);
+  const wide = isWide(period);
+  /** 서버에서 찾는 말. 기간이 길 때만 씁니다. */
+  const [wideQuery, setWideQuery] = useState("");
+  const query = wide ? wideQuery : "";
+  const terms = useMemo(() => searchTerms(query), [query]);
+  const [page, setPage] = useState(0);
 
   const [rows, setRows] = useState<WorkGridRowDto[]>([]);
-  const [truncated, setTruncated] = useState(false);
+  const [found, setFound] = useState({ total: 0, minutes: 0 });
+  /** 지금 보이는 표가 어떤 조건으로 읽은 것인지. 조건과 다르면 아직 찾는 중입니다. */
+  const [shownKey, setShownKey] = useState("");
+  const viewKey = [from, to, scope, query, page].join("|");
   const [loadError, setLoadError] = useState<string | null>(null);
   const [loaded, setLoaded] = useState(false);
   const [notes, setNotes] = useState<Record<number, RowNote>>({});
@@ -284,7 +357,7 @@ export function WorkLogGrid({
   useEffect(() => {
     let cancelled = false;
     const startedAt = mutationSeq.current;
-    getWorkLogGrid({ from, to, scope })
+    getWorkLogGrid({ from, to, scope, query, page })
       .then((res) => {
         if (cancelled) return;
         if (!res.success) {
@@ -296,8 +369,14 @@ export function WorkLogGrid({
           if (pending.current === 0) refresh();
           return;
         }
+        // 지우거나 고쳐서 마지막 쪽이 비었으면 첫 쪽으로 갑니다.
+        if (res.rows.length === 0 && page > 0) {
+          setPage(0);
+          return;
+        }
         setLoadError(null);
-        setTruncated(res.truncated);
+        setFound({ total: res.total, minutes: res.totalMinutes });
+        setShownKey([from, to, scope, query, page].join("|"));
         for (const r of res.rows) revs.current.set(r.logId, r.revNo);
         setRows((prev) => res.rows.map((r) => (notesRef.current[r.logId] ? (prev.find((p) => p.logId === r.logId) ?? r) : r)));
         const alive = new Set(res.rows.map((r) => r.logId));
@@ -312,7 +391,7 @@ export function WorkLogGrid({
     return () => {
       cancelled = true;
     };
-  }, [from, to, scope, reloadSeq, refreshSeq, refresh]);
+  }, [from, to, scope, query, page, reloadSeq, refreshSeq, refresh]);
 
   // 하루 종일 띄워 두므로 화면으로 돌아올 때와 2분마다 새로 읽습니다. 칸을 쓰는 중이면 건너뜁니다.
   useEffect(() => {
@@ -331,7 +410,7 @@ export function WorkLogGrid({
   }, [visible, refresh]);
 
   const commit = useCallback(
-    (row: WorkGridRowDto, patch: WorkLogPatch, allowSecret = false) => {
+    (row: WorkGridRowDto, patch: WorkLogPatch, allowSecret = false, doneMessage?: string) => {
       mutationSeq.current += 1;
       pending.current += 1;
       setRows((prev) => applyPatch(prev, row, patch));
@@ -365,7 +444,7 @@ export function WorkLogGrid({
             return next;
           });
         }
-        if (pending.current === 0) onSaved();
+        if (pending.current === 0) onSaved(notesRef.current[row.logId] ? undefined : doneMessage);
       });
       chains.current.set(row.logId, tracked);
     },
@@ -452,12 +531,12 @@ export function WorkLogGrid({
         .then((res) => {
           if (res.success) {
             setDrafts((prev) => prev.filter((x) => x.id !== id));
-            onSaved();
+            onSaved(query ? "저장했습니다. 지금은 찾은 일지만 보입니다." : undefined);
           } else updateDraft(id, { saving: false, error: res.error, secret: res.code === "SECRET" });
         })
         .catch(() => updateDraft(id, { saving: false, error: "서버에 연결하지 못해 저장되지 않았습니다. 내용은 남아 있습니다." }));
     },
-    [findOpenTask, linkFields, onSaved, setDrafts, today, updateDraft]
+    [findOpenTask, linkFields, onSaved, query, setDrafts, today, updateDraft]
   );
 
   /** Enter: 이 행을 저장하고 다음 빈 행에서 계속 씁니다. */
@@ -587,19 +666,48 @@ export function WorkLogGrid({
   const selectable = shown.filter((r) => r.isMine);
   const selectedRows = rows.filter((r) => selected.has(r.logId) && r.isMine);
   const allSelected = selectable.length > 0 && selectable.every((r) => selected.has(r.logId));
-  const totalMinutes = shown.reduce((sum, r) => sum + (r.workMinutes ?? 0), 0);
+  /** 열 필터를 걸지 않았으면 다음 쪽까지 합친 건수와 시간을 보입니다. */
+  const whole = shown.length === rows.length;
+  const totalMinutes = whole ? found.minutes : shown.reduce((sum, r) => sum + (r.workMinutes ?? 0), 0);
+  const searching = loaded && !loadError && shownKey !== viewKey;
+  const pages = Math.ceil(found.total / GRID_PAGE_SIZE);
+  const nearQuery = filter.filterState.quickSearch;
+
+  const changePeriod = (next: Period) => {
+    if (next === period) return;
+    setPage(0);
+    if (isWide(next) && !wide) {
+      setWideQuery(nearQuery.trim());
+      filter.setQuickSearch("");
+    } else if (!isWide(next) && wide) filter.setQuickSearch(wideQuery);
+    setPeriod(next);
+  };
   const uncategorized = rows.filter((r) => r.isMine && !r.categoryCode).length;
 
+  /** 고른 행의 업무. 같은 업무의 행이 여럿이면 업무 값은 한 번만 보내면 됩니다. */
+  const selectedTasks = [...new Map(selectedRows.map((r) => [r.taskId, r])).values()];
   const bulkApply = (patch: WorkLogPatch) => {
-    // 같은 업무의 행이 여럿이면 업무 값은 한 번만 보내면 됩니다.
-    const done = new Set<number>();
-    for (const r of selectedRows) {
-      if (done.has(r.taskId)) continue;
-      done.add(r.taskId);
-      commit(r, patch);
+    for (const r of selectedTasks) commit(r, patch);
+    setSelected(new Set());
+  };
+  /** 업무를 처리예정(todo)이나 장기미결과제(몇 달 뒤 확인할지)로 보냅니다. 써 둔 일지는 그대로 남습니다. */
+  const sendTo = (list: readonly WorkGridRowDto[], value: string) => {
+    const followUpDate = reviewDate(today, value === "todo" ? "none" : value);
+    for (const r of list) {
+      if (value === "todo") {
+        const status = r.status === "진행" || r.status === "완료" ? { status: "대기" as const } : {};
+        commit(r, { isLong: false, ...status }, false, `처리예정으로 ${list.length}건 보냈습니다.`);
+      } else {
+        const status = r.status === "완료" ? { status: "대기" as const } : {};
+        commit(r, { isLong: true, followUpDate, ...status }, false, `장기미결과제로 ${list.length}건 옮겼습니다. ${describeReview(followUpDate, today)}`);
+      }
     }
     setSelected(new Set());
   };
+  const sendGroups = [
+    { label: "처리예정", options: [{ value: "todo", label: "처리예정으로 (상태 대기)" }] },
+    { label: "장기미결과제로 옮기고 다시 볼 날", options: reviewOptions(today) },
+  ];
 
   // ==========================================================================
   // 화면
@@ -996,7 +1104,7 @@ export function WorkLogGrid({
     >
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200">
         <div className="flex flex-wrap items-center gap-1.5">
-          <select aria-label="기간" value={period} onChange={(e) => setPeriod(e.target.value as Period)} className={field}>
+          <select aria-label="기간" value={period} onChange={(e) => changePeriod(e.target.value as Period)} className={field}>
             {(Object.keys(PERIOD_LABELS) as Period[]).map((p) => (
               <option key={p} value={p}>
                 {PERIOD_LABELS[p]}
@@ -1010,7 +1118,11 @@ export function WorkLogGrid({
                 aria-label="시작일"
                 value={custom.from}
                 max={custom.to}
-                onChange={(e) => isIsoDate(e.target.value) && setCustom({ ...custom, from: e.target.value })}
+                onChange={(e) => {
+                  if (!isIsoDate(e.target.value)) return;
+                  setPage(0);
+                  setCustom({ ...custom, from: e.target.value });
+                }}
                 className={field}
               />
               <input
@@ -1018,7 +1130,11 @@ export function WorkLogGrid({
                 aria-label="종료일"
                 value={custom.to}
                 min={custom.from}
-                onChange={(e) => isIsoDate(e.target.value) && setCustom({ ...custom, to: e.target.value })}
+                onChange={(e) => {
+                  if (!isIsoDate(e.target.value)) return;
+                  setPage(0);
+                  setCustom({ ...custom, to: e.target.value });
+                }}
                 className={field}
               />
             </>
@@ -1029,7 +1145,10 @@ export function WorkLogGrid({
                 key={s}
                 type="button"
                 aria-pressed={scope === s}
-                onClick={() => onScopeChange(s)}
+                onClick={() => {
+                  setPage(0);
+                  onScopeChange(s);
+                }}
                 className={`px-2.5 py-1 text-xs font-semibold cursor-pointer ${scope === s ? "bg-slate-800 text-white" : "bg-white text-slate-600 hover:bg-slate-50"}`}
               >
                 {s === "me" ? "내 기록" : board.team.teamName}
@@ -1038,21 +1157,45 @@ export function WorkLogGrid({
           </div>
           <div className="relative">
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" aria-hidden />
-            <input
-              type="search"
-              aria-label="그리드에서 찾기"
-              placeholder="찾기"
-              value={filter.filterState.quickSearch}
-              onChange={(e) => filter.setQuickSearch(e.target.value)}
-              className={`${field} pl-7 w-44`}
-            />
+            {wide ? (
+              <WideSearch
+                initial={wideQuery}
+                className={`${field} pl-7 w-60`}
+                onSearch={(q) => {
+                  setPage(0);
+                  setWideQuery(q);
+                }}
+              />
+            ) : (
+              <input
+                type="search"
+                aria-label="그리드에서 찾기"
+                placeholder="찾기 (Enter: 전체 기간)"
+                value={nearQuery}
+                onChange={(e) => filter.setQuickSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.nativeEvent.isComposing && nearQuery.trim()) changePeriod("all");
+                }}
+                className={`${field} pl-7 w-52`}
+              />
+            )}
           </div>
-          <span className="text-xs text-slate-500">
-            {shown.length}건{totalMinutes > 0 && ` · ${formatMinutes(totalMinutes)}`}
-            {uncategorized > 0 && <span className="ml-1.5 font-semibold text-amber-800">미분류 {uncategorized}건</span>}
+          {!wide && nearQuery.trim() && (
+            <button
+              type="button"
+              onClick={() => changePeriod("all")}
+              className="rounded-lg border border-indigo-300 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 cursor-pointer"
+            >
+              전체 기간에서 찾기
+            </button>
+          )}
+          <span className="text-xs text-slate-500" role={terms.length > 0 ? "status" : undefined}>
+            {searching ? (terms.length > 0 ? "찾는 중" : "불러오는 중") : `${terms.length > 0 ? "찾은 일지 " : ""}${(whole ? found.total : shown.length).toLocaleString("ko-KR")}건`}
+            {!searching && totalMinutes > 0 && ` · ${formatMinutes(totalMinutes)}`}
+            {uncategorized > 0 && pages <= 1 && <span className="ml-1.5 font-semibold text-amber-800">미분류 {uncategorized}건</span>}
           </span>
         </div>
-        <div className="flex items-center gap-1.5">
+        <div className="flex flex-wrap items-center gap-1.5">
           <button type="button" aria-expanded={pasteOpen} onClick={() => setPasteOpen((v) => !v)} className={toolButton}>
             <ClipboardPaste className="size-3.5" aria-hidden /> 엑셀에서 붙여넣기
           </button>
@@ -1109,6 +1252,23 @@ export function WorkLogGrid({
             ))}
             <option value="clear">난이도 비우기</option>
           </select>
+          <select
+            aria-label="처리예정이나 장기미결과제로 보내기"
+            value=""
+            onChange={(e) => e.target.value && sendTo(selectedTasks, e.target.value)}
+            className={field}
+          >
+            <option value="">보내기</option>
+            {sendGroups.map((g) => (
+              <optgroup key={g.label} label={g.label}>
+                {g.options.map((o) => (
+                  <option key={o.value} value={o.value}>
+                    {o.label}
+                  </option>
+                ))}
+              </optgroup>
+            ))}
+          </select>
           <button type="button" onClick={() => setSelected(new Set())} className="font-semibold text-indigo-800 hover:underline cursor-pointer">
             선택 해제
           </button>
@@ -1121,10 +1281,20 @@ export function WorkLogGrid({
           {loadError}
         </p>
       )}
-      {truncated && (
-        <p className="shrink-0 px-3 py-1.5 border-b border-amber-200 bg-amber-50 text-xs font-semibold text-amber-900">
-          최근 500건만 보입니다. 기간을 줄이면 나머지를 볼 수 있습니다.
-        </p>
+      {pages > 1 && (
+        <nav aria-label="쪽 넘기기" className="shrink-0 flex flex-wrap items-center gap-2 border-b border-slate-200 bg-slate-50 px-3 py-1.5 text-xs text-slate-600">
+          <button type="button" disabled={page === 0 || searching} onClick={() => setPage(page - 1)} className={`${toolButton} disabled:opacity-40`}>
+            <ChevronLeft className="size-3.5" aria-hidden /> 최근 기록
+          </button>
+          <span className="font-semibold tabular-nums text-slate-800">
+            {(page * GRID_PAGE_SIZE + 1).toLocaleString("ko-KR")}~{Math.min((page + 1) * GRID_PAGE_SIZE, found.total).toLocaleString("ko-KR")} /{" "}
+            {found.total.toLocaleString("ko-KR")}건
+          </span>
+          <button type="button" disabled={page >= pages - 1 || searching} onClick={() => setPage(page + 1)} className={`${toolButton} disabled:opacity-40`}>
+            이전 기록 <ChevronRight className="size-3.5" aria-hidden />
+          </button>
+          <span className="text-slate-500">열 필터와 정렬은 지금 보이는 쪽에만 적용됩니다.</span>
+        </nav>
       )}
 
       <div className="flex-1 min-h-0 overflow-auto">
@@ -1157,7 +1327,7 @@ export function WorkLogGrid({
               {layout.visibleColumns.map((col) => (
                 <ItResizableTh key={col.id} col={col} layout={layout} filter={filter} />
               ))}
-              <th className="w-16 px-1 py-2">
+              <th style={{ width: ACTION_WIDTH }} className="px-1 py-2">
                 <span className="sr-only">행 작업</span>
               </th>
             </tr>
@@ -1227,7 +1397,7 @@ export function WorkLogGrid({
                     selected.has(r.logId) ? "bg-indigo-50/60" : r.isMine ? "bg-white" : "bg-slate-50/70"
                   }`}
                 >
-                  <ItRowNumberTd num={i + 1} layout={layout} />
+                  <ItRowNumberTd num={page * GRID_PAGE_SIZE + i + 1} layout={layout} />
                   <td className="px-1 pt-1.5 text-center align-top border-r border-slate-100">
                     {r.isMine && (
                       <input
@@ -1248,31 +1418,48 @@ export function WorkLogGrid({
                   {layout.visibleColumns.map((col) => (
                     <td key={col.id} style={widthOf(col.id, col.defaultWidth)} className={cellTd}>
                       {renderRowCell(r, col.id)}
+                      {col.id === "content" && terms.length > 0 && <FoundIn content={r.content} terms={terms} hiddenFrom={r.isMine ? restLines : OTHERS_LINES} />}
+                      {col.id === "title" && r.isLong && (
+                        <span className="block px-1.5 pb-1 text-[11px] font-semibold text-violet-700">장기미결과제</span>
+                      )}
                     </td>
                   ))}
-                  <td className="align-top pt-1 text-center whitespace-nowrap">
-                    <button
-                      type="button"
-                      tabIndex={-1}
-                      title="오늘 이어쓰기"
-                      aria-label={`${r.title} 오늘 이어쓰기`}
-                      onClick={() => continueTask({ ...r, lastWorkDate: r.workDate, lastContent: r.content, plan: "" })}
-                      className="p-1 rounded text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
-                    >
-                      <CornerDownRight className="size-3.5" />
-                    </button>
-                    {r.isMine && (
+                  <td className="align-top pt-1">
+                    <div className="flex items-center justify-center">
                       <button
                         type="button"
                         tabIndex={-1}
-                        title="삭제"
-                        aria-label={`${r.title} 삭제`}
-                        onClick={() => setDeleteId(r.logId)}
-                        className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        title="오늘 이어쓰기"
+                        aria-label={`${r.title} 오늘 이어쓰기`}
+                        onClick={() => continueTask({ ...r, lastWorkDate: r.workDate, lastContent: r.content, plan: "" })}
+                        className="p-1 rounded text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
                       >
-                        <Trash2 className="size-3.5" />
+                        <CornerDownRight className="size-3.5" />
                       </button>
-                    )}
+                      {r.isMine && (
+                        <PickButton
+                          label={`${r.title} 보내기`}
+                          title="처리예정이나 장기미결과제로 보내기"
+                          groups={sendGroups}
+                          onPick={(value) => sendTo([r], value)}
+                          className="rounded p-1 text-slate-400 hover:bg-violet-50 hover:text-violet-700"
+                        >
+                          <FolderInput className="size-3.5" aria-hidden />
+                        </PickButton>
+                      )}
+                      {r.isMine && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          title="삭제"
+                          aria-label={`${r.title} 삭제`}
+                          onClick={() => setDeleteId(r.logId)}
+                          className="p-1 rounded text-slate-400 hover:text-rose-600 hover:bg-rose-50 cursor-pointer"
+                        >
+                          <Trash2 className="size-3.5" />
+                        </button>
+                      )}
+                    </div>
                   </td>
                 </tr>,
                 deleteId === r.logId
@@ -1318,14 +1505,33 @@ export function WorkLogGrid({
         </table>
         {loaded && !loadError && shown.length === 0 && (
           <p className="px-3 py-10 text-xs text-slate-500">
-            {rows.length === 0 ? "이 기간에는 기록이 없습니다. 맨 위 초록색 행에 바로 적으세요." : "조건에 맞는 기록이 없습니다."}
+            {searching
+              ? "불러오는 중입니다."
+              : terms.length > 0
+                ? `'${query}'이(가) 모두 들어 있는 일지가 없습니다. 낱말을 줄이거나 바꿔 보세요.`
+                : rows.length === 0
+                  ? "이 기간에는 기록이 없습니다. 맨 위 초록색 행에 바로 적으세요."
+                  : "조건에 맞는 기록이 없습니다."}
+            {!searching && terms.length > 0 && scope === "me" && (
+              <button
+                type="button"
+                onClick={() => {
+                  setPage(0);
+                  onScopeChange("team");
+                }}
+                className="ml-2 font-semibold text-indigo-700 hover:underline cursor-pointer"
+              >
+                {board.team.teamName} 기록에서 찾기
+              </button>
+            )}
           </p>
         )}
       </div>
 
       <p className="shrink-0 px-3 py-1.5 border-t border-slate-200 bg-slate-50 text-xs text-slate-500">
         <b className="font-semibold text-slate-600">Enter</b> 저장하고 다음 행 · <b className="font-semibold text-slate-600">Tab</b> 다음 칸 ·{" "}
-        <b className="font-semibold text-slate-600">Alt+Enter</b> 줄바꿈 · <b className="font-semibold text-slate-600">Esc</b> 되돌리기 · 행을 벗어나면 자동으로 저장됩니다
+        <b className="font-semibold text-slate-600">Alt+Enter</b> 줄바꿈 · <b className="font-semibold text-slate-600">Esc</b> 되돌리기 · 행을 벗어나면 자동으로 저장됩니다 · 행 끝의{" "}
+        <FolderInput className="inline size-3.5 -mt-0.5" aria-hidden /> <b className="font-semibold text-slate-600">보내기</b>로 처리예정이나 장기미결과제로 옮깁니다
       </p>
     </div>
   );

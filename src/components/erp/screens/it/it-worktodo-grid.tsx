@@ -1,22 +1,27 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { AlertTriangle, Check, ClipboardPaste, CornerDownRight, Search, Trash2, X } from "lucide-react";
+import { AlertTriangle, Archive, CalendarClock, Check, ClipboardPaste, CornerDownRight, Search, Trash2, X } from "lucide-react";
 import {
   createWorkTodos,
   deleteWorkTodo,
   getWorkSuggestions,
+  getWorkTaskHistory,
   getWorkTodos,
   patchWorkTodo,
   type WorkBoardDto,
+  type WorkHistoryDto,
   type WorkTaskDto,
   type WorkTodoDto,
   type WorkTodoPatch,
 } from "@/app/actions/it/it-worklog-actions";
 import {
   buildCsv,
+  buildOpenIssueCsv,
   daysBetween,
+  describeAge,
   describeRelativeDate,
+  formatMinutes,
   isWorkStatus,
   normalizeKey,
   parseWorkDate,
@@ -26,7 +31,6 @@ import {
   searchPeople,
   splitTopicAndBody,
   WORK_PRIORITIES,
-  WORK_PRIORITY_LONG,
   WORK_STATUSES,
   type NewWorkTodo,
   type WorkPersonDto,
@@ -38,7 +42,7 @@ import { cn } from "@/lib/utils";
 import { ItCornerMenuTh, ItFilterBanner, ItGridLayoutControls, ItResizableTh, ItRowNumberTd } from "./it-grid-layout-controls";
 import { useItGridLayout, type ItGridColumnDef } from "./use-it-grid-layout";
 import { ComboCell, ContentCell, TextCell, type ComboOption } from "./it-worklog-grid-cells";
-import { WORK_STATUS_STYLE } from "./it-worklog-shared";
+import { describeReview, PickButton, reviewDate, reviewOptions, WORK_STATUS_STYLE } from "./it-worklog-shared";
 import { WorkTodoPaste, type WorkTodoPasteHandle } from "./it-worktodo-paste";
 
 // ============================================================================
@@ -61,26 +65,48 @@ const TODO_COLUMNS: ItGridColumnDef[] = [
   { id: "last", label: "최근 일지", defaultWidth: 84, minWidth: 64 },
   { id: "difficulty", label: "난이도", defaultWidth: 76, minWidth: 58, defaultVisible: false },
 ];
-const COLUMN_IDS = TODO_COLUMNS.map((c) => c.id);
-const FIXED_WIDTH = 40 + 34 + 112 + 36;
+/** 엑셀 장기미결과제 시트의 열에 진행 상황과 다음 확인일을 더했습니다. */
+const LONG_COLUMNS: ItGridColumnDef[] = [
+  { id: "priority", label: "우선", defaultWidth: 56, minWidth: 48 },
+  { id: "title", label: "업무명", defaultWidth: 180, minWidth: 120, required: true },
+  { id: "plan", label: "현상 및 요구사항", defaultWidth: 290, minWidth: 160 },
+  { id: "solution", label: "처리방안", defaultWidth: 250, minWidth: 120 },
+  { id: "last", label: "진행 상황", defaultWidth: 190, minWidth: 100 },
+  { id: "followUp", label: "다음 확인일", defaultWidth: 88, minWidth: 74 },
+  { id: "owner", label: "담당", defaultWidth: 72, minWidth: 60 },
+  { id: "status", label: "상태", defaultWidth: 60, minWidth: 56 },
+  { id: "received", label: "접수일", defaultWidth: 78, minWidth: 70 },
+  { id: "age", label: "경과", defaultWidth: 88, minWidth: 56 },
+  { id: "requester", label: "요청자", defaultWidth: 90, minWidth: 64 },
+  { id: "dept", label: "부서", defaultWidth: 76, minWidth: 60 },
+  { id: "group", label: "분야", defaultWidth: 104, minWidth: 64 },
+  { id: "category", label: "구분", defaultWidth: 112, minWidth: 80 },
+  { id: "difficulty", label: "난이도", defaultWidth: 76, minWidth: 58 },
+];
+const COLUMN_IDS = [...new Set([...TODO_COLUMNS, ...LONG_COLUMNS].map((c) => c.id))];
+const ACTION_WIDTH = 184;
+const FIXED_WIDTH = 40 + 34 + ACTION_WIDTH + 36;
 const OLD_DAYS = 30;
 
-type View = "todo" | "long" | "all" | "done";
+/** 처리예정 탭과 장기미결과제 탭은 같은 목록을 나누어 보여 주므로 화면도 함께 씁니다. */
+export type TodoMode = "todo" | "long";
+/** open 목록 전체, due 확인할 때가 된 것, all 진행 중 업무까지, done 끝낸 것 */
+type View = "open" | "due" | "all" | "done";
 type Who = "all" | "me" | "none";
+type GroupBy = "priority" | "owner" | "group";
+const VIEWS: Record<TodoMode, readonly View[]> = { todo: ["open", "all", "done"], long: ["open", "due", "done"] };
 
 const isDue = (r: { followUpDate: string | null }, today: string) => r.followUpDate !== null && r.followUpDate <= today;
 
-/** 장기 업무는 따로 모아 두되, 후속일이 되면 처리예정에도 나옵니다. */
-function inView(r: WorkTodoDto, view: View, today: string): boolean {
+function inView(r: WorkTodoDto, mode: TodoMode, view: View, today: string): boolean {
+  if (r.isLong !== (mode === "long")) return false;
   if (view === "done") return r.status === "완료";
   if (r.status === "완료") return false;
-  if (view === "long") return r.priority === WORK_PRIORITY_LONG;
-  if (view === "todo") return r.priority !== WORK_PRIORITY_LONG || isDue(r, today);
-  return true;
+  return view === "due" ? isDue(r, today) : true;
 }
 
-/** 긴급, 보통(빈 값), 중기, 장기 순서 */
-const priorityRank = (p: number | null) => (p === 1 ? 0 : p === null ? 1 : p);
+/** 처리예정은 긴급, 보통(빈 값), 중기 순서. 장기미결과제는 우선순위를 정하지 않은 것을 맨 뒤에 둡니다. */
+const priorityRank = (p: number | null, mode: TodoMode) => (mode === "long" ? (p ?? 9) : p === 1 ? 0 : p === null ? 1 : p);
 
 const requesterNames = (list: readonly WorkRequesterDto[]) => list.map((r) => r.name).filter(Boolean).join(", ");
 const requesterDepts = (list: readonly WorkRequesterDto[], fallback: string) =>
@@ -96,7 +122,7 @@ const difficultyLabel = (level: number | null) => DIFFICULTY_RUBRIC.find((d) => 
 
 type CellValue = Pick<
   WorkTodoDto,
-  "title" | "plan" | "categoryCode" | "status" | "priority" | "difficulty" | "ownerUserId" | "receivedDate" | "followUpDate" | "requesters"
+  "title" | "plan" | "solution" | "categoryCode" | "status" | "priority" | "difficulty" | "ownerUserId" | "receivedDate" | "followUpDate" | "requesters"
 >;
 type Lookup = {
   today: string;
@@ -112,6 +138,7 @@ const NO_CANDIDATES: readonly string[] = [];
 /** 새 행과 저장된 행이 함께 쓰는 입력 칸. onSave는 바뀐 칸만 넘기고, onFail은 읽지 못한 값을 알립니다. */
 function TodoCell({
   colId,
+  mode,
   value: v,
   lookup,
   restLines,
@@ -122,6 +149,7 @@ function TodoCell({
   onEnter,
 }: {
   colId: string;
+  mode: TodoMode;
   value: CellValue;
   lookup: Lookup;
   restLines: number;
@@ -132,6 +160,7 @@ function TodoCell({
   onEnter?: () => void;
 }) {
   const { today, teamName, members, people, categories, categoryByCode } = lookup;
+  const isLongMode = mode === "long";
 
   const categoryOptions = (q: string) => {
     const head = q ? [] : candidates.map((code) => categoryByCode.get(code)).filter((c) => c !== undefined);
@@ -150,7 +179,7 @@ function TodoCell({
   };
   const ownerOptions = (q: string) => members.filter((m) => m.name.includes(q)).map((m) => ({ id: m.userId, label: m.name }));
   const priorityOptions = (q: string) =>
-    WORK_PRIORITIES.filter((p) => p.label.includes(q)).map((p) => ({ id: String(p.level), label: p.label }));
+    WORK_PRIORITIES.filter((p) => p.label.includes(q) && (isLongMode || p.level < 3)).map((p) => ({ id: String(p.level), label: p.label }));
   const statusOptions = (q: string) => WORK_STATUSES.filter((s) => s.includes(q)).map((s) => ({ id: s, label: s }));
   const difficultyOptions = (q: string): ComboOption[] =>
     DIFFICULTY_RUBRIC.filter((d) => !q || d.shortLabel.includes(q) || d.title.includes(q)).map((d) => ({
@@ -191,30 +220,42 @@ function TodoCell({
         />
       );
     case "received":
-      return dateCell("발생일", v.receivedDate, "receivedDate");
+      return dateCell(isLongMode ? "접수일" : "발생일", v.receivedDate, "receivedDate");
     case "title":
       return (
         <TextCell
           colId={colId}
-          label="제목"
+          label={isLongMode ? "업무명" : "제목"}
           className="font-semibold"
           wrap
           value={v.title}
-          placeholder={isNew ? "할 일을 적으세요" : undefined}
+          placeholder={isNew ? (isLongMode ? "오래 두고 볼 일" : "할 일을 적으세요") : undefined}
           onEnter={onEnter}
-          onCommit={(text) => (text.trim() || isNew ? save({ title: text.trim() }) : fail("제목은 비울 수 없습니다."))}
+          onCommit={(text) => (text.trim() || isNew ? save({ title: text.trim() }) : fail(`${isLongMode ? "업무명" : "제목"}은 비울 수 없습니다.`))}
         />
       );
     case "plan":
       return (
         <ContentCell
           colId={colId}
-          label="처리예정 내용"
+          label={isLongMode ? "현상 및 요구사항" : "처리예정 내용"}
           value={v.plan}
           placeholder={isNew ? "> 내용" : undefined}
           restLines={restLines}
           onEnter={onEnter}
           onCommit={(text) => save({ plan: text.trimEnd() })}
+        />
+      );
+    case "solution":
+      return (
+        <ContentCell
+          colId={colId}
+          label="처리방안"
+          value={v.solution}
+          placeholder={isNew ? "> 방안" : undefined}
+          restLines={restLines}
+          onEnter={onEnter}
+          onCommit={(text) => save({ solution: text.trimEnd() })}
         />
       );
     case "owner":
@@ -233,7 +274,7 @@ function TodoCell({
         />
       );
     case "followUp":
-      return dateCell("후속일", v.followUpDate, "followUpDate", isDue(v, today) ? "font-semibold text-rose-700" : "");
+      return dateCell(isLongMode ? "다음 확인일" : "후속일", v.followUpDate, "followUpDate", isDue(v, today) ? "font-semibold text-rose-700" : "");
     case "status":
       return (
         <ComboCell
@@ -312,11 +353,13 @@ type Draft = NewWorkTodo & {
 };
 
 let draftSeq = 0;
-function blankDraft(): Draft {
+function blankDraft(mode: TodoMode): Draft {
   return {
     id: `todo-new-${++draftSeq}`,
     title: "",
     plan: "",
+    solution: "",
+    isLong: mode === "long",
     categoryCode: null,
     status: "대기",
     priority: null,
@@ -332,13 +375,53 @@ function blankDraft(): Draft {
     candidates: [],
   };
 }
-const isBlankDraft = (d: Draft) => !d.title.trim() && !d.plan.trim();
+const isBlankDraft = (d: Draft) => !d.title.trim() && !d.plan.trim() && !d.solution.trim();
 
 type RowNote = { error: string; patch: WorkTodoPatch | null; secret: boolean };
 
 const OFFLINE = "서버에 연결하지 못해 저장되지 않았습니다.";
 
+/** 업무 하나에 쌓인 일지. 행 아래에 펼쳐 봅니다. */
+function TaskHistory({ taskId, logCount, today }: { taskId: number; logCount: number; today: string }) {
+  const [logs, setLogs] = useState<WorkHistoryDto[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    getWorkTaskHistory({ taskId })
+      .then((res) => {
+        if (cancelled) return;
+        if (res.success) {
+          setLogs(res.logs);
+          setError(null);
+        } else setError(res.error);
+      })
+      .catch(() => !cancelled && setError("일지를 불러오지 못했습니다. 네트워크를 확인해 주세요."));
+    return () => {
+      cancelled = true;
+    };
+  }, [taskId, logCount]);
+
+  if (error) return <p className="font-semibold text-rose-700">{error}</p>;
+  if (!logs) return <p className="text-slate-500">불러오는 중입니다.</p>;
+  if (logs.length === 0) return <p className="text-slate-500">아직 쓴 일지가 없습니다. [일지 쓰기]로 남긴 기록이 날짜순으로 여기에 쌓입니다.</p>;
+  return (
+    <ol className="max-h-72 max-w-4xl space-y-2 overflow-auto">
+      {logs.map((l) => (
+        <li key={l.logId} className="grid grid-cols-[112px_minmax(0,1fr)] gap-3">
+          <span className="text-slate-600">
+            <b className="block font-semibold text-slate-800">{shortDate(l.workDate, today)}</b>
+            {l.workerName}
+            {l.workMinutes ? ` · ${formatMinutes(l.workMinutes)}` : ""}
+          </span>
+          <span className="whitespace-pre-wrap break-words leading-relaxed text-slate-800">{l.content}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 export function WorkTodoGrid({
+  mode,
   board,
   people,
   today,
@@ -347,6 +430,7 @@ export function WorkTodoGrid({
   onChanged,
   onStartLog,
 }: {
+  mode: TodoMode;
   board: WorkBoardDto;
   people: WorkPersonDto[];
   today: string;
@@ -358,9 +442,13 @@ export function WorkTodoGrid({
   onStartLog: (task: WorkTaskDto) => void;
 }) {
   const { me, members, categories, team } = board;
-  const [view, setView] = useState<View>("todo");
+  const isLongMode = mode === "long";
+  const listName = isLongMode ? "장기미결과제" : "처리예정";
+  const [view, setView] = useState<View>("open");
   const [who, setWho] = useState<Who>("all");
-  const serverView = view === "all" || view === "done" ? view : "open";
+  const [groupBy, setGroupBy] = useState<GroupBy>("priority");
+  const [openHistory, setOpenHistory] = useState<number | null>(null);
+  const serverView = isLongMode ? (view === "done" ? "longDone" : "long") : view === "due" ? "open" : view;
 
   const [rows, setRows] = useState<WorkTodoDto[]>([]);
   const [truncated, setTruncated] = useState(false);
@@ -376,14 +464,14 @@ export function WorkTodoGrid({
   const pasteRef = useRef<WorkTodoPasteHandle>(null);
 
   // --- 새 행: 이벤트가 겹쳐도 최신 값을 읽도록 ref와 state를 함께 갱신합니다.
-  const [drafts, setDraftState] = useState<Draft[]>(() => [blankDraft()]);
+  const [drafts, setDraftState] = useState<Draft[]>(() => [blankDraft(mode)]);
   const draftsRef = useRef(drafts);
   const setDrafts = useCallback((fn: (prev: Draft[]) => Draft[]) => {
     const next = fn(draftsRef.current);
     const last = next[next.length - 1];
-    draftsRef.current = last && isBlankDraft(last) && !last.saving ? next : [...next, blankDraft()];
+    draftsRef.current = last && isBlankDraft(last) && !last.saving ? next : [...next, blankDraft(mode)];
     setDraftState(draftsRef.current);
-  }, []);
+  }, [mode]);
   const updateDraft = useCallback(
     (id: string, patch: Partial<Draft>) =>
       setDrafts((prev) => prev.map((d) => (d.id === id ? { ...d, error: null, secret: false, ...patch } : d))),
@@ -391,7 +479,7 @@ export function WorkTodoGrid({
   );
 
   // --- 저장된 행: 같은 행의 저장은 차례대로 보내고, 저장 중에 온 조회 결과로 덮어쓰지 않습니다.
-  const basePlans = useRef(new Map<number, string>());
+  const bases = useRef(new Map<number, { plan: string; solution: string }>());
   const chains = useRef(new Map<number, Promise<void>>());
   const pending = useRef(0);
   const mutationSeq = useRef(0);
@@ -425,16 +513,16 @@ export function WorkTodoGrid({
         setLoadError(null);
         setTruncated(res.truncated);
         // 내용을 쓰고 있는 행은 옛 내용을 기준으로 남겨 두어, 그 사이 다른 사람이 고쳤으면 저장할 때 알립니다.
-        const editing = rootRef.current?.querySelector('[data-grid-col="plan"]:focus')?.closest("tr")?.dataset.gridRow;
+        const editing = rootRef.current?.querySelector('[data-grid-col="plan"]:focus, [data-grid-col="solution"]:focus')?.closest("tr")?.dataset.gridRow;
         const keep = (r: WorkTodoDto) => notesRef.current[r.taskId] !== undefined || String(r.taskId) === editing;
-        for (const r of res.rows) if (!keep(r)) basePlans.current.set(r.taskId, r.plan);
+        for (const r of res.rows) if (!keep(r)) bases.current.set(r.taskId, { plan: r.plan, solution: r.solution });
         setRows((prev) => res.rows.map((r) => (keep(r) ? (prev.find((p) => p.taskId === r.taskId) ?? r) : r)));
         const alive = new Set(res.rows.map((r) => r.taskId));
         setSelected((prev) => new Set([...prev].filter((id) => alive.has(id))));
         setLoadedView(serverView);
       })
       .catch(() => {
-        if (!cancelled) setLoadError("처리예정을 불러오지 못했습니다. 네트워크를 확인해 주세요.");
+        if (!cancelled) setLoadError("목록을 불러오지 못했습니다. 네트워크를 확인해 주세요.");
       });
     return () => {
       cancelled = true;
@@ -460,7 +548,7 @@ export function WorkTodoGrid({
   const memberName = useMemo(() => new Map(members.map((m) => [m.userId.toLowerCase(), m.name])), [members]);
   const nameOf = (userId: string | null) => (userId ? (memberName.get(userId.toLowerCase()) ?? userId) : "");
 
-  const commit = (row: WorkTodoDto, patch: WorkTodoPatch, allowSecret = false) => {
+  const commit = (row: WorkTodoDto, patch: WorkTodoPatch, allowSecret = false, doneMessage?: string) => {
     mutationSeq.current += 1;
     pending.current += 1;
     const local: Partial<WorkTodoDto> = { ...patch };
@@ -475,12 +563,13 @@ export function WorkTodoGrid({
         const res = await patchWorkTodo({
           taskId: row.taskId,
           patch: merged,
-          basePlan: basePlans.current.get(row.taskId) ?? row.plan,
+          base: bases.current.get(row.taskId) ?? { plan: row.plan, solution: row.solution },
           today,
           allowSecret,
         });
         if (res.success) {
-          if (merged.plan !== undefined) basePlans.current.set(row.taskId, merged.plan);
+          const base = bases.current.get(row.taskId) ?? { plan: row.plan, solution: row.solution };
+          bases.current.set(row.taskId, { plan: merged.plan ?? base.plan, solution: merged.solution ?? base.solution });
           setNote(row.taskId, null);
         } else setNote(row.taskId, { error: res.error, patch: merged, secret: res.code === "SECRET" });
       } catch {
@@ -498,8 +587,9 @@ export function WorkTodoGrid({
         });
       }
       if (pending.current > 0) return;
-      const finished = patch.status === "완료" && !notesRef.current[row.taskId];
-      onChanged(finished ? `완료했습니다.${row.isTodo ? " '최근 완료'에서 되돌릴 수 있습니다." : ""}` : undefined);
+      if (notesRef.current[row.taskId]) return onChanged();
+      const finished = patch.status === "완료" ? `완료했습니다.${row.isTodo || row.isLong ? " '끝낸 것'에서 되돌릴 수 있습니다." : ""}` : undefined;
+      onChanged(finished ?? doneMessage);
     });
     chains.current.set(row.taskId, tracked);
   };
@@ -526,9 +616,8 @@ export function WorkTodoGrid({
       rootRef.current?.querySelector<HTMLElement>(`tr[data-grid-row="${rowKey}"] [data-grid-col="${colId}"]`)?.focus();
     }, 0);
   };
-  /** 내 담당만 보는 중에 적으면 내 일로, 장기를 보는 중에 적으면 장기로 넣습니다. */
+  /** 내 담당만 보는 중에 적으면 내 일로 넣습니다. */
   const draftOwner = (d: Draft) => d.ownerUserId ?? (who === "me" ? me.userId : null);
-  const draftPriority = (d: Draft) => d.priority ?? (view === "long" ? WORK_PRIORITY_LONG : null);
 
   const saveDraft = (id: string, allowSecret = false) => {
     const d = draftsRef.current.find((x) => x.id === id);
@@ -541,9 +630,11 @@ export function WorkTodoGrid({
         {
           title,
           plan: content,
+          solution: d.solution,
+          isLong: d.isLong,
           categoryCode: d.categoryCode,
           status: d.status,
-          priority: draftPriority(d),
+          priority: d.priority,
           difficulty: d.difficulty,
           ownerUserId: draftOwner(d),
           receivedDate: d.receivedDate ?? today,
@@ -555,7 +646,7 @@ export function WorkTodoGrid({
     })
       .then((res) => {
         if (!res.success) return updateDraft(id, { saving: false, error: res.error, secret: res.code === "SECRET" });
-        if (res.created === 0) return updateDraft(id, { saving: false, error: "제목과 내용이 같은 처리예정이 이미 있습니다." });
+        if (res.created === 0) return updateDraft(id, { saving: false, error: "제목과 내용이 같은 업무가 처리예정이나 장기미결과제에 이미 있습니다." });
         setDrafts((prev) => prev.filter((x) => x.id !== id));
         onChanged();
       })
@@ -577,7 +668,7 @@ export function WorkTodoGrid({
         if (!res.success || !d || d.saving || d.title !== title) return;
         const hit = res.similarTasks.find((t) => t.status !== "완료");
         setDrafts((prev) =>
-          prev.map((x) => (x.id === id ? { ...x, similar: hit ? `${hit.title} (${hit.status})` : "", candidates: res.categoryCodes } : x))
+          prev.map((x) => (x.id === id ? { ...x, similar: hit ? `${hit.title} (${hit.isLong ? "장기미결과제" : hit.status})` : "", candidates: res.categoryCodes } : x))
         );
       })
       .catch(() => {
@@ -595,20 +686,35 @@ export function WorkTodoGrid({
   // 순서, 필터, 선택
   // ==========================================================================
 
+  /** 묶음의 정렬 키와 이름. 장기미결과제는 확인할 때가 된 것을 맨 위에 모읍니다. */
+  const groupOf = useCallback(
+    (r: WorkTodoDto): { key: string; label: string; alert: boolean } => {
+      if (isLongMode && isDue(r, today)) return { key: "0", label: "확인할 때가 된 것", alert: true };
+      if (isLongMode && groupBy === "priority") {
+        return { key: `1${priorityRank(r.priority, mode)}`, label: priorityLabel(r.priority) || "우선순위 없음", alert: false };
+      }
+      if (isLongMode && groupBy === "group") {
+        const name = (r.categoryCode && categoryByCode.get(r.categoryCode)?.group) || "";
+        return { key: name ? `1${name}` : "2", label: name || "미분류", alert: false };
+      }
+      if (r.ownerUserId === null) return { key: isLongMode ? "3" : "0", label: "담당 미정", alert: !isLongMode };
+      const mine = r.ownerUserId.toLowerCase() === me.userId.toLowerCase();
+      return { key: mine ? "1" : `2${r.ownerName}`, label: r.ownerName, alert: false };
+    },
+    [isLongMode, mode, groupBy, today, categoryByCode, me.userId]
+  );
   const current = useMemo(() => {
-    const ownerKey = (r: WorkTodoDto) =>
-      r.ownerUserId === null ? "0" : r.ownerUserId.toLowerCase() === me.userId.toLowerCase() ? "1" : `2${r.ownerName}`;
-    const list = rows.filter((r) => inView(r, view, today) || notes[r.taskId] !== undefined);
+    const list = rows.filter((r) => inView(r, mode, view, today) || notes[r.taskId] !== undefined);
     if (view === "done") return list.sort((a, b) => (b.closedDate ?? "").localeCompare(a.closedDate ?? "") || b.taskId - a.taskId);
     return list.sort(
       (a, b) =>
-        ownerKey(a).localeCompare(ownerKey(b), "ko") ||
+        groupOf(a).key.localeCompare(groupOf(b).key, "ko") ||
         Number(isDue(b, today)) - Number(isDue(a, today)) ||
-        priorityRank(a.priority) - priorityRank(b.priority) ||
+        priorityRank(a.priority, mode) - priorityRank(b.priority, mode) ||
         (a.receivedDate ?? "9999").localeCompare(b.receivedDate ?? "9999") ||
         a.taskId - b.taskId
     );
-  }, [rows, notes, view, today, me.userId]);
+  }, [rows, notes, mode, view, today, groupOf]);
   const byWho = useMemo(
     () =>
       who === "all"
@@ -617,7 +723,7 @@ export function WorkTodoGrid({
     [current, who, me.userId]
   );
 
-  const layout = useItGridLayout("worklog:todo", TODO_COLUMNS, 36);
+  const layout = useItGridLayout(isLongMode ? "worklog:long" : "worklog:todo", isLongMode ? LONG_COLUMNS : TODO_COLUMNS, isLongMode ? 64 : 36);
   const cellText = (r: WorkTodoDto, colId: string): string => {
     const c = r.categoryCode ? categoryByCode.get(r.categoryCode) : undefined;
     switch (colId) {
@@ -631,6 +737,8 @@ export function WorkTodoGrid({
         return r.title;
       case "plan":
         return r.plan;
+      case "solution":
+        return r.solution;
       case "owner":
         return r.ownerName || "미정";
       case "followUp":
@@ -660,31 +768,67 @@ export function WorkTodoGrid({
   const selectable = shown.filter((r) => r.canEdit);
   const selectedRows = selectable.filter((r) => selected.has(r.taskId));
   const allSelected = selectable.length > 0 && selectedRows.length === selectable.length;
-  const bulkApply = (patch: WorkTodoPatch) => {
-    for (const r of selectedRows) commit(r, patch);
+  const bulkApply = (patch: WorkTodoPatch, doneMessage?: string) => {
+    for (const r of selectedRows) commit(r, patch, false, doneMessage);
     setSelected(new Set());
   };
+  const moveToLong = (list: readonly WorkTodoDto[], value: string) => {
+    const followUpDate = reviewDate(today, value);
+    for (const r of list) commit(r, { isLong: true, followUpDate }, false, `장기미결과제로 ${list.length}건 옮겼습니다. ${describeReview(followUpDate, today)}`);
+    setSelected(new Set());
+  };
+  /** 일지를 쓰다가 옮겨 온 업무는 대기로 바꿔야 처리예정에 보입니다. */
+  const moveToTodo = (list: readonly WorkTodoDto[]) => {
+    for (const r of list) {
+      commit(r, { isLong: false, ...(r.status === "진행" && !r.isTodo ? { status: "대기" as const } : {}) }, false, `처리예정으로 ${list.length}건 옮겼습니다.`);
+    }
+    setSelected(new Set());
+  };
+  const setReview = (list: readonly WorkTodoDto[], value: string) => {
+    const followUpDate = reviewDate(today, value);
+    for (const r of list) commit(r, { followUpDate }, false, describeReview(followUpDate, today));
+    setSelected(new Set());
+  };
+  const laterOptions = reviewOptions(today);
 
-  const counts = { todo: 0, long: 0 };
-  for (const r of rows) {
-    if (inView(r, "todo", today)) counts.todo += 1;
-    if (inView(r, "long", today)) counts.long += 1;
-  }
+  const openRows = rows.filter((r) => inView(r, mode, "open", today));
   const dueCount = shown.filter((r) => isDue(r, today)).length;
 
   const exportCsv = () => {
+    const url = URL.createObjectURL(new Blob([isLongMode ? longCsv() : todoCsv()], { type: "text/csv;charset=utf-8;" }));
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = `${team.teamName}_${listName}_${today}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+  const longCsv = () =>
+    buildOpenIssueCsv(
+      shown.map((r) => ({
+        received: r.receivedDate ?? "",
+        followUp: r.followUpDate ?? "",
+        closed: r.closedDate ?? "",
+        status: r.status,
+        difficulty: r.difficulty,
+        priority: r.priority,
+        group: cellText(r, "group"),
+        category: cellText(r, "category"),
+        dept: cellText(r, "dept"),
+        title: r.title,
+        plan: r.plan,
+        solution: r.solution,
+        owner: r.ownerName,
+        requester: requesterNames(r.requesters),
+        memo: "",
+      }))
+    );
+  const todoCsv = () => {
     const header = ["분야", "구분", "주제", "처리예정 내용", "부서", "요청자", "발생일", "담당", "우선순위", "후속일", "상태", "최근 일지", "완료일"];
     const ids = ["group", "category", "title", "plan", "dept", "requester", "received", "owner", "priority", "followUp", "status", "last"];
-    const csv = buildCsv(
+    return buildCsv(
       header,
       shown.map((r) => [...ids.map((id) => cellText(r, id)), r.closedDate ?? ""])
     );
-    const url = URL.createObjectURL(new Blob([csv], { type: "text/csv;charset=utf-8;" }));
-    const a = document.createElement("a");
-    a.href = url;
-    a.download = `${team.teamName}_처리예정_${today}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
   };
 
   // ==========================================================================
@@ -706,10 +850,10 @@ export function WorkTodoGrid({
     const cell = (
       <TodoCell
         colId={colId}
+        mode={mode}
         value={{
           ...d,
           ownerUserId: draftOwner(d),
-          priority: draftPriority(d),
           receivedDate: d.receivedDate ?? (blank ? null : today),
         }}
         lookup={lookup}
@@ -736,9 +880,30 @@ export function WorkTodoGrid({
   const renderRowCell = (r: WorkTodoDto, colId: string) => {
     if (colId === "age") {
       if (view === "done") return <span className={readonlyText}>{shortDate(r.closedDate, today)} 완료</span>;
-      const days = daysBetween(r.receivedDate, today);
-      if (days === null || days < 0) return null;
-      return <span className={cn(readonlyText, "text-right", days >= OLD_DAYS && "font-semibold text-amber-800")}>{days}일</span>;
+      const old = !isLongMode && (daysBetween(r.receivedDate, today) ?? 0) >= OLD_DAYS;
+      return <span className={cn(readonlyText, "text-right", old && "font-semibold text-amber-800")}>{describeAge(r.receivedDate, today)}</span>;
+    }
+    if (colId === "last" && isLongMode) {
+      return (
+        <button
+          type="button"
+          aria-expanded={openHistory === r.taskId}
+          aria-label={`${r.title} 진행 이력`}
+          onClick={() => setOpenHistory((prev) => (prev === r.taskId ? null : r.taskId))}
+          className="block w-full rounded-sm px-1.5 py-1 text-left text-xs leading-relaxed text-slate-600 hover:bg-slate-100 cursor-pointer"
+        >
+          {r.lastWorkDate ? (
+            <>
+              <span className="font-semibold text-indigo-700">
+                {shortDate(r.lastWorkDate, today)} · 일지 {r.logCount}건
+              </span>
+              <span className="line-clamp-2 whitespace-pre-line break-words">{r.lastContent}</span>
+            </>
+          ) : (
+            "기록 없음"
+          )}
+        </button>
+      );
     }
     if (colId === "last") {
       return (
@@ -754,17 +919,28 @@ export function WorkTodoGrid({
           : colId === "followUp"
             ? shortDate(r.followUpDate, today)
             : cellText(r, colId);
-      return <span className={`${readonlyText} ${colId === "plan" ? "whitespace-pre-wrap max-h-40 overflow-auto" : ""}`}>{text}</span>;
+      return <span className={`${readonlyText} ${colId === "plan" || colId === "solution" ? "whitespace-pre-wrap max-h-40 overflow-auto" : ""}`}>{text}</span>;
     }
-    return (
+    const cell = (
       <TodoCell
         colId={colId}
+        mode={mode}
         value={r}
         lookup={lookup}
         restLines={restLines}
         onSave={(patch) => commit(r, patch)}
         onFail={(error) => setNote(r.taskId, { error, patch: null, secret: false })}
       />
+    );
+    // 장기미결과제에서 돌아온 업무의 처리방안은 내용 아래에 보여 줍니다.
+    if (colId !== "plan" || isLongMode || !r.solution) return cell;
+    return (
+      <>
+        {cell}
+        <span className="block whitespace-pre-line px-1.5 pb-1 text-[11px] leading-relaxed text-slate-500 break-words">
+          <b className="font-semibold">처리방안</b> {r.solution}
+        </span>
+      </>
     );
   };
 
@@ -781,12 +957,13 @@ export function WorkTodoGrid({
     </tr>
   );
   const groupRow = (r: WorkTodoDto) => {
-    const mine = shown.filter((x) => x.ownerUserId === r.ownerUserId);
-    const due = mine.filter((x) => isDue(x, today)).length;
+    const { key, label, alert } = groupOf(r);
+    const list = shown.filter((x) => groupOf(x).key === key);
+    const due = isLongMode ? 0 : list.filter((x) => isDue(x, today)).length;
     return (
-      <tr key={`owner-${r.ownerUserId ?? "none"}`} className="bg-slate-100 border-y border-slate-200">
-        <td colSpan={colSpan} className={`px-3 py-1 text-xs font-bold ${r.ownerUserId ? "text-slate-700" : "text-amber-800"}`}>
-          {r.ownerName || "담당 미정"} <span className="font-semibold text-slate-500">{mine.length}건</span>
+      <tr key={`group-${key}`} className="bg-slate-100 border-y border-slate-200">
+        <td colSpan={colSpan} className={`px-3 py-1 text-xs font-bold ${!alert ? "text-slate-700" : isLongMode ? "text-rose-700" : "text-amber-800"}`}>
+          {label} <span className="font-semibold text-slate-500">{list.length}건</span>
           {due > 0 && <span className="ml-2 font-semibold text-rose-700">후속일 도래 {due}건</span>}
         </td>
       </tr>
@@ -797,10 +974,10 @@ export function WorkTodoGrid({
       on ? "bg-slate-800 text-white" : "bg-white text-slate-600 hover:bg-slate-50"
     }`;
   const viewLabels: Record<View, string> = {
-    todo: `처리예정${view === "done" ? "" : ` ${counts.todo}`}`,
-    long: `장기${view === "done" ? "" : ` ${counts.long}`}`,
+    open: `${isLongMode ? "전체" : listName}${view === "done" ? "" : ` ${view === "all" ? "" : openRows.length}`}`.trimEnd(),
+    due: `확인할 것${view === "done" ? "" : ` ${openRows.filter((r) => isDue(r, today)).length}`}`,
     all: "진행 중 업무까지",
-    done: "최근 완료",
+    done: "끝낸 것",
   };
   const whoLabels: Record<Who, string> = { all: "모두", me: "내 담당", none: "담당 미정" };
 
@@ -811,7 +988,7 @@ export function WorkTodoGrid({
       onPasteCapture={(e) => {
         // 칸 하나에 넣는 글은 그대로 두고, 엑셀에서 여러 칸을 복사했을 때만 붙여넣기 확인 영역으로 보냅니다.
         const raw = e.clipboardData.getData("text");
-        if (!raw.includes("\t") || (e.target as HTMLElement).id === "worktodo-paste") return;
+        if (!raw.includes("\t") || (e.target as HTMLElement).id.startsWith("worktodo-paste")) return;
         e.preventDefault();
         (document.activeElement as HTMLElement | null)?.blur();
         setPasteOpen(true);
@@ -821,7 +998,7 @@ export function WorkTodoGrid({
       <div className="shrink-0 flex flex-wrap items-center justify-between gap-2 px-3 py-2 border-b border-slate-200">
         <div className="flex flex-wrap items-center gap-1.5">
           <div role="group" aria-label="보기" className="inline-flex rounded-lg border border-slate-300 overflow-hidden">
-            {(Object.keys(viewLabels) as View[]).map((v) => (
+            {VIEWS[mode].map((v) => (
               <button key={v} type="button" aria-pressed={view === v} onClick={() => setView(v)} className={segment(view === v)}>
                 {viewLabels[v]}
               </button>
@@ -838,15 +1015,23 @@ export function WorkTodoGrid({
             <Search className="absolute left-2 top-1/2 -translate-y-1/2 size-3.5 text-slate-400" aria-hidden />
             <input
               type="search"
-              aria-label="처리예정에서 찾기"
+              aria-label={`${listName}에서 찾기`}
               placeholder="찾기"
               value={filter.filterState.quickSearch}
               onChange={(e) => filter.setQuickSearch(e.target.value)}
               className={`${field} pl-7 w-44`}
             />
           </div>
+          {isLongMode && view !== "done" && (
+            <select aria-label="묶어 보기" value={groupBy} onChange={(e) => setGroupBy(e.target.value as GroupBy)} className={field}>
+              <option value="priority">우선순위별</option>
+              <option value="group">분야별</option>
+              <option value="owner">담당별</option>
+            </select>
+          )}
           <span className="text-xs text-slate-500">
-            {shown.length}건{dueCount > 0 && <span className="ml-1.5 font-semibold text-rose-700">후속일 도래 {dueCount}건</span>}
+            {shown.length}건
+            {!isLongMode && dueCount > 0 && <span className="ml-1.5 font-semibold text-rose-700">후속일 도래 {dueCount}건</span>}
           </span>
         </div>
         <div className="flex flex-wrap items-center gap-1.5">
@@ -865,6 +1050,7 @@ export function WorkTodoGrid({
       <div className={pasteOpen ? "shrink-0 max-h-[60%] overflow-auto border-b border-slate-200 bg-slate-50 p-3" : "hidden"}>
         <WorkTodoPaste
           ref={pasteRef}
+          mode={mode}
           board={board}
           people={people}
           today={today}
@@ -900,7 +1086,7 @@ export function WorkTodoGrid({
             className={field}
           >
             <option value="">우선순위 바꾸기</option>
-            {WORK_PRIORITIES.map((p) => (
+            {WORK_PRIORITIES.filter((p) => isLongMode || p.level < 3).map((p) => (
               <option key={p.level} value={p.level}>
                 {p.label}
               </option>
@@ -920,6 +1106,28 @@ export function WorkTodoGrid({
               </option>
             ))}
           </select>
+          <select
+            aria-label={isLongMode ? "다음 확인일 정하기" : "장기미결과제로 옮기기"}
+            value=""
+            onChange={(e) => e.target.value && (isLongMode ? setReview : moveToLong)(selectedRows, e.target.value)}
+            className={field}
+          >
+            <option value="">{isLongMode ? "다음 확인일 정하기" : "장기미결과제로 옮기기"}</option>
+            {laterOptions.map((o) => (
+              <option key={o.value} value={o.value}>
+                {o.label}
+              </option>
+            ))}
+          </select>
+          {isLongMode && (
+            <button
+              type="button"
+              onClick={() => moveToTodo(selectedRows)}
+              className="px-2 py-1 rounded-lg border border-slate-300 bg-white font-semibold text-slate-700 hover:bg-slate-50 cursor-pointer"
+            >
+              처리예정으로 옮기기
+            </button>
+          )}
           <button type="button" onClick={() => setSelected(new Set())} className="font-semibold text-indigo-800 hover:underline cursor-pointer">
             선택 해제
           </button>
@@ -965,8 +1173,8 @@ export function WorkTodoGrid({
                   className="rounded border-slate-300 cursor-pointer"
                 />
               </th>
-              <th className="w-[112px] px-1 py-2 border-r border-slate-200/80">
-                <span className="sr-only">일지 쓰기와 완료</span>
+              <th style={{ width: ACTION_WIDTH }} className="px-1 py-2 border-r border-slate-200/80">
+                <span className="sr-only">일지 쓰기, 완료, 옮기기</span>
               </th>
               {layout.visibleColumns.map((col) => (
                 <ItResizableTh key={col.id} col={col} layout={layout} filter={filter} />
@@ -982,7 +1190,7 @@ export function WorkTodoGrid({
                 <tr
                   key={d.id}
                   data-grid-row={d.id}
-                  aria-label="새 처리예정"
+                  aria-label={`새 ${listName}`}
                   aria-busy={d.saving}
                   onBlur={(e) => {
                     // 다른 창으로 잠깐 옮긴 것이면 저장하지 않습니다. 이때는 커서가 행 안에 그대로 남아 있습니다.
@@ -997,7 +1205,7 @@ export function WorkTodoGrid({
                     A
                   </td>
                   <td className="border-r border-emerald-100" />
-                  <td className="border-r border-emerald-100 px-1 pt-1.5 text-center align-top text-[11px] font-semibold text-emerald-800">새 할 일</td>
+                  <td className="border-r border-emerald-100 px-1 pt-1.5 text-center align-top text-[11px] font-semibold text-emerald-800">{isLongMode ? "새 과제" : "새 할 일"}</td>
                   {layout.visibleColumns.map((col) => (
                     <td key={col.id} style={widthOf(col.id, col.defaultWidth)} className={cellTd}>
                       {renderDraftCell(d, col.id)}
@@ -1034,7 +1242,7 @@ export function WorkTodoGrid({
             {shown.flatMap((r, i) => {
               const note = notes[r.taskId];
               return [
-                grouped && (i === 0 || shown[i - 1].ownerUserId !== r.ownerUserId) ? groupRow(r) : null,
+                grouped && (i === 0 || groupOf(shown[i - 1]).key !== groupOf(r).key) ? groupRow(r) : null,
                 <tr
                   key={r.taskId}
                   data-grid-row={r.taskId}
@@ -1061,43 +1269,64 @@ export function WorkTodoGrid({
                       />
                     )}
                   </td>
-                  <td className="px-1 pt-1 text-left align-top border-r border-slate-100 whitespace-nowrap">
-                    {view === "done" ? (
-                      r.canEdit && (
+                  <td className="px-1 pt-1 align-top border-r border-slate-100 whitespace-nowrap">
+                    <div className="flex items-center gap-1">
+                      {view === "done" ? (
+                        r.canEdit && (
+                          <button
+                            type="button"
+                            tabIndex={-1}
+                            aria-label={`${r.title} 되돌리기`}
+                            onClick={() => commit(r, { status: r.logCount > 0 ? "진행" : "대기" })}
+                            className="px-1.5 py-0.5 rounded-md border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+                          >
+                            되돌리기
+                          </button>
+                        )
+                      ) : (
                         <button
                           type="button"
                           tabIndex={-1}
-                          aria-label={`${r.title} 되돌리기`}
-                          onClick={() => commit(r, { status: r.logCount > 0 ? "진행" : "대기" })}
-                          className="px-1.5 py-0.5 rounded-md border border-slate-300 bg-white text-[11px] font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+                          title="이 업무로 오늘 일지를 씁니다"
+                          aria-label={`${r.title} 일지 쓰기`}
+                          onClick={() => onStartLog(r)}
+                          className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 cursor-pointer whitespace-nowrap"
                         >
-                          되돌리기
+                          <CornerDownRight className="size-3" aria-hidden /> 일지 쓰기
                         </button>
-                      )
-                    ) : (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        title="이 업무로 오늘 일지를 씁니다"
-                        aria-label={`${r.title} 일지 쓰기`}
-                        onClick={() => onStartLog(r)}
-                        className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded-md border border-indigo-200 bg-indigo-50 text-[11px] font-semibold text-indigo-700 hover:border-indigo-400 cursor-pointer whitespace-nowrap"
-                      >
-                        <CornerDownRight className="size-3" aria-hidden /> 일지 쓰기
-                      </button>
-                    )}
-                    {r.canEdit && view !== "done" && (
-                      <button
-                        type="button"
-                        tabIndex={-1}
-                        title="완료"
-                        aria-label={`${r.title} 완료`}
-                        onClick={() => commit(r, { status: "완료" })}
-                        className="ml-0.5 p-1 rounded align-middle text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
-                      >
-                        <Check className="size-3.5" />
-                      </button>
-                    )}
+                      )}
+                      {r.canEdit && view !== "done" && (
+                        <button
+                          type="button"
+                          tabIndex={-1}
+                          title="완료"
+                          aria-label={`${r.title} 완료`}
+                          onClick={() => commit(r, { status: "완료" })}
+                          className="p-1 rounded text-slate-400 hover:text-emerald-700 hover:bg-emerald-50 cursor-pointer"
+                        >
+                          <Check className="size-3.5" />
+                        </button>
+                      )}
+                      {r.canEdit && view !== "done" && (
+                        <PickButton
+                          label={isLongMode ? `${r.title} 확인일 정하거나 옮기기` : `${r.title} 장기미결과제로 옮기기`}
+                          title={isLongMode ? "다음 확인일을 정하거나 처리예정으로 옮깁니다" : "장기미결과제로 옮깁니다"}
+                          groups={
+                            isLongMode
+                              ? [
+                                  { label: "확인했음. 다음 확인일", options: laterOptions },
+                                  { label: "옮기기", options: [{ value: "todo", label: "처리예정으로" }] },
+                                ]
+                              : [{ label: "장기미결과제로 옮기고 다시 볼 날", options: laterOptions }]
+                          }
+                          onPick={(value) => (value === "todo" ? moveToTodo([r]) : (isLongMode ? setReview : moveToLong)([r], value))}
+                          className="gap-0.5 rounded-md border border-slate-300 bg-white px-1.5 py-0.5 text-[11px] font-semibold text-slate-600 hover:border-indigo-400 hover:text-indigo-700"
+                        >
+                          {isLongMode ? <CalendarClock className="size-3" aria-hidden /> : <Archive className="size-3" aria-hidden />}
+                          {isLongMode ? "확인일" : "장기로"}
+                        </PickButton>
+                      )}
+                    </div>
                   </td>
                   {layout.visibleColumns.map((col) => (
                     <td key={col.id} style={widthOf(col.id, col.defaultWidth)} className={cellTd}>
@@ -1119,10 +1348,18 @@ export function WorkTodoGrid({
                     )}
                   </td>
                 </tr>,
+                openHistory === r.taskId ? (
+                  <tr key={`${r.taskId}-history`} className="border-b border-slate-200 bg-slate-50">
+                    <td colSpan={colSpan} className="px-4 py-3 text-xs">
+                      <p className="mb-2 font-bold text-slate-800">{r.title} 진행 이력</p>
+                      <TaskHistory taskId={r.taskId} logCount={r.logCount} today={today} />
+                    </td>
+                  </tr>
+                ) : null,
                 deleteId === r.taskId
                   ? noteRow(
                       `${r.taskId}-delete`,
-                      "이 처리예정을 지울까요? 지우면 되돌릴 수 없습니다.",
+                      "이 업무를 지울까요? 지우면 되돌릴 수 없습니다.",
                       <>
                         <button type="button" onClick={() => remove(r)} className={noteButton}>
                           지우기
@@ -1160,22 +1397,61 @@ export function WorkTodoGrid({
             })}
           </tbody>
         </table>
-        {loadedView === serverView && !loadError && shown.length === 0 && (
+        {loadedView === serverView && !loadError && shown.length === 0 && (openRows.length > 0 || view === "done") && (
           <p className="px-3 py-10 text-xs text-slate-500">
             {view === "done"
-              ? "최근 30일 동안 끝낸 처리예정이 없습니다."
-              : byWho.length > 0
-                ? "조건에 맞는 업무가 없습니다."
-                : view === "long"
-                  ? "장기 업무가 없습니다. 우선 칸에서 장기를 고르면 여기에 모입니다."
-                  : "처리할 업무가 없습니다. 맨 위 초록색 행에 바로 적거나 엑셀에서 붙여넣으세요."}
+              ? `최근 ${isLongMode ? "1년" : "30일"} 동안 끝낸 업무가 없습니다.`
+              : view === "due" && byWho.length === 0
+                ? "지금 확인할 과제가 없습니다. 다음 확인일이 되면 여기에 나옵니다."
+                : "조건에 맞는 업무가 없습니다."}
           </p>
+        )}
+        {loadedView === serverView && !loadError && openRows.length === 0 && view !== "done" && !pasteOpen && (
+          <div className="sticky left-0 max-w-2xl px-4 py-8 text-xs leading-relaxed text-slate-600">
+            <p className="text-sm font-bold text-slate-900">{isLongMode ? "등록한 장기미결과제가 없습니다" : "등록한 처리예정이 없습니다"}</p>
+            <p className="mt-1.5">
+              {isLongMode
+                ? "바로 끝낼 수 없어 오래 두고 봐야 하는 일을 따로 모아 두는 탭입니다. 다음 확인일을 정해 두면 그날 맨 위로 올라옵니다."
+                : "엑셀 업무일지 시트 맨 아래에 적던 처리예정(미처리) 목록을 대신하는 탭입니다. 아직 시작하지 않은 일을 담당자와 후속일과 함께 적어 두고, 시작할 때 [일지 쓰기]를 누르면 오늘 일지로 이어집니다."}
+            </p>
+            <ul className="mt-2 list-disc space-y-1 pl-4">
+              <li>
+                {isLongMode
+                  ? "엑셀의 장기미결과제 시트를 전체 복사해 붙여넣으면 끝나지 않은 것만 들어옵니다."
+                  : "엑셀의 처리예정(미처리) 목록을 복사해 붙여넣으면 한꺼번에 들어옵니다."}
+              </li>
+              <li>
+                {isLongMode
+                  ? "처리예정에서 [장기로]를 누르거나 업무일지 행 끝의 [보내기]로 고른 업무가 이리로 옮겨집니다."
+                  : "업무일지에서 상태를 대기나 보류로 두거나, 후속일을 적거나, 행 끝의 [보내기]로 보낸 업무도 여기에 함께 나옵니다."}
+              </li>
+              <li>파일째 올리려면 화면 오른쪽 위의 [엑셀 파일 올리기]를 누르세요. 업무일지와 함께 한 번에 들어갑니다.</li>
+              <li>맨 위 초록색 행에 바로 적어도 됩니다.</li>
+            </ul>
+            <button
+              type="button"
+              onClick={() => setPasteOpen(true)}
+              className="mt-3 inline-flex items-center gap-1 rounded-lg bg-indigo-600 px-3 py-1.5 font-bold text-white hover:bg-indigo-700 cursor-pointer"
+            >
+              <ClipboardPaste className="size-3.5" aria-hidden /> 엑셀에서 붙여넣기
+            </button>
+          </div>
         )}
       </div>
 
       <p className="shrink-0 px-3 py-1.5 border-t border-slate-200 bg-slate-50 text-xs text-slate-500">
         <b className="font-semibold text-slate-600">일지 쓰기</b>를 누르면 오늘 일지에 이어 씁니다 ·{" "}
-        <b className="font-semibold text-slate-600">완료</b>로 바꾸면 목록에서 빠집니다 · 처리예정은 {team.teamName} 모두가 보고 고칠 수 있습니다
+        {isLongMode ? (
+          <>
+            <b className="font-semibold text-slate-600">확인일</b>을 누르면 다음에 볼 날을 정하거나 처리예정으로 옮깁니다 ·{" "}
+            <b className="font-semibold text-slate-600">진행 상황</b>을 누르면 지금까지 쓴 일지가 펼쳐집니다
+          </>
+        ) : (
+          <>
+            <b className="font-semibold text-slate-600">장기로</b>를 누르면 장기미결과제 탭으로 옮깁니다 · 완료로 바꾸면 목록에서 빠집니다
+          </>
+        )}{" "}
+        · {listName}는 {team.teamName} 모두가 보고 고칠 수 있습니다
       </p>
     </div>
   );

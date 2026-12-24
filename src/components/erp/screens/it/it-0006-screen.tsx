@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, FolderPlus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, FileUp, FolderPlus, RefreshCw, Search } from "lucide-react";
 import {
   completeWorkTask,
   getWorkBoard,
@@ -26,9 +26,10 @@ import { WorkLogDayList } from "./it-worklog-day-list";
 import { readWorkLogDraft, WorkLogEntry } from "./it-worklog-entry";
 import { WorkLogGrid, type WorkLogGridHandle } from "./it-worklog-grid";
 import { categoryLabel, StatusBadge, todayIso } from "./it-worklog-shared";
+import { WorkFileUpload } from "./it-worklog-upload";
 import { WorkTodoGrid } from "./it-worktodo-grid";
 
-type Tab = "grid" | "todo" | "entry";
+type Tab = "grid" | "todo" | "long" | "entry";
 
 /** 진행 중인 내 업무 목록 */
 function ContinueList({
@@ -108,8 +109,9 @@ function ContinueList({
                 <div className="flex items-center justify-between gap-2 px-2.5 pb-2">
                   <span className="flex flex-wrap items-center gap-1.5 text-xs text-slate-500">
                     <StatusBadge status={t.status} />
+                    {t.isLong && <span className="font-semibold text-violet-700">장기미결과제</span>}
                     {t.followUpDate ? (
-                      <span className={due ? "font-semibold text-rose-700" : ""}>후속일 {describeRelativeDate(t.followUpDate, today)}</span>
+                      <span className={due ? "font-semibold text-rose-700" : ""}>{t.isLong ? "확인일" : "후속일"} {describeRelativeDate(t.followUpDate, today)}</span>
                     ) : (
                       <span>{describeLastWork(t.lastWorkDate, today)}</span>
                     )}
@@ -228,7 +230,10 @@ export function It0006Screen() {
   const { isMobile } = useAdaptiveViewport();
   const today = useToday();
   const [chosenTab, setTab] = useState<Tab | null>(null);
-  const tab = chosenTab ?? (isMobile ? "entry" : "grid");
+  /** 엑셀 파일 올리기는 탭 위에 잠깐 여는 화면입니다. 올리는 중에 탭을 눌러도 계속되도록 남겨 둡니다. */
+  const [upload, setUpload] = useState<"never" | "open" | "hidden">("never");
+  const currentTab = chosenTab ?? (isMobile ? "entry" : "grid");
+  const tab = upload === "open" ? null : currentTab;
   /** 한 번 연 탭은 화면에 남겨 두어, 오가도 쓰던 내용이 그대로 있게 합니다. */
   const [visited, setVisited] = useState<ReadonlySet<Tab>>(new Set());
   const gridRef = useRef<WorkLogGridHandle>(null);
@@ -260,7 +265,7 @@ export function It0006Screen() {
 
   useEffect(() => {
     let cancelled = false;
-    getWorkBoard({ workDate, scope })
+    getWorkBoard({ workDate, today, scope })
       .then((res) => {
         if (cancelled) return;
         if (res.success) {
@@ -277,7 +282,7 @@ export function It0006Screen() {
     return () => {
       cancelled = true;
     };
-  }, [workDate, scope, reloadSeq]);
+  }, [workDate, today, scope, reloadSeq]);
 
   useEffect(() => {
     let cancelled = false;
@@ -321,7 +326,7 @@ export function It0006Screen() {
       .catch(() => showToast("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."));
   };
 
-  /** 처리예정에서 고른 업무로 오늘 일지를 씁니다. 휴대폰에서는 빠른 입력으로 갑니다. */
+  /** 처리예정이나 장기미결과제에서 고른 업무로 오늘 일지를 씁니다. 휴대폰에서는 빠른 입력으로 갑니다. */
   const startLog = (t: WorkTaskDto) => {
     if (isMobile) {
       setPicked(t);
@@ -338,6 +343,14 @@ export function It0006Screen() {
     return id === null ? null : board.tasks.find((t) => t.taskId === id) ?? null;
   }, [board, picked]);
   const task = picked === undefined ? draftTask : picked;
+
+  const counts = board?.counts;
+  const tabs: ReadonlyArray<{ key: Tab; label: string; count?: number; due?: number; dueLabel?: string }> = [
+    { key: "grid", label: "업무일지 (그리드)" },
+    { key: "todo", label: "처리예정(미처리)", count: counts?.todo, due: counts?.todoDue, dueLabel: "후속일이 된 업무" },
+    { key: "long", label: "장기미결과제", count: counts?.long, due: counts?.longDue, dueLabel: "확인할 때가 된 과제" },
+    { key: "entry", label: "빠른 입력" },
+  ];
 
   const teamName = board?.team.teamName ?? "부서";
   const dateLabel = workDate === today ? "오늘" : formatKoreanDate(workDate);
@@ -413,6 +426,18 @@ export function It0006Screen() {
                 )}
               </>
             )}
+            {!isMobile && (
+              <button
+                type="button"
+                aria-pressed={upload === "open"}
+                onClick={() => setUpload(upload === "open" ? "hidden" : "open")}
+                className={`inline-flex items-center gap-1 rounded-lg border px-2.5 py-1.5 text-xs font-semibold cursor-pointer ${
+                  upload === "open" ? "border-indigo-600 bg-indigo-50 text-indigo-700" : "border-slate-300 bg-white text-slate-700 hover:bg-slate-50"
+                }`}
+              >
+                <FileUp className="size-3.5" aria-hidden /> 엑셀 파일 올리기
+              </button>
+            )}
             <button type="button" aria-label="새로고침" onClick={reload} className={iconButton}>
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
             </button>
@@ -440,13 +465,7 @@ export function It0006Screen() {
           </div>
         </div>
         <div role="tablist" className="mt-1 flex items-center gap-1 overflow-x-auto">
-          {(
-            [
-              ["grid", "업무일지 (그리드)"],
-              ["todo", "처리예정"],
-              ["entry", "빠른 입력"],
-            ] as const
-          ).map(([key, label]) => (
+          {tabs.map(({ key, label, count, due, dueLabel }) => (
             <button
               key={key}
               type="button"
@@ -454,6 +473,7 @@ export function It0006Screen() {
               aria-selected={tab === key}
               onClick={() => {
                 setTab(key);
+                if (upload === "open") setUpload("hidden");
                 setVisited((prev) => new Set(prev).add(key));
               }}
               className={`px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer ${
@@ -461,6 +481,18 @@ export function It0006Screen() {
               }`}
             >
               {label}
+              {count !== undefined && (
+                <span className={`ml-1.5 inline-block rounded-full px-1.5 text-[11px] ${tab === key ? "bg-indigo-100 text-indigo-800" : "bg-slate-100 text-slate-600"}`}>
+                  <span className="sr-only"> </span>
+                  {count}
+                </span>
+              )}
+              {due !== undefined && due > 0 && (
+                <span title={`${dueLabel} ${due}건`} className="ml-1 inline-block rounded-full bg-rose-600 px-1.5 text-[11px] text-white">
+                  <span className="sr-only">{dueLabel} </span>
+                  {due}
+                </span>
+              )}
             </button>
           ))}
         </div>
@@ -518,17 +550,27 @@ export function It0006Screen() {
           />
         </div>
       )}
-      {board && visited.has("todo") && (
-        <div className={tab === "todo" ? `min-h-0 ${isMobile ? "h-[70vh]" : "flex-1"}` : "hidden"}>
-          <WorkTodoGrid
-            board={board}
-            people={people}
-            today={today}
-            reloadSeq={reloadSeq}
-            visible={tab === "todo"}
-            onChanged={afterChange}
-            onStartLog={startLog}
-          />
+      {board &&
+        (["todo", "long"] as const).map(
+          (mode) =>
+            visited.has(mode) && (
+              <div key={mode} className={tab === mode ? `min-h-0 ${isMobile ? "h-[70vh]" : "flex-1"}` : "hidden"}>
+                <WorkTodoGrid
+                  mode={mode}
+                  board={board}
+                  people={people}
+                  today={today}
+                  reloadSeq={reloadSeq}
+                  visible={tab === mode}
+                  onChanged={afterChange}
+                  onStartLog={startLog}
+                />
+              </div>
+            )
+        )}
+      {board && upload !== "never" && (
+        <div className={upload === "open" ? `min-h-0 ${isMobile ? "" : "flex-1 overflow-y-auto"}` : "hidden"}>
+          <WorkFileUpload board={board} people={people} today={today} onChanged={afterChange} onClose={() => setUpload("hidden")} />
         </div>
       )}
       {board && (

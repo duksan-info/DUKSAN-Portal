@@ -1,12 +1,15 @@
 import { describe, expect, it } from "vitest";
 import {
   alignPastedRows,
+  buildOpenIssueCsv,
   buildWorkLogCsv,
   daysBetween,
+  describeAge,
   describeLastWork,
   extractTrailingDuration,
   findSecretKinds,
   findSimilarTasks,
+  findSnippet,
   formatMinutes,
   getActiveToken,
   normalizeGridEntry,
@@ -20,6 +23,8 @@ import {
   resolveRequesterText,
   resolveTodoRow,
   searchCategories,
+  searchTerms,
+  shiftIsoMonths,
   splitTitleAndContent,
   statusToContinue,
   type BulkContext,
@@ -244,7 +249,7 @@ describe("엑셀 붙여넣기", () => {
 
 describe("처리예정", () => {
   const today = "2026-12-23";
-  const todoCtx = { members, people, categories, today, allLong: true };
+  const todoCtx = { members, people, categories, today, asLong: false };
   const listHeader = ["분야", "", "주제", "처리예정(미처리) 목록", "부서", "요청자", "발생일", "실행", "검토", "메모"];
   const issueHeader = ["접수일", "데드라인", "처리일", "완료\n여부", "난이도", "우선\n순위", "대분류", "구분", "부서", "업무명\n(프로그램명)", "현상 및 요구사항", "처리방안", "처리\n담당자", "요청자", "비고"];
   const issue = (over: Record<number, string> = {}) => {
@@ -300,14 +305,47 @@ describe("처리예정", () => {
     expect(resolveTodoRow(rows[1], todoCtx).row.status).toBe("보류");
   });
 
-  it("미결 LIST를 장기로 넣고 옮기지 못한 값은 내용에 남긴다", () => {
+  it("장기미결과제는 처리방안과 우선순위를 제 칸에 넣고, 옮기지 못한 값만 내용에 남긴다", () => {
     const [src] = readTodoSheet([issueHeader, issue({ 7: "없는 구분", 12: "외부업체", 14: "참고" })], today).rows;
-    const { row } = resolveTodoRow(src, todoCtx);
-    expect(row).toMatchObject({ priority: 3, difficulty: 4, categoryCode: null, ownerUserId: null });
-    expect(row.plan).toBe(
-      "이월 잔액이 다름\n> 처리방안: 조건 수정\n> 엑셀 분류: 소프트웨어유지보수 · 없는 구분\n> 엑셀 담당: 외부업체\n> 엑셀 우선순위: 긴급\n> 메모: 참고"
-    );
-    expect(resolveTodoRow(src, { ...todoCtx, allLong: false }).row.priority).toBe(1);
+    const { row } = resolveTodoRow(src, { ...todoCtx, asLong: true });
+    expect(row).toMatchObject({ isLong: true, priority: 1, difficulty: 4, categoryCode: null, ownerUserId: null, solution: "조건 수정" });
+    expect(row.plan).toBe("이월 잔액이 다름\n> 엑셀 분류: 소프트웨어유지보수 · 없는 구분\n> 엑셀 담당: 외부업체\n> 메모: 참고");
+    expect(resolveTodoRow(src, todoCtx).row.isLong).toBe(false);
+    const [odd] = readTodoSheet([issueHeader, issue({ 5: "5" })], today).rows;
+    expect(resolveTodoRow(odd, todoCtx).row).toMatchObject({ priority: null, plan: "이월 잔액이 다름\n> 엑셀 우선순위: 5" });
+  });
+
+  it("처리방안에 든 비밀번호도 막는다", () => {
+    const [src] = readTodoSheet([issueHeader, issue({ 11: "비밀번호: abcd1234" })], today).rows;
+    expect(resolveTodoRow(src, todoCtx).errors).toHaveLength(1);
+  });
+
+  it("장기미결과제를 내보낸 파일을 다시 붙여넣으면 같은 값이 된다", () => {
+    const csv = buildOpenIssueCsv([
+      {
+        received: "2025-03-02", followUp: "2027-03-24", closed: "", status: "보류", difficulty: 4, priority: 2, group: "SoftWare개발",
+        category: "KSYSTEM", dept: "회계팀", title: "원장 조회", plan: "이월 잔액이 다름\n> 둘째 줄", solution: "조건 수정", owner: "나담당", requester: "김영희", memo: "",
+      },
+    ]);
+    const table = parseExcelClipboardText(csv.slice(1).replace(/","/g, '"\t"'));
+    const { row, errors } = resolveTodoRow(readTodoSheet(table, today).rows[0], { ...todoCtx, asLong: true });
+    expect(errors).toEqual([]);
+    expect(row).toEqual({
+      title: "원장 조회", plan: "이월 잔액이 다름\n> 둘째 줄", solution: "조건 수정", isLong: true, categoryCode: "WL001", status: "보류", priority: 2, difficulty: 4,
+      ownerUserId: "9001", receivedDate: "2025-03-02", followUpDate: "2027-03-24", requesters: [{ userId: "1002", name: "김영희", deptName: "회계팀" }],
+    });
+  });
+
+  it("몇 달 뒤 날짜와 경과를 계산한다", () => {
+    expect(shiftIsoMonths("2026-12-24", 1)).toBe("2027-01-24");
+    expect(shiftIsoMonths("2026-11-30", 3)).toBe("2027-02-28");
+    expect(shiftIsoMonths("2026-12-24", 12)).toBe("2027-12-24");
+    expect(describeAge("2026-12-01", today)).toBe("22일");
+    expect(describeAge("2026-07-24", today)).toBe("4개월");
+    expect(describeAge("2017-05-10", today)).toBe("9년 7개월");
+    expect(describeAge("2025-12-23", today)).toBe("1년");
+    expect(describeAge("2027-01-01", today)).toBe("");
+    expect(describeAge(null, today)).toBe("");
   });
 
   it("옛 대분류 이름을 지금 분야로 바꾼다", () => {
@@ -348,6 +386,24 @@ describe("처리예정", () => {
     expect(daysBetween(null, today)).toBeNull();
     expect(describeLastWork(null, today)).toBe("시작 전");
     expect(describeLastWork("2026-12-22", today)).toBe("어제 기록");
+  });
+});
+
+describe("지난 일지 찾기", () => {
+  it("찾을 말을 나누고 겹치는 말과 너무 많은 말은 줄인다", () => {
+    expect(searchTerms("  토너  교체 토너 ")).toEqual(["토너", "교체"]);
+    expect(searchTerms("KSYSTEM 권한")).toEqual(["ksystem", "권한"]);
+    expect(searchTerms(null)).toEqual([]);
+    expect(searchTerms("1 2 3 4 5 6 7 8")).toHaveLength(6);
+  });
+
+  it("띄어쓰기를 무시하고 처음 나온 줄에서 원래 글자 그대로 보여 준다", () => {
+    const text = "> 확인\n> 표준 원가 계산 자료 정리\n> 원가계산";
+    expect(findSnippet(text, ["원가계산"])).toEqual({ line: 1, before: "> 표준 ", hit: "원가 계산", after: " 자료 정리" });
+    expect(findSnippet(text, ["없음"])).toBeNull();
+    expect(findSnippet("KSystem 권한", ["권한", "ksystem"])).toMatchObject({ line: 0, hit: "KSystem" });
+    const long = findSnippet(`${"가".repeat(60)}찾을말${"나".repeat(60)}`, ["찾을말"], 10);
+    expect(long).toEqual({ line: 0, before: `…${"가".repeat(10)}`, hit: "찾을말", after: `${"나".repeat(10)}…` });
   });
 });
 

@@ -9,7 +9,7 @@ import { ensureWorkLogTables } from "@/lib/worklog-schema";
 
 const initializedDbs = new Set<string>();
 const inflightPromises = new Map<string, Promise<void>>();
-const IT_SETUP_VERSION = "v20261224_worklog";
+const IT_SETUP_VERSION = "v20261224_long_term";
 
 /**
  * 기본 IT팀 초기 사용자 ID 목록 (최초 GRP_IT 생성 시 1회 자동 배정, 이후 관리자 콘솔 :3001에서 자유 편집 가능)

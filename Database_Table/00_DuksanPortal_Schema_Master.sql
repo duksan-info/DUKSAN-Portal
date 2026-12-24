@@ -1245,13 +1245,15 @@ IF OBJECT_ID(N'dbo.DuksanPortal_WorkTask', N'U') IS NULL
 BEGIN
     CREATE TABLE dbo.DuksanPortal_WorkTask (
         [taskId]       BIGINT IDENTITY(1,1) NOT NULL,
-        [teamCode]     NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_teamCode DEFAULT (N'IT'),
+        [teamCode]     NVARCHAR(30)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_teamCode DEFAULT (N'IT'),
         [title]        NVARCHAR(300)  NOT NULL,
         [categoryCode] NVARCHAR(50)   NULL,
         [status]       NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_status DEFAULT (N'진행'),
         [priority]     TINYINT        NULL,
         [difficulty]   TINYINT        NULL,
         [actionPlan]   NVARCHAR(MAX)  NULL,
+        [solutionText] NVARCHAR(MAX)  NULL,
+        [isLongTerm]   BIT            NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0),
         [ownerUserId]  NVARCHAR(100)  NULL,
         [receivedDate] DATE           NULL,
         [followUpDate] DATE           NULL,
@@ -1265,6 +1267,16 @@ BEGIN
     );
     CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkTask_Owner
         ON dbo.DuksanPortal_WorkTask ([teamCode] ASC, [ownerUserId] ASC, [status] ASC, [followUpDate] ASC);
+END
+GO
+
+-- 장기미결과제 탭(2026-12-24)에서 쓰는 열. 처리예정에 우선순위 '장기'로 넣어 둔 업무는 새 탭으로 옮깁니다.
+IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'isLongTerm') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanPortal_WorkTask ADD
+        [solutionText] NVARCHAR(MAX) NULL,
+        [isLongTerm]   BIT NOT NULL CONSTRAINT DF_DuksanPortal_WorkTask_isLongTerm DEFAULT (0);
+    EXEC(N'UPDATE dbo.DuksanPortal_WorkTask SET isLongTerm = 1 WHERE priority = 3 AND sourceRef LIKE N''처리예정%''');
 END
 GO
 

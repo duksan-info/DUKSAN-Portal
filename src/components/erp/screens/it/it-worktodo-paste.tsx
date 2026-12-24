@@ -20,9 +20,10 @@ let rowSeq = 0;
 
 export type WorkTodoPasteHandle = { add: (raw: string) => void };
 
-/** 엑셀의 처리예정(미처리) 목록이나 미결 LIST를 확인하고 한꺼번에 등록하는 영역 */
+/** 엑셀의 처리예정(미처리) 목록이나 장기미결과제 시트를 확인하고 한꺼번에 등록하는 영역 */
 export function WorkTodoPaste({
   ref,
+  mode,
   board,
   people,
   today,
@@ -30,6 +31,7 @@ export function WorkTodoPaste({
   onClose,
 }: {
   ref?: Ref<WorkTodoPasteHandle>;
+  mode: "todo" | "long";
   board: WorkBoardDto;
   people: WorkPersonDto[];
   today: string;
@@ -37,19 +39,21 @@ export function WorkTodoPaste({
   onClose: () => void;
 }) {
   const [rows, setRows] = useState<PastedTodo[]>([]);
-  const [allLong, setAllLong] = useState(true);
+  /** 사용자가 직접 고르기 전에는 장기미결과제 탭이거나 장기미결 시트에서 왔으면 장기로 넣습니다. */
+  const [chosenLong, setChosenLong] = useState<boolean | null>(null);
+  const asLong = chosenLong ?? (mode === "long" || rows.some((r) => r.src.isOpenIssue));
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
 
   const checks = useMemo(
     () =>
-      rows.map((r) => resolveTodoRow(r.src, { members: board.members, people, categories: board.categories, today, allLong })),
-    [rows, board, people, today, allLong]
+      rows.map((r) => resolveTodoRow(r.src, { members: board.members, people, categories: board.categories, today, asLong })),
+    [rows, board, people, today, asLong]
   );
   const errorCount = checks.filter((c) => c.errors.length > 0).length;
   const readyCount = checks.length - errorCount;
-  const hasOpenIssue = rows.some((r) => r.src.isOpenIssue);
+  const inputId = `worktodo-paste-${mode}`;
   const memberName = new Map(board.members.map((m) => [m.userId, m.name]));
 
   const addPasted = (raw: string) => {
@@ -79,8 +83,9 @@ export function WorkTodoPaste({
         }
         const left = rows.filter((_, i) => checks[i].errors.length > 0);
         setRows(left);
-        const message = `${res.created}건 등록했습니다.${res.skipped > 0 ? ` 이미 있는 ${res.skipped}건은 건너뛰었습니다.` : ""}`;
+        const message = `${asLong ? "장기미결과제" : "처리예정"}에 ${res.created}건 등록했습니다.${res.skipped > 0 ? ` 이미 있는 ${res.skipped}건은 건너뛰었습니다.` : ""}`;
         setNotice(left.length > 0 ? `${message} 고칠 행이 ${left.length}개 남았습니다.` : null);
+        if (left.length === 0) setChosenLong(null);
         onSaved(message);
         if (left.length === 0) onClose();
       } catch {
@@ -93,7 +98,7 @@ export function WorkTodoPaste({
     <div className="flex flex-col gap-3">
       <div className="rounded-xl border border-slate-200 bg-white p-3">
         <div className="flex items-center justify-between gap-2">
-          <label htmlFor="worktodo-paste" className="text-[13px] font-bold text-slate-900">
+          <label htmlFor={inputId} className="text-[13px] font-bold text-slate-900">
             <ClipboardPaste className="inline size-4 mr-1 -mt-0.5 text-indigo-600" aria-hidden />
             엑셀에서 복사한 목록을 여기에 붙여넣으세요
           </label>
@@ -106,11 +111,12 @@ export function WorkTodoPaste({
           </button>
         </div>
         <p className="mt-1 text-xs text-slate-600">
-          업무일지 시트 아래쪽의 처리예정(미처리) 목록은 분야부터 메모까지, 장기미결과제 시트는 접수일부터 비고까지 복사하면 됩니다. 색칠한 빈 줄과 완료된 행은
-          알아서 뺍니다.
+          {mode === "long"
+            ? "장기미결과제 시트에서 접수일부터 비고까지 복사하면 됩니다. 시트 전체를 복사해도 됩니다. 완료된 행과 중간에 다시 나온 머리글은 알아서 뺍니다."
+            : "업무일지 시트 아래쪽의 처리예정(미처리) 목록을 분야부터 메모까지 복사하면 됩니다. 색칠한 빈 줄은 알아서 뺍니다. 장기미결과제 시트를 붙여넣으면 장기미결과제 탭으로 들어갑니다."}
         </p>
         <textarea
-          id="worktodo-paste"
+          id={inputId}
           rows={2}
           value=""
           placeholder="Ctrl+V"
@@ -138,12 +144,10 @@ export function WorkTodoPaste({
                 등록할 업무 {readyCount}건
                 {errorCount > 0 && <span className="ml-2 text-rose-700">고칠 행 {errorCount}개</span>}
               </p>
-              {hasOpenIssue && (
-                <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
-                  <input type="checkbox" checked={allLong} onChange={(e) => setAllLong(e.target.checked)} className="rounded border-slate-300" />
-                  미결 LIST는 모두 장기로 넣기 (엑셀의 우선순위는 내용에 적어 둡니다)
-                </label>
-              )}
+              <label className="inline-flex items-center gap-1.5 text-xs text-slate-700 cursor-pointer">
+                <input type="checkbox" checked={asLong} onChange={(e) => setChosenLong(e.target.checked)} className="rounded border-slate-300" />
+                장기미결과제 탭에 넣기
+              </label>
             </div>
             <div className="flex gap-2">
               <button
@@ -151,6 +155,7 @@ export function WorkTodoPaste({
                 disabled={isPending}
                 onClick={() => {
                   setRows([]);
+                  setChosenLong(null);
                   setNotice(null);
                   setError(null);
                 }}
@@ -174,10 +179,10 @@ export function WorkTodoPaste({
             </p>
           )}
           <div className="overflow-x-auto">
-            <table data-sheet-managed="native" className="w-full min-w-[960px] text-xs border-collapse">
+            <table data-sheet-managed="native" className="w-full min-w-[1120px] text-xs border-collapse">
               <thead className="bg-slate-50 text-slate-600">
                 <tr>
-                  {["발생일", "제목", "처리예정 내용", "구분", "담당", "우선", "요청자", ""].map((h, i) => (
+                  {[asLong ? "접수일" : "발생일", asLong ? "업무명" : "제목", asLong ? "현상 및 요구사항" : "처리예정 내용", "처리방안", "구분", "담당", "우선", "요청자", ""].map((h, i) => (
                     <th key={h || i} scope="col" className="px-2 py-2 text-left font-semibold whitespace-nowrap border-b border-slate-200">
                       {h || <span className="sr-only">행 빼기</span>}
                     </th>
@@ -207,6 +212,9 @@ export function WorkTodoPaste({
                             ))}
                           </ul>
                         )}
+                      </td>
+                      <td className="px-2 py-1.5 w-64">
+                        <p className="max-h-24 overflow-auto whitespace-pre-wrap break-words">{row.solution}</p>
                       </td>
                       <td className="px-2 py-1.5 w-40">{categoryLabel(board.categories, row.categoryCode)}</td>
                       <td className="px-2 py-1.5 whitespace-nowrap">{(row.ownerUserId && memberName.get(row.ownerUserId)) || "미정"}</td>
