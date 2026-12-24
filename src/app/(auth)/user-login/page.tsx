@@ -26,7 +26,11 @@ export default async function UserLoginPage({ searchParams }: Props) {
       ? "아이디 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다."
       : params?.error === "locked"
         ? "로그인 실패 횟수 초과로 잠시 잠금되었습니다. 잠시 후 다시 시도해 주세요."
-        : null;
+        : params?.error === "portal_denied"
+          ? "덕산 포탈 접근 권한이 없습니다. 전산 담당자에게 권한을 요청해 주세요."
+          : params?.error === "sso"
+            ? "자동 로그인을 하지 못했습니다. 아이디와 비밀번호로 로그인하거나 글로벌 포털에서 다시 시도해 주세요."
+            : null;
 
   return (
     <div className="min-h-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 px-3.5 py-2 sm:p-4 overflow-y-auto">

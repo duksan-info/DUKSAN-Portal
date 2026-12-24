@@ -1,12 +1,14 @@
 # DUKSAN Portal 개발 · 릴리즈 · 무소스(Zero-Source) 무중단 운영 배포 매뉴얼
 
-본 매뉴얼은 **개발 PC(`DUKSANTEST1`)**에서 기능을 개발·검증한 뒤, **원본 소스코드를 운영서버에 남기지 않고(`Zero-Source`)** **서비스 중단 `0.0초`(`Blue-Green 교대 기동`)**로 **Windows 운영서버(`DUKSAN`, `192.168.200.64`)**에 배포·관리하는 표준 절차를 안내합니다.
+본 매뉴얼은 **개발 PC(`DUKSANTEST1`)**에서 기능을 개발·검증한 뒤, **원본 소스코드를 운영서버에 남기지 않고(`Zero-Source`)** **서비스 중단 `0.0초`(`Blue-Green 교대 기동`)**로 **Windows 운영서버(`DUKSAN`, `192.168.200.65`)**에 배포·관리하는 표준 절차를 안내합니다.
 
-### 운영(LIVE) 서버 접속 주소 (`PORTAL VM`)
-- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.64:3000
-- **시스템 관리자 콘솔**: http://192.168.200.64:3001
-- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.64:3000/__bg_health
-- **글로벌 진입 포털 (`GLOBAL VM`)**: `192.168.200.63` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
+> **DuksanBI에서 처음 전환할 때는** [65번 서버 통합 전환 절차서](https://github.com/duksan-info/Duksan-Global-Portal/blob/main/deploy/CUTOVER_65_SINGLE_SERVER.md)를 먼저 따르세요. 이 서버에는 글로벌 포털(`duksan-global-portal`, `:4173`)도 같은 PM2로 함께 실행됩니다.
+
+### 운영(LIVE) 서버 접속 주소
+- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.65:3000
+- **시스템 관리자 콘솔**: http://192.168.200.65:3001
+- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.65:3000/__bg_health
+- **글로벌 진입 포털 (같은 서버)**: http://192.168.200.65:4173 ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
 
 ---
 
@@ -168,7 +170,7 @@ npm run prod:rollback
 ## 6. 신규 Windows 운영서버 최초 구축 절차 (새 서버 이전 시 1회)
 
 ### 사전 준비물
-1. **Node.js LTS (v20 이상)**: https://nodejs.org
+1. **Node.js 24 LTS**: https://nodejs.org (같은 서버의 글로벌 포털이 22.13 이상 필요)
 2. **Git for Windows**: https://git-scm.com
 
 ### 초기 설치 명령어 (관리자 권한 PowerShell)
@@ -182,20 +184,23 @@ cd C:\DUKSAN-Portal
 copy .env.production.example .env
 notepad .env
 # -> DATABASE_URL에 운영 DB(DUKSAN) 접속정보 입력 (테스트 DB 제외)
-# -> AUTH_SECRET에 32자 이상의 운영 전용 난수 문자열 입력 후 저장
+# -> AUTH_SECRET에 32자 이상의 운영 전용 난수 문자열 입력 후 저장 (글로벌 포털과 반드시 다른 값)
 
 # 3. 원클릭 초기 구축 실행 (PM2 설치 + Slot A & 게이트웨이 기동 + 방화벽 3000/3001 + 재부팅 자동복구 스케줄러 등록)
 powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ```
 
 구축 완료 후 접속 주소:
-- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.64:3000 (`http://<운영서버IP>:3000`)
-- **시스템 관리자 콘솔**: http://192.168.200.64:3001 (`http://<운영서버IP>:3001`)
-- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.64:3000/__bg_health (`http://<운영서버IP>:3000/__bg_health`)
+- **사용자 포털 (PC / 모바일 공통)**: http://192.168.200.65:3000 (`http://<운영서버IP>:3000`)
+- **시스템 관리자 콘솔**: http://192.168.200.65:3001 (`http://<운영서버IP>:3001`)
+- **게이트웨이 활성 슬롯 상태 확인**: http://192.168.200.65:3000/__bg_health (`http://<운영서버IP>:3000/__bg_health`)
 
 ---
 
 ## 7. 운영서버 일상 관리 명령어 요약
+
+> **공용 PM2 주의:** 글로벌 포털과 PM2를 함께 사용하므로 `pm2.cmd delete all`, `stop all`, `restart all`, `kill`을 사용하지 마세요. 모든 명령은 설치할 때와 같은 Windows 계정의 관리자 권한 PowerShell에서 실행합니다.
+> `pm2.cmd restart ecosystem.config.cjs`는 게이트웨이를 재시작하고 대기 슬롯까지 켜므로 `.env` 반영에는 사용하지 않습니다.
 
 운영서버 `C:\DUKSAN-Portal` 경로에서 아래 명령어를 사용할 수 있습니다. *(PowerShell 보안정책이 엄격한 서버에서는 `npm` 대신 `npm.cmd`, `pm2` 대신 `pm2.cmd`를 입력하세요.)*
 
@@ -206,7 +211,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 | **실시간 통합 로그 보기** | `pm2.cmd logs` *(종료: `Ctrl + C`)* |
 | **에러 로그 최근 30줄 확인 (Slot A 기준)** | `Get-Content .\logs\user-a-error.log -Tail 30` |
 | **게이트웨이 로그 확인** | `Get-Content .\logs\gateway-error.log -Tail 30` |
-| **`.env` 환경변수 수정 후 반영** | `pm2.cmd restart ecosystem.config.cjs --update-env` |
+| **`.env` 환경변수 수정 후 반영 (무중단)** | `powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1` |
 | **직전 배포 슬롯으로 무중단 롤백** | `powershell -ExecutionPolicy Bypass -File .\deploy\05_rollback_slot.ps1` |
 
 ---
@@ -218,4 +223,4 @@ powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 2. **Q. 현업 사용자가 화면을 열어 두고 작업 중일 때 배포하면 창이 닫히거나 튕기나요?**
    - **아니요.** 게이트웨이가 `:3000`/`:3001` 연결을 계속 유지하고 백그라운드에서 새 슬롯이 완전히 준비된 뒤 전환하므로 끊김이 없으며, 사용자가 열어 둔 탭 목록도 브라우저 `localStorage`에 영구 보존됩니다.
 3. **Q. 운영서버를 완전히 철거하거나 폴더를 통째로 지워야 할 때는 어떻게 하나요?**
-   - 먼저 `.env` 파일을 백업한 뒤, `pm2.cmd delete all` ➔ `pm2.cmd save --force` ➔ `pm2.cmd kill` 순서로 프로세스 파일 잠금을 해제한 다음 `C:\DUKSAN-Portal` 폴더를 삭제하세요.
+   - 먼저 `.env` 파일을 백업한 뒤, `C:\DUKSAN-Portal`에서 `pm2.cmd delete ecosystem.config.cjs` ➔ `pm2.cmd save --force` 순서로 덕산 포탈 프로세스만 내린 다음 폴더를 삭제하세요. `delete all`이나 `kill`을 쓰면 글로벌 포털도 함께 중단됩니다.

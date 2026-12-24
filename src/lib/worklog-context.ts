@@ -13,7 +13,7 @@ import {
 import { ensureItAssetInfrastructure } from "@/app/actions/it/it-setup";
 
 /**
- * 전사 범용 업무일지 · 직무조사표 서버 컨텍스트
+ * 전사 범용 업무일지 서버 컨텍스트
  * - 현재는 메뉴 권한이 IT_0006(GRP_IT)에 배정되어 있어 IT팀에서 안전하게 선검증하며,
  *   추후 관리자 콘솔에서 타 부서/전사 그룹에 메뉴 권한을 부여하거나 인사·공통 메뉴(HR_WORKLOG, COM_WORKLOG 등)로 확장하면
  *   코드 변경 없이 각 사용자의 영림원 ERP 부서(_TDADept) 및 직위(_THRAdmOrdEmp) 기준으로 자동 분리 동작합니다.
@@ -22,8 +22,6 @@ import { ensureItAssetInfrastructure } from "@/app/actions/it/it-setup";
 const ALLOWED_WORKLOG_PROGRAM_CODES = [
   WORKLOG_PROGRAM_CODE,
   "PGM_IT_0006",
-  "HR_0001",
-  "PGM_HR_0001",
   "HR_WORKLOG",
   "PGM_HR_WORKLOG",
   "COM_WORKLOG",
@@ -32,7 +30,6 @@ const ALLOWED_WORKLOG_PROGRAM_CODES = [
 
 const ALLOWED_WORKLOG_PATHS = [
   "/user-dashboard/it/it-0006",
-  "/user-dashboard/hr/hr-0001",
   "/user-dashboard/hr/worklog",
   "/user-dashboard/common/worklog",
 ] as const;
@@ -165,7 +162,7 @@ export async function resolveWorkTeamContext(): Promise<ResolvedWorkContext> {
     );
     if (!hasMenuAccess) {
       throw new RbacAuthError(
-        "업무일지 · 직무조사표 메뉴 접근 권한이 없습니다. 관리자에게 권한 부여를 요청해 주세요.",
+        "업무일지 메뉴 접근 권한이 없습니다. 관리자에게 권한 부여를 요청해 주세요.",
         403
       );
     }
@@ -319,7 +316,7 @@ export async function loadTeamMembers(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
-/** 현재 부서/팀의 업무일지·직무조사표 구분 목록을 읽습니다. */
+/** 현재 부서/팀의 업무일지 구분 목록을 읽습니다. */
 export async function loadTeamCategories(
   db: ReturnType<typeof getPrisma>,
   categoryMajorCode: string

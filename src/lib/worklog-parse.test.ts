@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   alignPastedRows,
   buildWorkLogCsv,
+  daysBetween,
+  describeLastWork,
   extractTrailingDuration,
   findSecretKinds,
   findSimilarTasks,
@@ -12,11 +14,14 @@ import {
   parseQuickInput,
   parseWorkDate,
   rankCategoryCandidates,
+  readTodoSheet,
   removeToken,
   resolveBulkRow,
   resolveRequesterText,
+  resolveTodoRow,
   searchCategories,
   splitTitleAndContent,
+  statusToContinue,
   type BulkContext,
   type WorkCategoryDto,
   type WorkPersonDto,
@@ -234,6 +239,115 @@ describe("엑셀 붙여넣기", () => {
     expect(make("점검", "어제", "나담당")).toHaveLength(1);
     expect(make("서버 계정\n비밀번호: Abcd1234", "2026-12-22", "")).toHaveLength(1);
     expect(make("", "2026-12-22", "")).toHaveLength(1);
+  });
+});
+
+describe("처리예정", () => {
+  const today = "2026-12-23";
+  const todoCtx = { members, people, categories, today, allLong: true };
+  const listHeader = ["분야", "", "주제", "처리예정(미처리) 목록", "부서", "요청자", "발생일", "실행", "검토", "메모"];
+  const issueHeader = ["접수일", "데드라인", "처리일", "완료\n여부", "난이도", "우선\n순위", "대분류", "구분", "부서", "업무명\n(프로그램명)", "현상 및 요구사항", "처리방안", "처리\n담당자", "요청자", "비고"];
+  const issue = (over: Record<number, string> = {}) => {
+    const row = ["2025-03-02", "", "", "", "4", "1", "소프트웨어유지보수", "KSYSTEM", "회계", "원장 조회", "이월 잔액이 다름", "조건 수정", "나담당", "김영희", ""];
+    for (const [i, v] of Object.entries(over)) row[Number(i)] = v;
+    return row;
+  };
+
+  it("업무일지 아래쪽 처리예정 목록을 읽고 빈 줄은 뺀다", () => {
+    const { rows, closed } = readTodoSheet(
+      [
+        listHeader,
+        ["IT지원", "프린터", "토너 재고", "토너 재고\n> 수량 확인", "영업부", "홍길동", "2026-12-01", "박동료", "", "급함"],
+        ["", "", "", "", "", "", "", "", "", ""],
+        ["", "", "", "공용 PC 교체\n> 견적", "", "", "", "??", "", ""],
+      ],
+      today
+    );
+    expect(closed).toBe(0);
+    expect(rows).toHaveLength(2);
+    const first = resolveTodoRow(rows[0], todoCtx);
+    expect(first.errors).toEqual([]);
+    expect(first.row).toMatchObject({
+      title: "토너 재고",
+      plan: "> 수량 확인\n> 메모: 급함",
+      categoryCode: "WL004",
+      status: "대기",
+      priority: null,
+      ownerUserId: "9002",
+      receivedDate: "2026-12-01",
+      requesters: [{ userId: "1001", name: "홍길동", deptName: "영업부" }],
+    });
+    const second = resolveTodoRow(rows[1], todoCtx);
+    expect(second.row).toMatchObject({ title: "공용 PC 교체", plan: "> 견적", ownerUserId: null, receivedDate: null, categoryCode: null });
+    expect(second.warnings).toEqual(["구분이 없어 미분류로 넣습니다"]);
+  });
+
+  it("미결 LIST는 머리글이 있거나 없거나, 앞에 빈 열이 있어도 읽는다", () => {
+    for (const table of [[["전산 업무 미결 LIST"], issueHeader, issue()], [issue()], [["", ...issue()]]]) {
+      const { rows } = readTodoSheet(table, today);
+      expect(rows).toHaveLength(1);
+      expect(rows[0]).toMatchObject({ isOpenIssue: true, topic: "원장 조회", received: "2025-03-02", owner: "나담당" });
+    }
+  });
+
+  it("끝난 행, 다시 나온 머리글, 똑같은 행을 뺀다", () => {
+    const { rows, closed, duplicated } = readTodoSheet(
+      [issueHeader, issue(), issue({ 3: "완료", 9: "끝난 일" }), issue({ 3: "불가", 9: "못 하는 일" }), issueHeader, issue(), issue({ 3: "보류", 9: "미룬 일" })],
+      today
+    );
+    expect(rows.map((r) => r.topic)).toEqual(["원장 조회", "미룬 일"]);
+    expect([closed, duplicated]).toEqual([2, 1]);
+    expect(resolveTodoRow(rows[1], todoCtx).row.status).toBe("보류");
+  });
+
+  it("미결 LIST를 장기로 넣고 옮기지 못한 값은 내용에 남긴다", () => {
+    const [src] = readTodoSheet([issueHeader, issue({ 7: "없는 구분", 12: "외부업체", 14: "참고" })], today).rows;
+    const { row } = resolveTodoRow(src, todoCtx);
+    expect(row).toMatchObject({ priority: 3, difficulty: 4, categoryCode: null, ownerUserId: null });
+    expect(row.plan).toBe(
+      "이월 잔액이 다름\n> 처리방안: 조건 수정\n> 엑셀 분류: 소프트웨어유지보수 · 없는 구분\n> 엑셀 담당: 외부업체\n> 엑셀 우선순위: 긴급\n> 메모: 참고"
+    );
+    expect(resolveTodoRow(src, { ...todoCtx, allLong: false }).row.priority).toBe(1);
+  });
+
+  it("옛 대분류 이름을 지금 분야로 바꾼다", () => {
+    const [src] = readTodoSheet([issueHeader, issue()], today).rows;
+    expect(resolveTodoRow(src, todoCtx).row.categoryCode).toBe("WL001");
+  });
+
+  it("담당이 여럿이면 첫 사람을 담당으로 넣고 나머지는 내용에 적는다", () => {
+    const [src] = readTodoSheet([listHeader, ["", "", "합동 점검", "", "", "", "2026-12-20", "박동료\n나담당", "", ""]], today).rows;
+    const { row, warnings } = resolveTodoRow(src, todoCtx);
+    expect(row).toMatchObject({ ownerUserId: "9002", plan: "> 함께: 나담당" });
+    expect(warnings).toContain("담당은 박동료님으로 넣고 나담당님은 내용에 적습니다");
+  });
+
+  it("비밀번호로 보이는 값은 막는다", () => {
+    const [src] = readTodoSheet([listHeader, ["", "", "계정 정리", "비밀번호: abcd1234", "", "", "", "", "", ""]], today).rows;
+    expect(resolveTodoRow(src, todoCtx).errors).toHaveLength(1);
+  });
+
+  it("시작하지 않은 대기 업무만 진행으로 바꿔 이어 쓴다", () => {
+    expect(statusToContinue({ status: "대기", lastWorkDate: null })).toBe("진행");
+    expect(statusToContinue({ status: "대기", lastWorkDate: "2026-12-01" })).toBe("대기");
+    expect(statusToContinue({ status: "보류", lastWorkDate: null })).toBe("보류");
+    expect(statusToContinue({ status: "완료", lastWorkDate: "2026-12-01" })).toBe("진행");
+  });
+
+  it("연도 없이 적은 날짜는 해가 바뀌어도 맞는 해로 읽는다", () => {
+    expect(parseWorkDate("1/5", "2026-12-23", "future")).toBe("2027-01-05");
+    expect(parseWorkDate("12/30", "2026-12-23", "future")).toBe("2026-12-30");
+    expect(parseWorkDate("12/30", "2027-01-04")).toBe("2026-12-30");
+    expect(parseWorkDate("3/2", "2026-12-23")).toBe("2026-03-02");
+    expect(parseWorkDate("2026-01-05", "2026-12-23", "future")).toBe("2026-01-05");
+  });
+
+  it("경과일과 마지막 일지를 계산한다", () => {
+    expect(daysBetween("2026-12-01", today)).toBe(22);
+    expect(daysBetween("2025-12-23", today)).toBe(365);
+    expect(daysBetween(null, today)).toBeNull();
+    expect(describeLastWork(null, today)).toBe("시작 전");
+    expect(describeLastWork("2026-12-22", today)).toBe("어제 기록");
   });
 });
 

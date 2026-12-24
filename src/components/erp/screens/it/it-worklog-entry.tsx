@@ -10,6 +10,7 @@ import {
   type WorkTaskDto,
 } from "@/app/actions/it/it-worklog-actions";
 import {
+  describeLastWork,
   describeRelativeDate,
   findSecretKinds,
   formatMinutes,
@@ -21,6 +22,7 @@ import {
   removeToken,
   searchCategories,
   searchPeople,
+  statusToContinue,
   type ActiveToken,
   type WorkPersonDto,
   type WorkRequesterDto,
@@ -88,7 +90,7 @@ function fieldsOfTask(task: WorkTaskDto | null, workDate: string) {
   return {
     categoryCode: task?.categoryCode ?? null,
     requesters: task ? task.requesters : null,
-    status: (task && isWorkStatus(task.status) && task.status !== "완료" ? task.status : "진행") as WorkStatus,
+    status: task ? statusToContinue(task) : ("진행" as WorkStatus),
     followUpDate: due ? "" : (task?.followUpDate ?? ""),
   };
 }
@@ -346,6 +348,23 @@ export function WorkLogEntry({
                 <X className="size-3" /> 새 업무로
               </button>
             </div>
+            {!task.lastWorkDate && task.plan && (
+              <div className="mt-1 flex items-start justify-between gap-2">
+                <p className="max-h-40 min-w-0 overflow-auto whitespace-pre-wrap break-words text-xs text-slate-700">{task.plan}</p>
+                {!text.trim() && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setText(task.plan);
+                      textRef.current?.focus();
+                    }}
+                    className="shrink-0 text-xs font-semibold text-indigo-700 hover:underline cursor-pointer"
+                  >
+                    내용에 넣기
+                  </button>
+                )}
+              </div>
+            )}
             {task.lastContent && (
               <details className="mt-1">
                 <summary className="text-xs text-indigo-800 cursor-pointer">
@@ -443,7 +462,7 @@ export function WorkLogEntry({
                   >
                     <span className="min-w-0 truncate text-xs font-semibold text-slate-800">{t.title}</span>
                     <span className="shrink-0 text-xs text-slate-500">
-                      {t.status} · {describeRelativeDate(t.lastWorkDate, today)}
+                      {t.status} · {describeLastWork(t.lastWorkDate, today)}
                     </span>
                   </button>
                 </li>

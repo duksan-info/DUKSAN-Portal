@@ -33,6 +33,11 @@ type TokenUser = {
   database?: string;
 };
 
+// role 이 없거나 알 수 없는 토큰이 관리자로 통과하지 않도록 허용 목록으로 확인합니다.
+function isAdminRole(role: unknown): boolean {
+  return role === 'ADMIN' || role === 'OPERATOR' || role === 'VIEWER';
+}
+
 /**
  * Web Crypto API를 사용한 HMAC-SHA256 세션 토큰 서명 및 만료일 검증
  */
@@ -107,12 +112,12 @@ export async function proxy(request: NextRequest) {
     const adminToken = request.cookies.get('duksan_portal_admin_session')?.value;
     if (adminToken) {
       const u = await verifySessionToken(adminToken);
-      if (u && u.role !== 'USER') return u;
+      if (u && isAdminRole(u.role)) return u;
     }
     const legacyToken = request.cookies.get('duksan_portal_session')?.value;
     if (legacyToken) {
       const u = await verifySessionToken(legacyToken);
-      if (u && u.role !== 'USER') return u;
+      if (u && isAdminRole(u.role)) return u;
     }
     return null;
   };

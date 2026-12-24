@@ -36,6 +36,7 @@ import {
   It0005Screen,
   It0006Screen,
 } from "./screens/it";
+import { Hr0001Screen } from "./screens/hr";
 import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
 import { AiMailApprovalScreen } from "./screens/common/ai-mail-approval-screen";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
@@ -911,6 +912,10 @@ export function ErpWorkspace({
               effCode === "PGM_IT_0006" ||
               Boolean(tab.path?.includes("it-0006"));
             const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005 || isIt0006;
+            const isHr0001 =
+              effCode === "HR_0001" ||
+              effCode === "PGM_HR_0001" ||
+              Boolean(tab.path?.includes("hr-0001"));
             const isAiMail0001 =
               effCode === "MAIL_0001" ||
               effCode === "PGM_MAIL_0001" ||
@@ -1198,6 +1203,13 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [인사관리 HR_0001] 직무조사 · 인사평가 (직무 → 부서 → 사람) */}
+                    {isHr0001 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <Hr0001Screen />
+                      </div>
+                    )}
+
                     {/* [시스템 SYS_GLOBAL_ACCESS] 덕산 글로벌 포털 서비스 접근 권한 관리 */}
                     {(effCode === "SYS_GLOBAL_ACCESS" ||
                       effCode === "PGM_SYS_GLOBAL_ACCESS" ||
@@ -1234,6 +1246,7 @@ export function ErpWorkspace({
                     ].includes(effCode) &&
                       !isAnyStdCost &&
                       !isAnyIt &&
+                      !isHr0001 &&
                       !isAiMail0001 &&
                       !tab.path?.includes("global-access") &&
                       !tab.path?.includes("system-codes") &&

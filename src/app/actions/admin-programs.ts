@@ -7,6 +7,7 @@ import { ensureStdCostInfrastructure } from "@/app/actions/stdcost/stdcost-setup
 import { ensureItAssetInfrastructure } from "@/app/actions/it/it-setup";
 import { ensureGlobalAccessInfrastructure } from "@/app/actions/global-access";
 import { ensureAiMailInfrastructure } from "@/app/actions/common/ai-mail";
+import { ensureHrInfrastructure } from "@/lib/hr-schema";
 
 export type ProgramItem = {
   id: string;
@@ -91,6 +92,9 @@ export async function ensureBaseProgramInfrastructure(
 
     // IT팀 전용 통합 자산·인프라·문서 관리(it) 테이블, 메뉴 및 GRP_IT 권한 보장
     await ensureItAssetInfrastructure(dbKey);
+
+    // 직무조사 · 인사평가(HR_0001) 테이블, 메뉴, 인사 담당 그룹(GRP_HR) 보장 (실패해도 다른 메뉴는 계속 동작)
+    await ensureHrInfrastructure(dbKey).catch((err) => console.error("ensureHrInfrastructure failed:", err));
 
     // 글로벌 포털 서비스 접근 권한 테이블 및 관리 메뉴(SYS_GLOBAL_ACCESS) 보장
     await ensureGlobalAccessInfrastructure(dbKey);

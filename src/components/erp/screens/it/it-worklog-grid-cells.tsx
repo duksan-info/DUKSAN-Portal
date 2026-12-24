@@ -60,6 +60,8 @@ export function TextCell({
   onCommit: (text: string) => void;
 }) {
   const [local, setLocal] = useState<string | null>(null);
+  /** 칸에 들어온 때의 값. 쓰는 동안 새로 읽은 값이 와도, 고치지 않았으면 저장하지 않습니다. */
+  const start = useRef("");
   const cancelled = useRef(false);
   const Tag = wrap ? "textarea" : "input";
   return (
@@ -72,11 +74,12 @@ export function TextCell({
       placeholder={placeholder}
       onFocus={() => {
         cancelled.current = false;
+        start.current = editValue;
         setLocal(editValue);
       }}
       onChange={(e: ChangeEvent<CellElement>) => setLocal(wrap ? e.target.value.replace(/\n/g, " ") : e.target.value)}
       onBlur={() => {
-        if (local !== null && !cancelled.current && local !== editValue) onCommit(local);
+        if (local !== null && !cancelled.current && local !== start.current) onCommit(local);
         setLocal(null);
       }}
       onKeyDown={(e: KeyboardEvent<CellElement>) => {
@@ -113,6 +116,8 @@ export function ContentCell({
   onEnter,
 }: CommonCellProps & { value: string; restLines: number; onCommit: (text: string) => void }) {
   const [local, setLocal] = useState<string | null>(null);
+  /** 칸에 들어온 때의 값. 쓰는 동안 새로 읽은 값이 와도, 고치지 않았으면 저장하지 않습니다. */
+  const start = useRef("");
   const cancelled = useRef(false);
   const editing = local !== null;
   const lines = lineCount(local ?? value);
@@ -125,11 +130,12 @@ export function ContentCell({
       rows={editing ? Math.min(Math.max(lines, 3), 16) : Math.min(lines, restLines)}
       onFocus={() => {
         cancelled.current = false;
+        start.current = value;
         setLocal(value);
       }}
       onChange={(e) => setLocal(e.target.value)}
       onBlur={() => {
-        if (local !== null && !cancelled.current && local.trimEnd() !== value) onCommit(local);
+        if (local !== null && !cancelled.current && local.trimEnd() !== start.current.trimEnd()) onCommit(local);
         setLocal(null);
       }}
       onKeyDown={(e: KeyboardEvent<HTMLTextAreaElement>) => {
@@ -199,6 +205,7 @@ export function ComboCell({
   const [isOpen, setOpen] = useState(false);
   const [active, setActive] = useState(-1);
   const skipBlur = useRef(false);
+  const start = useRef("");
 
   const text = local ?? value;
   const cut = multiple ? text.lastIndexOf(",") + 1 : 0;
@@ -244,6 +251,7 @@ export function ComboCell({
       const head = text.slice(0, cut).trim();
       const next = head ? `${head} ${option.label}` : option.label;
       setLocal(next);
+      start.current = next;
       onCommit(next, option);
       return;
     }
@@ -254,7 +262,7 @@ export function ComboCell({
   };
 
   const commitTyped = () => {
-    if (local === null || local === value) return;
+    if (local === null || local === start.current) return;
     if (!strict) return onCommit(local, null);
     if (local.trim() === "") return onCommit("", null);
     const exact = getOptions(local.trim()).find((o) => o.label.replace(/\s/g, "") === local.replace(/\s/g, ""));
@@ -277,6 +285,7 @@ export function ComboCell({
         placeholder={placeholder}
         onFocus={(e) => {
           skipBlur.current = false;
+          start.current = value;
           setLocal(value);
           e.currentTarget.select();
         }}

@@ -14,13 +14,16 @@ import {
   isIsoDate,
   isWorkStatus,
   normalizeKey,
+  priorityLabel,
   rankCategoryCandidates,
   shiftIsoDate,
   WORK_BULK_MAX,
   WORK_CONTENT_MAX,
   WORK_MINUTES_MAX,
+  WORK_PRIORITIES,
   WORK_TITLE_MAX,
   type BulkResolvedRow,
+  type NewWorkTodo,
   type WorkCategoryDto,
   type WorkLogExportRow,
   type WorkPersonDto,
@@ -47,8 +50,11 @@ export type WorkTaskDto = {
   status: string;
   difficulty: number | null;
   followUpDate: string | null;
+  /** 일지가 아직 없으면 null */
   lastWorkDate: string | null;
   lastContent: string;
+  /** 처리예정으로 등록할 때 적은 내용 */
+  plan: string;
   requesters: WorkRequesterDto[];
 };
 
@@ -101,6 +107,23 @@ export type WorkLogPatch = {
   followUpDate?: string | null;
   requesters?: WorkRequesterDto[];
 };
+
+/** 처리예정 목록 한 행 */
+export type WorkTodoDto = WorkTaskDto & {
+  priority: number | null;
+  ownerUserId: string | null;
+  ownerName: string;
+  receivedDate: string | null;
+  closedDate: string | null;
+  logCount: number;
+  /** 처리예정으로 등록한 업무. false면 일지를 쓰다가 대기·보류가 되거나 후속일을 정한 업무입니다. */
+  isTodo: boolean;
+  canEdit: boolean;
+  canDelete: boolean;
+};
+
+/** 바뀐 칸만 담습니다. */
+export type WorkTodoPatch = Partial<NewWorkTodo>;
 
 export type WorkBoardDto = {
   team: {
@@ -162,6 +185,18 @@ function cleanDifficulty(value: unknown): number | null {
   return n;
 }
 
+/** 변경이력에는 비밀번호로 보이는 값을 남기지 않습니다. */
+function maskForHistory(text: string): string {
+  return findSecretKinds(text).length > 0 ? "(민감한 값이 있어 내용을 기록하지 않음)" : text;
+}
+
+/**
+ * 처리예정 탭에서 등록한 업무는 sourceRef가 '처리예정'으로 시작합니다. (엑셀 이관분은 뒤에 원본 위치를 붙입니다)
+ * 일지 없이도 목록에 보이는 업무를 이 값으로 가려냅니다.
+ */
+const TODO_SOURCE = "처리예정";
+const IS_TODO = Prisma.sql`T.sourceRef LIKE N'처리예정%'`;
+
 async function loadRequesters(db: Db, taskIds: number[]): Promise<Map<number, WorkRequesterDto[]>> {
   const map = new Map<number, WorkRequesterDto[]>();
   for (let i = 0; i < taskIds.length; i += 1000) {
@@ -211,13 +246,15 @@ export async function getWorkBoard(input: {
           followUpDate: string | null;
           lastWorkDate: string | null;
           lastContent: string | null;
+          planText: string | null;
         }>
       >`
         SELECT TOP 100
           T.taskId, T.title, T.categoryCode, T.status, T.difficulty,
           CONVERT(NVARCHAR(10), T.followUpDate, 23) AS followUpDate,
           CONVERT(NVARCHAR(10), L.workDate, 23) AS lastWorkDate,
-          LEFT(L.content, 2000) AS lastContent
+          LEFT(L.content, 2000) AS lastContent,
+          LEFT(T.actionPlan, 2000) AS planText
         FROM dbo.DuksanPortal_WorkTask T
         OUTER APPLY (
           SELECT TOP 1 W.workDate, W.content
@@ -227,7 +264,13 @@ export async function getWorkBoard(input: {
         ) L
         WHERE T.teamCode = ${team.teamCode}
           AND T.status <> N'완료'
-          AND (L.workDate IS NOT NULL OR T.sourceRef IS NOT NULL)
+          AND (
+            L.workDate IS NOT NULL
+            OR (
+              T.sourceRef IS NOT NULL
+              AND (ISNULL(T.priority, 0) <> 3 OR T.followUpDate <= CAST(${input.workDate} AS DATE))
+            )
+          )
           AND (
             T.ownerUserId = ${userId}
             OR EXISTS (
@@ -296,6 +339,7 @@ export async function getWorkBoard(input: {
           followUpDate: t.followUpDate,
           lastWorkDate: t.lastWorkDate,
           lastContent: t.lastContent ?? "",
+          plan: t.planText ?? "",
           requesters: requesters.get(Number(t.taskId)) ?? [],
         })),
         logs: logRows.map((l) => ({
@@ -462,21 +506,24 @@ export async function getWorkSuggestions(input: {
           followUpDate: string | null;
           lastWorkDate: string | null;
           lastContent: string | null;
+          planText: string | null;
         }>
       >`
         SELECT TOP 600
           T.taskId, T.title, T.categoryCode, T.status, T.difficulty,
           CONVERT(NVARCHAR(10), T.followUpDate, 23) AS followUpDate,
           CONVERT(NVARCHAR(10), L.workDate, 23) AS lastWorkDate,
-          LEFT(L.content, 300) AS lastContent
+          LEFT(L.content, 300) AS lastContent,
+          LEFT(T.actionPlan, 2000) AS planText
         FROM dbo.DuksanPortal_WorkTask T
-        CROSS APPLY (
+        OUTER APPLY (
           SELECT TOP 1 W.workDate, W.content
           FROM dbo.DuksanPortal_WorkLog W
           WHERE W.taskId = T.taskId AND W.isDeleted = 0
           ORDER BY W.workDate DESC, W.logId DESC
         ) L
         WHERE T.teamCode = ${team.teamCode}
+          AND (L.workDate IS NOT NULL OR (${IS_TODO} AND T.status <> N'완료'))
         ORDER BY T.taskId DESC
       `,
       db.$queryRaw<Array<{ categoryCode: string }>>`
@@ -505,13 +552,14 @@ export async function getWorkSuggestions(input: {
         followUpDate: t.followUpDate,
         lastWorkDate: t.lastWorkDate,
         lastContent: t.lastContent ?? "",
+        plan: t.planText ?? "",
         requesters: requesters.get(Number(t.taskId)) ?? [],
       })),
       categoryCodes: rankCategoryCandidates({
         text: `${title} ${content}`,
         history: history
           .filter((h) => h.categoryCode)
-          .map((h) => ({ text: `${h.title} ${h.lastContent ?? ""}`, code: h.categoryCode as string })),
+          .map((h) => ({ text: `${h.title} ${h.lastContent ?? h.planText?.slice(0, 300) ?? ""}`, code: h.categoryCode as string })),
         recentCodes: [...new Set(recent.map((r) => r.categoryCode))],
         categories,
       }),
@@ -672,7 +720,8 @@ async function insertLogs(tx: Tx, taskId: number, c: CleanLogInput, userId: stri
   return workers.length;
 }
 
-type TaskPatch = Pick<WorkLogPatch, "title" | "categoryCode" | "status" | "difficulty" | "followUpDate" | "requesters">;
+type TaskPatch = Pick<WorkLogPatch, "title" | "categoryCode" | "status" | "difficulty" | "followUpDate" | "requesters"> &
+  Pick<WorkTodoPatch, "plan" | "priority" | "ownerUserId" | "receivedDate">;
 
 /** 넘겨받은 항목 가운데 실제로 달라진 업무 정보만 반영하고 변경이력을 남깁니다. */
 async function applyTaskChanges(
@@ -681,12 +730,24 @@ async function applyTaskChanges(
   teamCode: string,
   patch: TaskPatch,
   workDate: string,
-  actor: string
+  actor: string,
+  reason = "업무일지에서 업무 정보 변경"
 ) {
   const rows = await tx.$queryRaw<
-    Array<{ title: string; categoryCode: string | null; status: string; difficulty: number | null; followUpDate: string | null }>
+    Array<{
+      title: string;
+      categoryCode: string | null;
+      status: string;
+      difficulty: number | null;
+      followUpDate: string | null;
+      planText: string | null;
+      priority: number | null;
+      ownerUserId: string | null;
+      receivedDate: string | null;
+    }>
   >`
-    SELECT title, categoryCode, status, difficulty, CONVERT(NVARCHAR(10), followUpDate, 23) AS followUpDate
+    SELECT title, categoryCode, status, difficulty, CONVERT(NVARCHAR(10), followUpDate, 23) AS followUpDate,
+           actionPlan AS planText, priority, ownerUserId, CONVERT(NVARCHAR(10), receivedDate, 23) AS receivedDate
     FROM dbo.DuksanPortal_WorkTask WITH (UPDLOCK)
     WHERE taskId = ${taskId} AND teamCode = ${teamCode}
   `;
@@ -695,12 +756,17 @@ async function applyTaskChanges(
 
   const status = patch.status ?? prev.status;
   const prevDiff = prev.difficulty === null ? null : Number(prev.difficulty);
+  const prevPriority = prev.priority === null ? null : Number(prev.priority);
   const next = {
     title: patch.title ?? prev.title,
     categoryCode: patch.categoryCode === undefined ? prev.categoryCode : patch.categoryCode,
     status,
     difficulty: patch.difficulty === undefined ? prevDiff : patch.difficulty,
     followUpDate: status === "완료" ? null : patch.followUpDate === undefined ? prev.followUpDate : patch.followUpDate,
+    plan: patch.plan ?? prev.planText ?? "",
+    priority: patch.priority === undefined ? prevPriority : patch.priority,
+    ownerUserId: patch.ownerUserId === undefined ? prev.ownerUserId : patch.ownerUserId,
+    receivedDate: patch.receivedDate === undefined ? prev.receivedDate : patch.receivedDate,
   };
 
   const changes: Array<[label: string, before: string, after: string]> = [];
@@ -709,6 +775,12 @@ async function applyTaskChanges(
   if (prev.status !== next.status) changes.push(["상태", prev.status, next.status]);
   if ((prevDiff ?? "") !== (next.difficulty ?? "")) changes.push(["난이도", String(prevDiff ?? ""), String(next.difficulty ?? "")]);
   if ((prev.followUpDate ?? "") !== (next.followUpDate ?? "")) changes.push(["후속일", prev.followUpDate ?? "", next.followUpDate ?? ""]);
+  if (prevPriority !== next.priority) changes.push(["우선순위", priorityLabel(prevPriority), priorityLabel(next.priority)]);
+  if ((prev.ownerUserId ?? "") !== (next.ownerUserId ?? "")) changes.push(["담당", prev.ownerUserId ?? "미정", next.ownerUserId ?? "미정"]);
+  if ((prev.receivedDate ?? "") !== (next.receivedDate ?? "")) changes.push(["발생일", prev.receivedDate ?? "", next.receivedDate ?? ""]);
+  if ((prev.planText ?? "") !== next.plan) {
+    changes.push(["처리예정 내용", maskForHistory(prev.planText ?? "").slice(0, 300), maskForHistory(next.plan).slice(0, 300)]);
+  }
 
   if (patch.requesters !== undefined) {
     const prevReq = await tx.$queryRaw<
@@ -734,6 +806,10 @@ async function applyTaskChanges(
         difficulty = ${next.difficulty},
         followUpDate = CAST(${next.followUpDate} AS DATE),
         closedDate = CASE WHEN ${next.status} = N'완료' THEN COALESCE(closedDate, CAST(${closedDate} AS DATE)) ELSE NULL END,
+        actionPlan = ${next.plan || null},
+        priority = ${next.priority},
+        ownerUserId = ${next.ownerUserId},
+        receivedDate = CAST(${next.receivedDate} AS DATE),
         updatedBy = ${actor},
         updatedAt = GETDATE()
     WHERE taskId = ${taskId}
@@ -744,7 +820,7 @@ async function applyTaskChanges(
     before: changes.map((x) => `${x[0]}=${x[1]}`).join(" | "),
     after: changes.map((x) => `${x[0]}=${x[2]}`).join(" | "),
     actor,
-    reason: "업무일지에서 업무 정보 변경",
+    reason,
   });
 }
 
@@ -790,6 +866,11 @@ export async function saveWorkLog(input: SaveWorkLogInput): Promise<WorkLogResul
             c.workDate,
             actor
           );
+          // 담당이 정해지지 않은 처리예정 업무는 일지를 쓴 사람이 맡습니다.
+          await tx.$executeRaw`
+            UPDATE dbo.DuksanPortal_WorkTask SET ownerUserId = ${userId}
+            WHERE taskId = ${taskId} AND ownerUserId IS NULL
+          `;
         }
         return { taskId, count: await insertLogs(tx, taskId, c, userId, actor) };
       },
@@ -913,13 +994,11 @@ export async function patchWorkLog(input: {
             WHERE logId = ${logId}
           `;
           currentRev += 1;
-          const forLog = (text: string) =>
-            findSecretKinds(text).length > 0 ? "(민감한 값이 있어 내용을 기록하지 않음)" : text;
           await writeChangeLog(tx, {
             targetId: `일지 ${logId}`,
             fieldName: "일지 수정",
-            before: `${prev.workDate} | ${prev.workMinutes ?? "-"}분 | ${forLog(prev.content)}`,
-            after: `${next.workDate} | ${next.workMinutes ?? "-"}분 | ${forLog(next.content)}`,
+            before: `${prev.workDate} | ${prev.workMinutes ?? "-"}분 | ${maskForHistory(prev.content)}`,
+            after: `${next.workDate} | ${next.workMinutes ?? "-"}분 | ${maskForHistory(next.content)}`,
             actor,
             reason: "본인 일지 수정",
           });
@@ -1019,7 +1098,7 @@ export async function completeWorkTask(input: { taskId: number; closedDate: stri
 
 /**
  * 엑셀에서 붙여넣은 본인 일지를 한꺼번에 저장합니다.
- * - 제목이 같은 행은 한 업무로 묶고, 내가 쓰던 진행 중 업무와 제목이 같으면 거기에 이어 붙입니다.
+ * - 제목이 같은 행은 한 업무로 묶고, 내가 쓰던 진행 중 업무나 내 처리예정과 제목이 같으면 거기에 이어 붙입니다.
  * - 같은 날짜·제목·내용이 이미 있으면 건너뜁니다. 한 건이라도 실패하면 전부 되돌립니다.
  */
 export async function bulkSaveWorkLogs(input: {
@@ -1069,9 +1148,12 @@ export async function bulkSaveWorkLogs(input: {
           SELECT T.taskId, T.title
           FROM dbo.DuksanPortal_WorkTask T
           WHERE T.teamCode = ${team.teamCode} AND T.status <> N'완료'
-            AND EXISTS (
-              SELECT 1 FROM dbo.DuksanPortal_WorkLog M
-              WHERE M.taskId = T.taskId AND M.workerUserId = ${userId} AND M.isDeleted = 0
+            AND (
+              EXISTS (
+                SELECT 1 FROM dbo.DuksanPortal_WorkLog M
+                WHERE M.taskId = T.taskId AND M.workerUserId = ${userId} AND M.isDeleted = 0
+              )
+              OR (${IS_TODO} AND T.ownerUserId = ${userId})
             )
           ORDER BY T.taskId ASC
         `;
@@ -1114,6 +1196,332 @@ export async function bulkSaveWorkLogs(input: {
     return { success: true, ...result };
   } catch (err) {
     return toFailure(err, "일괄 저장");
+  }
+}
+
+// ============================================================================
+// 처리예정
+// ============================================================================
+
+const TODO_ROW_LIMIT = 500;
+
+/**
+ * 부서의 끝나지 않은 업무 목록. 담당이 누구든 모두 보입니다.
+ * - open: 처리예정으로 등록했거나, 대기·보류이거나, 후속일을 정한 업무
+ * - all: 위에 더해 일지를 쓰며 진행 중인 업무까지
+ * - done: 최근 30일 안에 끝낸 처리예정 업무
+ */
+export async function getWorkTodos(input: {
+  view: "open" | "all" | "done";
+  today: string;
+}): Promise<WorkLogResult<{ rows: WorkTodoDto[]; truncated: boolean }>> {
+  try {
+    if (!isIsoDate(input?.today)) throw new WorkLogInputError("날짜를 확인해 주세요.");
+    const { db, userId, actor, team } = await resolveWorkTeamContext();
+    const filter =
+      input.view === "done"
+        ? Prisma.sql`T.status = N'완료' AND ${IS_TODO} AND T.closedDate >= CAST(${shiftIsoDate(input.today, -30)} AS DATE)`
+        : input.view === "all"
+          ? Prisma.sql`T.status <> N'완료' AND (L.workDate IS NOT NULL OR ${IS_TODO})`
+          : Prisma.sql`T.status <> N'완료' AND (
+              ${IS_TODO}
+              OR (L.workDate IS NOT NULL AND (T.status <> N'진행' OR T.followUpDate IS NOT NULL))
+            )`;
+    const [members, found] = await Promise.all([
+      loadTeamMembers(db, team),
+      // TOP은 TODO_ROW_LIMIT보다 하나 많아야 합니다(넘쳤는지 확인용).
+      db.$queryRaw<
+        Array<{
+          taskId: bigint | number;
+          title: string;
+          planText: string | null;
+          categoryCode: string | null;
+          status: string;
+          priority: number | null;
+          difficulty: number | null;
+          ownerUserId: string | null;
+          receivedDate: string | null;
+          followUpDate: string | null;
+          closedDate: string | null;
+          createdBy: string | null;
+          isTodo: number;
+          lastWorkDate: string | null;
+          lastContent: string | null;
+          logCount: number | null;
+          myLogCount: number | null;
+        }>
+      >`
+        SELECT TOP 501
+          T.taskId, T.title, T.actionPlan AS planText, T.categoryCode, T.status, T.priority, T.difficulty, T.ownerUserId,
+          CONVERT(NVARCHAR(10), T.receivedDate, 23) AS receivedDate,
+          CONVERT(NVARCHAR(10), T.followUpDate, 23) AS followUpDate,
+          CONVERT(NVARCHAR(10), T.closedDate, 23) AS closedDate,
+          T.createdBy,
+          CASE WHEN ${IS_TODO} THEN 1 ELSE 0 END AS isTodo,
+          CONVERT(NVARCHAR(10), L.workDate, 23) AS lastWorkDate,
+          LEFT(L.content, 2000) AS lastContent,
+          N.logCount, N.myLogCount
+        FROM dbo.DuksanPortal_WorkTask T
+        OUTER APPLY (
+          SELECT TOP 1 W.workDate, W.content
+          FROM dbo.DuksanPortal_WorkLog W
+          WHERE W.taskId = T.taskId AND W.isDeleted = 0
+          ORDER BY W.workDate DESC, W.logId DESC
+        ) L
+        OUTER APPLY (
+          SELECT COUNT(*) AS logCount, SUM(CASE WHEN W.workerUserId = ${userId} THEN 1 ELSE 0 END) AS myLogCount
+          FROM dbo.DuksanPortal_WorkLog W
+          WHERE W.taskId = T.taskId AND W.isDeleted = 0
+        ) N
+        WHERE T.teamCode = ${team.teamCode} AND ${filter}
+        ORDER BY CASE WHEN T.priority = 3 THEN 1 ELSE 0 END ASC, T.taskId DESC
+      `,
+    ]);
+    const tasks = found.slice(0, TODO_ROW_LIMIT);
+    const requesters = await loadRequesters(
+      db,
+      tasks.map((t) => Number(t.taskId))
+    );
+    const nameById = new Map(members.map((m) => [m.userId.toLowerCase(), m.name]));
+    return {
+      success: true,
+      truncated: found.length > TODO_ROW_LIMIT,
+      rows: tasks.map((t) => {
+        const owner = t.ownerUserId?.trim() || null;
+        const isMine = owner !== null && sameUser(owner, userId);
+        const isTodo = Number(t.isTodo) === 1;
+        const logCount = Number(t.logCount ?? 0);
+        return {
+          taskId: Number(t.taskId),
+          title: t.title,
+          plan: t.planText ?? "",
+          categoryCode: t.categoryCode,
+          status: t.status,
+          priority: t.priority === null ? null : Number(t.priority),
+          difficulty: t.difficulty === null ? null : Number(t.difficulty),
+          ownerUserId: owner,
+          ownerName: owner ? (nameById.get(owner.toLowerCase()) ?? owner) : "",
+          receivedDate: t.receivedDate,
+          followUpDate: t.followUpDate,
+          closedDate: t.closedDate,
+          lastWorkDate: t.lastWorkDate,
+          lastContent: t.lastContent ?? "",
+          logCount,
+          isTodo,
+          requesters: requesters.get(Number(t.taskId)) ?? [],
+          canEdit: isTodo || owner === null || isMine || Number(t.myLogCount ?? 0) > 0,
+          canDelete: isTodo && logCount === 0 && (owner === null || isMine || t.createdBy === actor),
+        };
+      }),
+    };
+  } catch (err) {
+    return toFailure(err, "처리예정 조회");
+  }
+}
+
+/** 넘겨받은 항목만 검사하고 정리합니다. 등록과 칸 수정에 함께 씁니다. */
+function cleanTodo(
+  raw: WorkTodoPatch,
+  ref: { categoryCodes: ReadonlySet<string>; members: readonly WorkPersonDto[]; teamName: string }
+): WorkTodoPatch {
+  const p: WorkTodoPatch = {};
+  const cleanDate = (value: string | null, label: string) => {
+    if (value && !isIsoDate(value)) throw new WorkLogInputError(`${label}을 확인해 주세요.`);
+    return value || null;
+  };
+  if (raw.title !== undefined) {
+    p.title = String(raw.title ?? "").replace(/\s*\n\s*/g, " ").trim();
+    if (!p.title) throw new WorkLogInputError("제목은 비울 수 없습니다.");
+    if (p.title.length > WORK_TITLE_MAX) throw new WorkLogInputError(`제목은 ${WORK_TITLE_MAX}자까지 쓸 수 있습니다.`);
+  }
+  if (raw.plan !== undefined) {
+    p.plan = String(raw.plan ?? "").replace(/\r\n?/g, "\n").trimEnd();
+    if (p.plan.length > WORK_CONTENT_MAX) throw new WorkLogInputError("내용이 너무 깁니다.");
+  }
+  if (raw.categoryCode !== undefined) {
+    p.categoryCode = raw.categoryCode || null;
+    if (p.categoryCode && !ref.categoryCodes.has(p.categoryCode)) {
+      throw new WorkLogInputError("구분이 기준표에 없습니다. 다시 골라 주세요.");
+    }
+  }
+  if (raw.status !== undefined) {
+    if (!isWorkStatus(raw.status)) throw new WorkLogInputError("상태를 확인해 주세요.");
+    p.status = raw.status;
+  }
+  if (raw.priority !== undefined) {
+    if (raw.priority !== null && !WORK_PRIORITIES.some((x) => x.level === raw.priority)) {
+      throw new WorkLogInputError("우선순위는 긴급, 중기, 장기 가운데 골라 주세요.");
+    }
+    p.priority = raw.priority;
+  }
+  if (raw.difficulty !== undefined) p.difficulty = cleanDifficulty(raw.difficulty);
+  if (raw.ownerUserId !== undefined) {
+    const owner = raw.ownerUserId ? ref.members.find((m) => sameUser(m.userId, String(raw.ownerUserId))) : null;
+    if (raw.ownerUserId && !owner) throw new WorkLogInputError(`담당은 ${ref.teamName} 구성원만 고를 수 있습니다.`);
+    p.ownerUserId = owner?.userId ?? null;
+  }
+  if (raw.receivedDate !== undefined) p.receivedDate = cleanDate(raw.receivedDate, "발생일");
+  if (raw.followUpDate !== undefined) p.followUpDate = cleanDate(raw.followUpDate, "후속일");
+  if (raw.requesters !== undefined) p.requesters = cleanRequesters(raw.requesters);
+  return p;
+}
+
+async function loadTodoRef(db: Db, team: Awaited<ReturnType<typeof resolveWorkTeamContext>>["team"]) {
+  const [members, categories] = await Promise.all([loadTeamMembers(db, team), loadTeamCategories(db, team.categoryMajorCode)]);
+  return { members, teamName: team.teamName, categoryCodes: new Set(categories.map((x) => x.code)) };
+}
+
+function rejectSecrets(texts: Array<string | undefined>, allowSecret: boolean | undefined) {
+  const kinds = findSecretKinds(...texts);
+  if (kinds.length > 0 && allowSecret !== true) {
+    throw new WorkLogInputError(`${kinds.join(", ")}로 보이는 값이 있습니다.`, "SECRET");
+  }
+}
+
+/** 일지 없이 할 일만 등록합니다. 제목과 내용이 같은 미완료 업무가 이미 있으면 건너뜁니다. */
+export async function createWorkTodos(input: {
+  rows: NewWorkTodo[];
+  allowSecret?: boolean;
+}): Promise<WorkLogResult<{ created: number; skipped: number }>> {
+  try {
+    const rows = Array.isArray(input?.rows) ? input.rows : [];
+    if (rows.length === 0) throw new WorkLogInputError("등록할 내용이 없습니다.");
+    if (rows.length > WORK_BULK_MAX) throw new WorkLogInputError(`한 번에 ${WORK_BULK_MAX}건까지 등록할 수 있습니다.`);
+    const { db, actor, team } = await resolveWorkTeamContext();
+    const ref = await loadTodoRef(db, team);
+    const cleaned = rows.map((r, i) => {
+      try {
+        const c = cleanTodo({ ...r, title: r?.title ?? "" }, ref);
+        if (c.status === "완료") throw new WorkLogInputError("이미 끝낸 일은 업무일지에 적어 주세요.");
+        rejectSecrets([c.title, c.plan], input.allowSecret);
+        return c;
+      } catch (err) {
+        if (err instanceof WorkLogInputError && rows.length > 1) throw new WorkLogInputError(`${i + 1}번째: ${err.message}`, err.code);
+        throw err;
+      }
+    });
+    const keyOf = (title: string, plan: string) => `${normalizeKey(title)}|${normalizeKey(plan)}`;
+
+    const result = await db.$transaction(
+      async (tx) => {
+        const open = await tx.$queryRaw<Array<{ title: string; planText: string | null }>>`
+          SELECT T.title, T.actionPlan AS planText
+          FROM dbo.DuksanPortal_WorkTask T
+          WHERE T.teamCode = ${team.teamCode} AND T.status <> N'완료' AND ${IS_TODO}
+        `;
+        const seen = new Set(open.map((t) => keyOf(t.title, t.planText ?? "")));
+        let created = 0;
+        for (const c of cleaned) {
+          const key = keyOf(c.title ?? "", c.plan ?? "");
+          if (seen.has(key)) continue;
+          seen.add(key);
+          const inserted = await tx.$queryRaw<Array<{ taskId: bigint | number }>>`
+            INSERT INTO dbo.DuksanPortal_WorkTask
+              (teamCode, title, categoryCode, status, priority, difficulty, actionPlan, ownerUserId,
+               receivedDate, followUpDate, sourceRef, createdBy, updatedBy)
+            OUTPUT INSERTED.taskId
+            VALUES
+              (${team.teamCode}, ${c.title}, ${c.categoryCode ?? null}, ${c.status ?? "대기"}, ${c.priority ?? null},
+               ${c.difficulty ?? null}, ${c.plan || null}, ${c.ownerUserId ?? null},
+               CAST(${c.receivedDate ?? null} AS DATE), CAST(${c.followUpDate ?? null} AS DATE), ${TODO_SOURCE}, ${actor}, ${actor})
+          `;
+          const taskId = Number(inserted[0]?.taskId);
+          if (!Number.isSafeInteger(taskId)) throw new Error("업무 번호를 받지 못했습니다.");
+          if (c.requesters && c.requesters.length > 0) await replaceRequesters(tx, taskId, c.requesters);
+          created += 1;
+        }
+        return { created, skipped: cleaned.length - created };
+      },
+      { maxWait: 10_000, timeout: 120_000 }
+    );
+    return { success: true, ...result };
+  } catch (err) {
+    return toFailure(err, "처리예정 등록");
+  }
+}
+
+/**
+ * 처리예정 목록에서 바뀐 칸만 저장합니다.
+ * - 처리예정으로 등록한 업무는 부서원 누구나, 그 밖의 업무는 담당자와 일지를 쓴 사람만 고칠 수 있습니다.
+ * - 내용은 여러 줄이라 다른 사람이 먼저 고쳤으면(basePlan과 다르면) 덮어쓰지 않습니다.
+ */
+export async function patchWorkTodo(input: {
+  taskId: number;
+  patch: WorkTodoPatch;
+  basePlan: string;
+  today: string;
+  allowSecret?: boolean;
+}): Promise<WorkLogResult<{ taskId: number }>> {
+  try {
+    const { db, userId, actor, team } = await resolveWorkTeamContext();
+    const taskId = Number(input?.taskId);
+    if (!Number.isSafeInteger(taskId) || !isIsoDate(input.today)) throw new WorkLogInputError("업무를 다시 골라 주세요.");
+    const patch = cleanTodo(input.patch ?? {}, await loadTodoRef(db, team));
+    rejectSecrets([patch.title, patch.plan], input.allowSecret);
+
+    await db.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ planText: string | null }>>`
+          SELECT T.actionPlan AS planText
+          FROM dbo.DuksanPortal_WorkTask T WITH (UPDLOCK)
+          WHERE T.taskId = ${taskId} AND T.teamCode = ${team.teamCode}
+            AND (
+              ${IS_TODO}
+              OR T.ownerUserId IS NULL
+              OR T.ownerUserId = ${userId}
+              OR EXISTS (
+                SELECT 1 FROM dbo.DuksanPortal_WorkLog M
+                WHERE M.taskId = T.taskId AND M.workerUserId = ${userId} AND M.isDeleted = 0
+              )
+            )
+        `;
+        if (!rows[0]) throw new WorkLogInputError("고칠 수 없는 업무입니다. 담당자이거나 일지를 쓴 업무인지 확인해 주세요.");
+        if (patch.plan !== undefined && (rows[0].planText ?? "") !== input.basePlan) {
+          throw new WorkLogInputError("다른 사람이 먼저 고친 내용입니다. 새로고침한 뒤 다시 고쳐 주세요.", "CONFLICT");
+        }
+        await applyTaskChanges(tx, taskId, team.teamCode, patch, input.today, actor, "처리예정 목록에서 변경");
+      },
+      { maxWait: 10_000, timeout: 20_000 }
+    );
+    return { success: true, taskId };
+  } catch (err) {
+    return toFailure(err, "처리예정 수정");
+  }
+}
+
+/** 잘못 등록한 처리예정을 지웁니다. 일지가 한 번이라도 붙은 업무는 지우지 않습니다. */
+export async function deleteWorkTodo(input: { taskId: number }): Promise<WorkLogResult<{ taskId: number }>> {
+  try {
+    const { db, userId, actor, team } = await resolveWorkTeamContext();
+    const taskId = Number(input?.taskId);
+    if (!Number.isSafeInteger(taskId)) throw new WorkLogInputError("업무를 다시 골라 주세요.");
+    await db.$transaction(
+      async (tx) => {
+        const rows = await tx.$queryRaw<Array<{ title: string; planText: string | null }>>`
+          SELECT T.title, T.actionPlan AS planText
+          FROM dbo.DuksanPortal_WorkTask T WITH (UPDLOCK)
+          WHERE T.taskId = ${taskId} AND T.teamCode = ${team.teamCode} AND ${IS_TODO}
+            AND (T.ownerUserId IS NULL OR T.ownerUserId = ${userId} OR T.createdBy = ${actor})
+            AND NOT EXISTS (SELECT 1 FROM dbo.DuksanPortal_WorkLog W WHERE W.taskId = T.taskId)
+        `;
+        if (!rows[0]) {
+          throw new WorkLogInputError("지울 수 없는 업무입니다. 일지를 쓴 업무는 상태를 완료로 바꿔 주세요.");
+        }
+        await tx.$executeRaw`DELETE FROM dbo.DuksanPortal_WorkTask WHERE taskId = ${taskId}`;
+        await writeChangeLog(tx, {
+          targetId: `업무 ${taskId}`,
+          fieldName: "처리예정 삭제",
+          before: maskForHistory(`${rows[0].title} | ${rows[0].planText ?? ""}`),
+          after: null,
+          actor,
+          reason: "처리예정 목록에서 삭제",
+        });
+      },
+      { maxWait: 10_000, timeout: 20_000 }
+    );
+    return { success: true, taskId };
+  } catch (err) {
+    return toFailure(err, "처리예정 삭제");
   }
 }
 
@@ -1189,5 +1597,55 @@ export async function getWorkLogExport(input: {
     };
   } catch (err) {
     return toFailure(err, "내보내기");
+  }
+}
+
+// ============================================================================
+// 부서 업무 구분 추가
+// ============================================================================
+
+/** 자기 부서의 업무 구분(분야 · 구분)을 추가합니다. 관리자 콘솔의 시스템 정의 코드에 저장됩니다. */
+export async function addTeamWorkCategory(input: {
+  unitWork: string;
+  categoryName: string;
+  remark?: string;
+}): Promise<WorkLogResult<{ category: WorkCategoryDto }>> {
+  try {
+    const { db, team } = await resolveWorkTeamContext();
+    const unitWork = String(input?.unitWork ?? "").trim().slice(0, 60);
+    const categoryName = String(input?.categoryName ?? "").trim().slice(0, 100);
+    const remark = String(input?.remark ?? "").trim().slice(0, 300);
+    if (!unitWork || !categoryName) return { success: false, error: "분야와 구분 이름을 모두 적어 주세요." };
+
+    const existing = await loadTeamCategories(db, team.categoryMajorCode);
+    const same = existing.find((c) => normalizeKey(c.group) === normalizeKey(unitWork) && normalizeKey(c.name) === normalizeKey(categoryName));
+    if (same) {
+      if (same.isActive === false) {
+        await db.sysCodeMinor.update({
+          where: { majorCode_minorCode: { majorCode: team.categoryMajorCode, minorCode: same.code } },
+          data: { isActive: true, remark: remark || same.remark || null },
+        });
+      }
+      return { success: true, category: { ...same, isActive: true } };
+    }
+
+    const sortOrder = existing.length + 1;
+    const prefix = team.categoryMajorCode === "WORKLOG" ? "WL" : `${team.categoryMajorCode}_`;
+    const minorCode = `${prefix}${String(sortOrder).padStart(3, "0")}_${Date.now().toString(36).slice(-3).toUpperCase()}`.slice(0, 30);
+    await db.sysCodeMinor.create({
+      data: {
+        id: `syscode_${team.categoryMajorCode}_${minorCode}`.slice(0, 80),
+        majorCode: team.categoryMajorCode,
+        minorCode,
+        minorName: categoryName,
+        sortOrder,
+        dictName: unitWork,
+        remark: remark || null,
+        isActive: true,
+      },
+    });
+    return { success: true, category: { code: minorCode, group: unitWork, name: categoryName, remark, isActive: true } };
+  } catch (err) {
+    return toFailure(err, "업무 구분 추가");
   }
 }

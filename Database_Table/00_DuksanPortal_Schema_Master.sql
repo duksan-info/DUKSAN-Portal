@@ -1319,74 +1319,215 @@ PRINT N'[TABLE] 업무일지(IT_0006) 테이블 3종 확인/생성 완료';
 GO
 
 /* ==============================================================================
-   29. [전사 범용 직무조사표 (직무기술서 + 직무명세서 · 인사평가 실적 연계) 테이블 2종]
-   - 인사팀 직무조사표 양식(Ⅰ~Ⅴ장) 및 실제 업무일지(WorkLog) 직무량·업무비중(100%) 비교 지원
+   29. [인사 직무조사 · 인사평가 (HR_0001) 테이블 9종]
+   - 직무(HR_Job, HR_JobTask) → 부서(HR_JobDept) → 사람(HR_JobAssign) → 연도별 조사표(HR_JobSurvey, HR_JobSurveyDuty)
+   - 인사평가(HR_EvalPlan, HR_Evaluation)와 변경 이력(HR_ChangeLog)
    ============================================================================== */
 
-IF OBJECT_ID(N'dbo.DuksanPortal_JobSurvey', N'U') IS NULL
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_Job', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.DuksanPortal_JobSurvey (
+    CREATE TABLE dbo.DuksanPortal_HR_Job (
+        [jobId]        BIGINT IDENTITY(1,1) NOT NULL,
+        [jobGroup]     NVARCHAR(60)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Group DEFAULT (N''),
+        [jobName]      NVARCHAR(100)  NOT NULL,
+        [status]       NVARCHAR(10)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Status DEFAULT (N'초안'),
+        [overview]     NVARCHAR(MAX)  NULL,
+        [purposesJson] NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Purposes DEFAULT (N'[]'),
+        [specJson]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Spec DEFAULT (N'{}'),
+        [revNo]        INT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Rev DEFAULT (1),
+        [createdBy]    NVARCHAR(100)  NULL,
+        [updatedBy]    NVARCHAR(100)  NULL,
+        [createdAt]    DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Created DEFAULT (GETDATE()),
+        [updatedAt]    DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Job_Updated DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_Job PRIMARY KEY CLUSTERED ([jobId] ASC),
+        CONSTRAINT UQ_DuksanPortal_HR_Job_Name UNIQUE ([jobName] ASC)
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_JobTask', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_JobTask (
+        [taskId]      BIGINT IDENTITY(1,1) NOT NULL,
+        [jobId]       BIGINT         NOT NULL,
+        [sortOrder]   INT            NOT NULL,
+        [unitWork]    NVARCHAR(120)  NOT NULL,
+        [processDesc] NVARCHAR(500)  NOT NULL,
+        [difficulty]  TINYINT        NOT NULL,
+        [proficiency] TINYINT        NOT NULL,
+        CONSTRAINT PK_DuksanPortal_HR_JobTask PRIMARY KEY CLUSTERED ([taskId] ASC),
+        CONSTRAINT FK_DuksanPortal_HR_JobTask_Job FOREIGN KEY ([jobId])
+            REFERENCES dbo.DuksanPortal_HR_Job ([jobId]) ON DELETE CASCADE
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_HR_JobTask_Job ON dbo.DuksanPortal_HR_JobTask ([jobId] ASC, [sortOrder] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_JobDept', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_JobDept (
+        [jobDeptId] BIGINT IDENTITY(1,1) NOT NULL,
+        [jobId]     BIGINT         NOT NULL,
+        [deptSeq]   INT            NOT NULL,
+        [deptName]  NVARCHAR(100)  NOT NULL,
+        [headcount] DECIMAL(6,1)   NULL,
+        [createdBy] NVARCHAR(100)  NULL,
+        [createdAt] DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobDept_Created DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_JobDept PRIMARY KEY CLUSTERED ([jobDeptId] ASC),
+        CONSTRAINT UQ_DuksanPortal_HR_JobDept UNIQUE ([jobId] ASC, [deptSeq] ASC),
+        CONSTRAINT FK_DuksanPortal_HR_JobDept_Job FOREIGN KEY ([jobId])
+            REFERENCES dbo.DuksanPortal_HR_Job ([jobId])
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_JobAssign', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_JobAssign (
+        [assignId]        BIGINT IDENTITY(1,1) NOT NULL,
+        [jobDeptId]       BIGINT         NOT NULL,
+        [userId]          NVARCHAR(100)  NOT NULL,
+        [reviewer1UserId] NVARCHAR(100)  NULL,
+        [reviewer2UserId] NVARCHAR(100)  NULL,
+        [isActive]        BIT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobAssign_Active DEFAULT (1),
+        [createdBy]       NVARCHAR(100)  NULL,
+        [updatedBy]       NVARCHAR(100)  NULL,
+        [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobAssign_Created DEFAULT (GETDATE()),
+        [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobAssign_Updated DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_JobAssign PRIMARY KEY CLUSTERED ([assignId] ASC),
+        CONSTRAINT UQ_DuksanPortal_HR_JobAssign UNIQUE ([jobDeptId] ASC, [userId] ASC),
+        CONSTRAINT FK_DuksanPortal_HR_JobAssign_Dept FOREIGN KEY ([jobDeptId])
+            REFERENCES dbo.DuksanPortal_HR_JobDept ([jobDeptId])
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_HR_JobAssign_User ON dbo.DuksanPortal_HR_JobAssign ([userId] ASC, [isActive] ASC);
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_JobSurvey', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_JobSurvey (
         [surveyId]         BIGINT IDENTITY(1,1) NOT NULL,
-        [userId]           NVARCHAR(100)  NOT NULL,
-        [surveyYear]       INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Year DEFAULT (YEAR(GETDATE())),
-        [teamCode]         NVARCHAR(30)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Team DEFAULT (N'IT'),
-        [deptName]         NVARCHAR(100)  NOT NULL,
-        [jobTitle]         NVARCHAR(150)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Title DEFAULT (N''),
+        [assignId]         BIGINT         NOT NULL,
+        [surveyYear]       INT            NOT NULL,
+        [status]           NVARCHAR(10)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Status DEFAULT (N'작성중'),
         [positionName]     NVARCHAR(60)   NULL,
         [supervisorName]   NVARCHAR(150)  NULL,
         [subordinateNames] NVARCHAR(300)  NULL,
-        [reviewer1Name]    NVARCHAR(100)  NULL,
-        [reviewer2Name]    NVARCHAR(100)  NULL,
-        [status]           NVARCHAR(20)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Status DEFAULT (N'작성중'),
-        [jobOverview]      NVARCHAR(MAX)  NULL,
-        [purposesJson]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Purposes DEFAULT (N'[]'),
-        [specJson]         NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_Spec DEFAULT (N'{}'),
-        [revNo]            INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_RevNo DEFAULT (1),
+        [overview]         NVARCHAR(MAX)  NULL,
+        [purposesJson]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Purposes DEFAULT (N'[]'),
+        [specJson]         NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Spec DEFAULT (N'{}'),
+        [careersJson]      NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Careers DEFAULT (N'[]'),
+        [returnNote]       NVARCHAR(500)  NULL,
+        [reviewed1By]      NVARCHAR(100)  NULL,
+        [reviewed1At]      DATETIME2(0)   NULL,
+        [reviewed2By]      NVARCHAR(100)  NULL,
+        [reviewed2At]      DATETIME2(0)   NULL,
+        [sourceRef]        NVARCHAR(100)  NULL,
+        [revNo]            INT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Rev DEFAULT (1),
         [createdBy]        NVARCHAR(100)  NULL,
         [updatedBy]        NVARCHAR(100)  NULL,
-        [createdAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_CreatedAt DEFAULT (GETDATE()),
-        [updatedAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurvey_UpdatedAt DEFAULT (GETDATE()),
-        CONSTRAINT PK_DuksanPortal_JobSurvey PRIMARY KEY CLUSTERED ([surveyId] ASC),
-        CONSTRAINT UQ_DuksanPortal_JobSurvey_UserYear UNIQUE ([userId] ASC, [surveyYear] ASC)
+        [createdAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Created DEFAULT (GETDATE()),
+        [updatedAt]        DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_JobSurvey_Updated DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_JobSurvey PRIMARY KEY CLUSTERED ([surveyId] ASC),
+        CONSTRAINT UQ_DuksanPortal_HR_JobSurvey UNIQUE ([assignId] ASC, [surveyYear] ASC),
+        CONSTRAINT FK_DuksanPortal_HR_JobSurvey_Assign FOREIGN KEY ([assignId])
+            REFERENCES dbo.DuksanPortal_HR_JobAssign ([assignId])
     );
-    CREATE NONCLUSTERED INDEX IX_DuksanPortal_JobSurvey_TeamYear
-        ON dbo.DuksanPortal_JobSurvey ([teamCode] ASC, [surveyYear] DESC, [userId] ASC);
 END
 GO
 
-IF OBJECT_ID(N'dbo.DuksanPortal_JobSurveyDuty', N'U') IS NULL
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_JobSurveyDuty', N'U') IS NULL
 BEGIN
-    CREATE TABLE dbo.DuksanPortal_JobSurveyDuty (
+    CREATE TABLE dbo.DuksanPortal_HR_JobSurveyDuty (
         [dutyId]        BIGINT IDENTITY(1,1) NOT NULL,
         [surveyId]      BIGINT         NOT NULL,
-        [sortOrder]     INT            NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Sort DEFAULT (1),
+        [sortOrder]     INT            NOT NULL,
+        [taskId]        BIGINT         NULL,
         [unitWork]      NVARCHAR(120)  NOT NULL,
         [processDesc]   NVARCHAR(500)  NOT NULL,
-        [categoryCodes] NVARCHAR(500)  NULL,
-        [approverRank]  NVARCHAR(50)   NULL,
-        [difficulty]    TINYINT        NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Diff DEFAULT (3),
-        [proficiency]   TINYINT        NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Prof DEFAULT (3),
-        [freqPeriod]    NVARCHAR(16)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Period DEFAULT (N'MONTH'),
-        [freqCount]     DECIMAL(10,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Count DEFAULT (1),
-        [durationValue] DECIMAL(10,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_DurVal DEFAULT (1),
-        [durationUnit]  NVARCHAR(4)    NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_DurUnit DEFAULT (N'H'),
-        [annualHours]   DECIMAL(12,2)  NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_AnnualH DEFAULT (0),
-        [weightPct]     DECIMAL(6,2)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_Weight DEFAULT (0),
-        [createdAt]     DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_JobSurveyDuty_CreatedAt DEFAULT (GETDATE()),
-        CONSTRAINT PK_DuksanPortal_JobSurveyDuty PRIMARY KEY CLUSTERED ([dutyId] ASC),
-        CONSTRAINT FK_DuksanPortal_JobSurveyDuty_Survey FOREIGN KEY ([surveyId])
-            REFERENCES dbo.DuksanPortal_JobSurvey ([surveyId]) ON DELETE CASCADE
+        [approverRank]  NVARCHAR(30)   NULL,
+        [difficulty]    TINYINT        NULL,
+        [proficiency]   TINYINT        NULL,
+        [freqPeriod]    NVARCHAR(16)   NOT NULL,
+        [freqCount]     DECIMAL(10,2)  NOT NULL,
+        [durationValue] DECIMAL(10,2)  NOT NULL,
+        [durationUnit]  NVARCHAR(4)    NOT NULL,
+        [annualHours]   DECIMAL(12,2)  NOT NULL,
+        [weightPct]     DECIMAL(6,2)   NOT NULL,
+        CONSTRAINT PK_DuksanPortal_HR_JobSurveyDuty PRIMARY KEY CLUSTERED ([dutyId] ASC),
+        CONSTRAINT FK_DuksanPortal_HR_JobSurveyDuty_Survey FOREIGN KEY ([surveyId])
+            REFERENCES dbo.DuksanPortal_HR_JobSurvey ([surveyId]) ON DELETE CASCADE
     );
-    CREATE NONCLUSTERED INDEX IX_DuksanPortal_JobSurveyDuty_Survey
-        ON dbo.DuksanPortal_JobSurveyDuty ([surveyId] ASC, [sortOrder] ASC);
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_HR_JobSurveyDuty_Survey ON dbo.DuksanPortal_HR_JobSurveyDuty ([surveyId] ASC, [sortOrder] ASC);
 END
 GO
 
-PRINT N'[TABLE] 직무조사표(DuksanPortal_JobSurvey*) 테이블 2종 확인/생성 완료';
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_EvalPlan', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_EvalPlan (
+        [planYear]   INT            NOT NULL,
+        [status]     NVARCHAR(10)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Status DEFAULT (N'초안'),
+        [stdHours]   INT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Hours DEFAULT (2080),
+        [configJson] NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Config DEFAULT (N'{}'),
+        [openResult] BIT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Open DEFAULT (0),
+        [revNo]      INT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Rev DEFAULT (1),
+        [updatedBy]  NVARCHAR(100)  NULL,
+        [updatedAt]  DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_EvalPlan_Updated DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_EvalPlan PRIMARY KEY CLUSTERED ([planYear] ASC)
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_Evaluation', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_Evaluation (
+        [evalId]          BIGINT IDENTITY(1,1) NOT NULL,
+        [planYear]        INT            NOT NULL,
+        [userId]          NVARCHAR(100)  NOT NULL,
+        [status]          NVARCHAR(10)   NOT NULL,
+        [reviewer1UserId] NVARCHAR(100)  NULL,
+        [reviewer2UserId] NVARCHAR(100)  NULL,
+        [configJson]      NVARCHAR(MAX)  NOT NULL,
+        [itemsJson]       NVARCHAR(MAX)  NOT NULL,
+        [scores1Json]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_Evaluation_S1 DEFAULT (N'{}'),
+        [scores2Json]     NVARCHAR(MAX)  NOT NULL CONSTRAINT DF_DuksanPortal_HR_Evaluation_S2 DEFAULT (N'{}'),
+        [comment1]        NVARCHAR(2000) NULL,
+        [comment2]        NVARCHAR(2000) NULL,
+        [finalScore]      DECIMAL(5,1)   NULL,
+        [finalGrade]      NVARCHAR(10)   NULL,
+        [hrNote]          NVARCHAR(1000) NULL,
+        [revNo]           INT            NOT NULL CONSTRAINT DF_DuksanPortal_HR_Evaluation_Rev DEFAULT (1),
+        [createdBy]       NVARCHAR(100)  NULL,
+        [updatedBy]       NVARCHAR(100)  NULL,
+        [createdAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Evaluation_Created DEFAULT (GETDATE()),
+        [updatedAt]       DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_Evaluation_Updated DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_Evaluation PRIMARY KEY CLUSTERED ([evalId] ASC),
+        CONSTRAINT UQ_DuksanPortal_HR_Evaluation UNIQUE ([planYear] ASC, [userId] ASC)
+    );
+END
+GO
+
+IF OBJECT_ID(N'dbo.DuksanPortal_HR_ChangeLog', N'U') IS NULL
+BEGIN
+    CREATE TABLE dbo.DuksanPortal_HR_ChangeLog (
+        [logId]     BIGINT IDENTITY(1,1) NOT NULL,
+        [target]    NVARCHAR(30)   NOT NULL,
+        [targetId]  NVARCHAR(120)  NOT NULL,
+        [action]    NVARCHAR(60)   NOT NULL,
+        [detail]    NVARCHAR(1000) NULL,
+        [actor]     NVARCHAR(100)  NOT NULL,
+        [createdAt] DATETIME2(7)   NOT NULL CONSTRAINT DF_DuksanPortal_HR_ChangeLog_Created DEFAULT (GETDATE()),
+        CONSTRAINT PK_DuksanPortal_HR_ChangeLog PRIMARY KEY CLUSTERED ([logId] ASC)
+    );
+    CREATE NONCLUSTERED INDEX IX_DuksanPortal_HR_ChangeLog_Target ON dbo.DuksanPortal_HR_ChangeLog ([target] ASC, [targetId] ASC, [logId] DESC);
+END
+GO
+
+PRINT N'[TABLE] 직무조사 · 인사평가(HR_0001) 테이블 9종 확인/생성 완료';
 GO
 
 PRINT N'==============================================================================';
-PRINT N'>>> DuksanPortal 데이터베이스 모든 테이블(35종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
+PRINT N'>>> DuksanPortal 데이터베이스 모든 테이블(42종), 뷰(3종), 기본 프로시저 스키마 배포가 완료되었습니다.';
 PRINT N'>>> 표준원가 SP 3종 포함 전체 프로시저(7종) 일괄 배포는 Database_SP/00_DuksanPortal_SP_Master.sql을 실행하세요.';
 PRINT N'==============================================================================';
 GO

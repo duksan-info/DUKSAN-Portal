@@ -9,7 +9,7 @@ import { ensureWorkLogTables } from "@/lib/worklog-schema";
 
 const initializedDbs = new Set<string>();
 const inflightPromises = new Map<string, Promise<void>>();
-const IT_SETUP_VERSION = "v20261223_job_survey_v2";
+const IT_SETUP_VERSION = "v20261224_worklog";
 
 /**
  * 기본 IT팀 초기 사용자 ID 목록 (최초 GRP_IT 생성 시 1회 자동 배정, 이후 관리자 콘솔 :3001에서 자유 편집 가능)
@@ -280,7 +280,7 @@ export async function ensureItAssetInfrastructure(
         {
           code: "IT_0006",
           programId: "PGM_IT_0006",
-          name: "업무일지 · 직무조사표",
+          name: "업무일지",
           path: "/user-dashboard/it/it-0006",
           icon: "FileText",
           processId: "PROC_IT_WORKLOG",
@@ -333,6 +333,10 @@ export async function ensureItAssetInfrastructure(
           menuId = created.id;
         } else {
           menuId = existingMenu.id;
+          // 직무조사표가 인사관리 메뉴로 옮겨 가면서 바뀐 이름. 관리자가 따로 고친 이름은 그대로 둡니다.
+          if (def.code === "IT_0006" && existingMenu.name === "업무일지 · 직무조사표") {
+            await db.menu.update({ where: { id: menuId }, data: { name: def.name } });
+          }
           if (!existingMenu.functionId || !existingMenu.processId) {
             await db.menu.update({
               where: { id: menuId },

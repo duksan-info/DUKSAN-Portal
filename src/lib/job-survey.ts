@@ -1,51 +1,28 @@
 /**
- * 전사 직무조사표(직무기술서 + 직무명세서) 및 인사평가 실적 연계 순수 도메인 로직
- * - 인사팀 직무조사표 엑셀 양식(Ⅰ~Ⅴ장) 및 작성지침(10대 유의사항, 난이도·숙련도 5단계 기준표, 빈도·소요시간 환산식) 반영
+ * 직무조사표(직무기술서 + 직무명세서) 도메인 로직
+ * - 인사팀 직무조사표 엑셀 양식(Ⅰ~Ⅴ장)과 작성지침을 그대로 따릅니다.
+ * - 순서는 직무 → 부서 → 사람입니다. 직무마다 기준서가 하나 있고, 담당자는 그 기준 위에 자기 직무량과 숙련도를 적습니다.
  * - 서버·브라우저 공용 순수 함수 모듈 (DB·React 비의존)
  */
 
-import { isIsoDate, normalizeKey } from "./worklog-parse";
+import { normalizeKey } from "./worklog-parse";
 
 // ============================================================================
-// 1. 인사팀 직무조사표 작성지침 상수 및 5단계 루브릭
+// 1. 작성지침과 5단계 기준표
 // ============================================================================
 
-export const HR_SURVEY_PRINCIPLES: ReadonlyArray<{ no: number; title: string; detail: string }> = [
-  {
-    no: 1,
-    title: "조직별 직무분류체계 기준",
-    detail: "각 조직단위(부서)별로 확정된 직무분류체계의 단위직무를 기준으로 작성합니다. (예: 전산기획, 내수영업, 원가관리)",
-  },
-  {
-    no: 2,
-    title: "실제 직무담당자 직접 기술",
-    detail: "직무를 직접 수행하고 책임을 맡은 담당자가 작성하며, 복수 담당자인 경우 상호 협의하여 기술합니다.",
-  },
-  {
-    no: 3,
-    title: "단기 보직자 조언 참고",
-    detail: "직무를 담당한 기간이 짧은 경우 전임자나 차상위자의 조언 및 이전 업무 기록을 참고하여 기술합니다.",
-  },
-  {
-    no: 4,
-    title: "사실·근거 기반 작성 (일지 연동)",
-    detail: "모든 기록은 사실이어야 하며 조직 업무분장, 문서·장표, 실제 수행한 업무일지 근거를 확인한 후 작성합니다.",
-  },
-  {
-    no: 5,
-    title: "추측·희망사항 기재 금지",
-    detail: "“~하고 싶다”, “~할 수도 있다”, “~할 예정이다” 등 추측적 내용이나 희망사항은 기재하지 않고 실제 수행 업무만 기술합니다.",
-  },
-  {
-    no: 6,
-    title: "구체적·객관적 표현 사용",
-    detail: "포괄적·추상적 용어나 막연한 문구, 불명확한 약어, 문학적 표현을 배제하고 제3자가 이해할 수 있게 구체적으로 기재합니다.",
-  },
-  {
-    no: 7,
-    title: "1차(팀장) · 2차(부문장) 확인",
-    detail: "객관성 제고를 위해 작성 완료 후 1차 확인자(팀장) 검토 및 2차 확인자(부문장/임원) 보완·확인을 거쳐 확정합니다.",
-  },
+/** 인사팀 [작성지침] 시트의 유의사항 10개 항. 번호는 원문과 같습니다. */
+export const HR_SURVEY_PRINCIPLES: ReadonlyArray<{ no: number; text: string }> = [
+  { no: 1, text: "조직단위별로 확정된 직무분류체계표의 단위직무를 기준으로 작성합니다." },
+  { no: 2, text: "조사 대상은 직무분류체계표의 단위직무를 맡은 직무담당자입니다." },
+  { no: 3, text: "직무를 직접 수행하고 책임지는 담당자가 적습니다. 담당자가 여럿이면 서로 협의해 적습니다." },
+  { no: 4, text: "담당한 기간이 짧으면 전임자나 차상위자의 조언을 참고합니다." },
+  { no: 5, text: "모두 사실이어야 하며, 업무분장과 문서·장표 같은 근거를 확인한 뒤 적습니다." },
+  { no: 6, text: "추측이나 희망사항은 적지 않습니다." },
+  { no: 7, text: "실제로 하는 업무만 간결하고 빠짐없이, 객관적으로 적습니다." },
+  { no: 8, text: "포괄적·추상적인 말, 막연한 문구, 약어를 피하고 구체적으로 적습니다." },
+  { no: 9, text: "1차 확인자가 검토하고, 2차 확인자가 수정·보완해 확인하면 완료됩니다." },
+  { no: 10, text: "항목별 작성요령을 반드시 참고합니다." },
 ];
 
 export type Score1To5 = 1 | 2 | 3 | 4 | 5;
@@ -131,10 +108,25 @@ export const PROFICIENCY_RUBRIC: ReadonlyArray<{
   },
 ];
 
-export const APPROVER_RANKS = ["담당자", "주임", "계장", "대리", "과장", "차장", "부장", "수석", "임원", "사장"] as const;
+/** 양식의 전결권자 목록 */
+export const APPROVER_RANKS = ["사장", "부장", "차장", "과장", "대리", "계장", "주임", "담당자"] as const;
 
-export const SURVEY_STATUSES = ["작성중", "1차검토", "확인완료"] as const;
+/** 작성지침 9항: 담당자 작성 → 1차 확인자 검토 → 2차 확인자 수정·보완 → 완료 */
+export const SURVEY_STATUSES = ["작성중", "1차확인", "2차확인", "완료"] as const;
 export type SurveyStatus = (typeof SURVEY_STATUSES)[number];
+/** '1차확인'은 1차 확인자의 확인을 기다리는 상태입니다. */
+export const SURVEY_STATUS_LABEL: Record<SurveyStatus, string> = {
+  작성중: "작성 중",
+  "1차확인": "1차 확인 대기",
+  "2차확인": "2차 확인 대기",
+  완료: "완료",
+};
+export function isSurveyStatus(v: unknown): v is SurveyStatus {
+  return typeof v === "string" && (SURVEY_STATUSES as readonly string[]).includes(v);
+}
+
+export const JOB_STATUSES = ["초안", "확정"] as const;
+export type JobStatus = (typeof JOB_STATUSES)[number];
 
 export const FREQ_PERIODS = ["DAY", "WEEK", "MONTH", "QUARTER", "HALF", "YEAR"] as const;
 export type FreqPeriod = (typeof FREQ_PERIODS)[number];
@@ -159,122 +151,109 @@ export const DURATION_UNIT_META: Record<DurationUnit, { label: string; short: st
 };
 
 export const FOREIGN_LANG_GRADES: ReadonlyArray<{ grade: Score1To5; label: string }> = [
-  { grade: 1, label: "① 독해정도 가능" },
-  { grade: 2, label: "② 독해·작문정도 가능" },
-  { grade: 3, label: "③ 회화·독해·작문정도 가능" },
-  { grade: 4, label: "④ 회화·독해·작문정도 능숙" },
-  { grade: 5, label: "⑤ 현지인 수준" },
+  { grade: 1, label: "독해정도 가능" },
+  { grade: 2, label: "독해·작문정도 가능" },
+  { grade: 3, label: "회화·독해·작문정도 가능" },
+  { grade: 4, label: "회화·독해·작문정도 능숙" },
+  { grade: 5, label: "현지인 수준" },
 ];
 
-export const IT_SKILL_OPTIONS = ["EXCEL", "MS-WORD", "HWP", "POWER POINT", "ACCESS", "ERP(K-System)", "BI/데이터분석"] as const;
+export const IT_SKILL_OPTIONS = ["EXCEL", "MS-WORD", "HWP", "POWER POINT", "ACCESS"] as const;
 
 export const IT_SKILL_GRADES: ReadonlyArray<{ grade: 1 | 2 | 3; label: string }> = [
-  { grade: 1, label: "① 초급단계" },
-  { grade: 2, label: "② 중급단계" },
-  { grade: 3, label: "③ 고급단계" },
+  { grade: 1, label: "초급단계" },
+  { grade: 2, label: "중급단계" },
+  { grade: 3, label: "고급단계" },
 ];
 
 // ============================================================================
-// 2. 데이터 타입 정의 (Ⅰ~Ⅴ장 전체)
+// 2. 자료 구조
 // ============================================================================
 
-export type JobPurposeItem = {
-  unitWork: string;
-  purpose: string;
-};
+/** Ⅲ. 직무목적 한 줄 */
+export type JobPurpose = { unitWork: string; purpose: string };
+export type JobCareer = { jobName: string; duration: string };
+export type ForeignLang = { name: string; level: string };
 
-export type JobCareerItem = {
-  jobName: string;
-  duration: string;
-};
+export const WORK_PLACES = [
+  ["office", "사무실"],
+  ["outside", "사무실 밖"],
+  ["plant", "현장 기계"],
+  ["etc", "기타"],
+] as const;
+export const WORK_POSTURES = [
+  ["sitting", "앉은 자세"],
+  ["standing", "서 있는 자세"],
+  ["walking", "걷는 자세"],
+  ["bending", "굽히거나 무릎 꿇는 자세"],
+] as const;
+type PctMap<K extends string> = Record<K, number | null>;
 
-export type ForeignLangItem = {
-  name: string;
-  levelText: string;
-};
-
-/** Ⅴ. 직무수행요건 (직무명세서) */
-export type JobSurveySpec = {
-  majors: [string, string, string];
+/** Ⅴ. 직무수행요건 (직무명세서). 직무에 딸린 값이며 사람의 경력은 따로 둡니다. */
+export type JobSpec = {
+  majors: string[];
   license: string;
   ageRange: string;
-  foreignLanguages: [ForeignLangItem, ForeignLangItem, ForeignLangItem];
-  foreignLangGrade: Score1To5 | null;
+  languages: ForeignLang[];
+  languageGrade: Score1To5 | null;
   itSkills: string[];
   itSkillGrade: 1 | 2 | 3 | null;
-  requiredKnowledge: string;
-  requiredTraining: string;
-  requiredSkills: string;
-  careerHistory: JobCareerItem[];
-  transferableJobs: string;
+  knowledge: string;
+  training: string;
+  skills: string;
+  nextJobs: string;
   masteryMonths: number | null;
-  workPlacePct: {
-    office: number;
-    outside: number;
-    plant: number;
-    etc: number;
-  };
-  workPosturePct: {
-    sitting: number;
-    standing: number;
-    walking: number;
-    bending: number;
-  };
+  places: PctMap<(typeof WORK_PLACES)[number][0]>;
+  postures: PctMap<(typeof WORK_POSTURES)[number][0]>;
   hasHazard: boolean | null;
   hazardNote: string;
-  equipments: {
-    pc: boolean;
-    machinery: boolean;
-    etcText: string;
-  };
+  usesPc: boolean;
+  usesMachine: boolean;
+  otherEquipment: string;
 };
 
-/** Ⅳ. 직무내용 한 행 */
-export type JobSurveyDutyInput = {
-  id?: string;
+/** Ⅱ·Ⅲ·Ⅴ장. 직무 기준서와 조사표가 같은 모양을 씁니다. */
+export type JobProfile = { overview: string; purposes: JobPurpose[]; spec: JobSpec };
+
+/** 직무 기준서의 업무 한 줄. 난이도와 필요 숙련도는 HR이 정한 기준입니다. */
+export type JobTask = {
+  taskId: number | null;
   unitWork: string;
   processDesc: string;
-  categoryCodes: string[];
-  approverRank: string;
   difficulty: Score1To5;
   proficiency: Score1To5;
+};
+
+/** Ⅳ. 직무내용 한 줄. taskId가 null이면 기준서에 없는 업무입니다. */
+export type SurveyDuty = {
+  taskId: number | null;
+  unitWork: string;
+  processDesc: string;
+  approverRank: string;
+  difficulty: Score1To5 | null;
+  proficiency: Score1To5 | null;
   freqPeriod: FreqPeriod;
   freqCount: number;
   durationValue: number;
   durationUnit: DurationUnit;
 };
+export type SurveyDutyComputed = SurveyDuty & { annualHours: number; weightPct: number };
 
-export type JobSurveyDutyComputed = JobSurveyDutyInput & {
-  annualOccurrences: number;
-  hoursPerOccurrence: number;
-  annualHours: number;
-  weightPct: number;
-};
-
-export type JobSurveyDocument = {
-  surveyId: number | null;
-  userId: string;
-  userName: string;
-  surveyYear: number;
-  teamCode: string;
+export type SurveyBasics = {
   deptName: string;
-  jobTitle: string;
+  jobName: string;
+  userName: string;
   positionName: string;
   supervisorName: string;
   subordinateNames: string;
   reviewer1Name: string;
   reviewer2Name: string;
-  status: SurveyStatus;
-  jobOverview: string;
-  purposes: JobPurposeItem[];
-  duties: JobSurveyDutyComputed[];
-  spec: JobSurveySpec;
-  revNo: number;
-  updatedAt: string | null;
 };
 
+export type SurveyContent = JobProfile & { careers: JobCareer[]; duties: SurveyDuty[] };
+
 // ============================================================================
-// 3. 기본값 정규화 및 검증 유틸리티
+// 3. 값 정리
 // ============================================================================
 
 export function isScore1To5(v: unknown): v is Score1To5 {
@@ -294,627 +273,470 @@ export function isDurationUnit(v: unknown): v is DurationUnit {
   return typeof v === "string" && (DURATION_UNITS as readonly string[]).includes(v);
 }
 
-export function isSurveyStatus(v: unknown): v is SurveyStatus {
-  return typeof v === "string" && (SURVEY_STATUSES as readonly string[]).includes(v);
-}
-
-function cleanPct(v: unknown, fallback = 0): number {
-  const n = Number(v);
-  if (!Number.isFinite(n) || n < 0) return fallback;
-  return Math.min(100, Math.round(n * 10) / 10);
-}
-
-export function emptyJobSurveySpec(): JobSurveySpec {
+export function emptyJobSpec(): JobSpec {
   return {
     majors: ["", "", ""],
     license: "",
     ageRange: "",
-    foreignLanguages: [
-      { name: "", levelText: "" },
-      { name: "", levelText: "" },
-      { name: "", levelText: "" },
+    languages: [
+      { name: "", level: "" },
+      { name: "", level: "" },
+      { name: "", level: "" },
     ],
-    foreignLangGrade: null,
-    itSkills: ["EXCEL", "MS-WORD", "POWER POINT"],
-    itSkillGrade: 2,
-    requiredKnowledge: "",
-    requiredTraining: "",
-    requiredSkills: "",
-    careerHistory: [{ jobName: "", duration: "" }],
-    transferableJobs: "",
+    languageGrade: null,
+    itSkills: [],
+    itSkillGrade: null,
+    knowledge: "",
+    training: "",
+    skills: "",
+    nextJobs: "",
     masteryMonths: null,
-    workPlacePct: { office: 100, outside: 0, plant: 0, etc: 0 },
-    workPosturePct: { sitting: 90, standing: 5, walking: 5, bending: 0 },
-    hasHazard: false,
+    places: { office: null, outside: null, plant: null, etc: null },
+    postures: { sitting: null, standing: null, walking: null, bending: null },
+    hasHazard: null,
     hazardNote: "",
-    equipments: { pc: true, machinery: false, etcText: "" },
+    usesPc: false,
+    usesMachine: false,
+    otherEquipment: "",
   };
 }
 
-export function normalizeJobSurveySpec(raw: unknown): JobSurveySpec {
-  const base = emptyJobSurveySpec();
-  if (!raw || typeof raw !== "object") return base;
-  const r = raw as Record<string, unknown>;
+const asRecord = (v: unknown): Record<string, unknown> => (v && typeof v === "object" ? (v as Record<string, unknown>) : {});
+const asList = (v: unknown): unknown[] => (Array.isArray(v) ? v : []);
+const line = (v: unknown, max: number) =>
+  String(v ?? "")
+    .replace(/\s+/g, " ")
+    .trim()
+    .slice(0, max);
+const block = (v: unknown, max = 6000) =>
+  String(v ?? "")
+    .replace(/\r\n?/g, "\n")
+    .trim()
+    .slice(0, max);
 
-  const majorsRaw = Array.isArray(r.majors) ? r.majors : [];
-  const majors: [string, string, string] = [
-    String(majorsRaw[0] ?? "").trim().slice(0, 80),
-    String(majorsRaw[1] ?? "").trim().slice(0, 80),
-    String(majorsRaw[2] ?? "").trim().slice(0, 80),
-  ];
+function pctOrNull(v: unknown): number | null {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 && n <= 100 ? Math.round(n * 10) / 10 : null;
+}
 
-  const langsRaw = Array.isArray(r.foreignLanguages) ? r.foreignLanguages : [];
-  const normLang = (item: unknown): ForeignLangItem => {
-    const obj = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
-    return {
-      name: String(obj.name ?? "").trim().slice(0, 40),
-      levelText: String(obj.levelText ?? "").trim().slice(0, 40),
-    };
-  };
-  const foreignLanguages: [ForeignLangItem, ForeignLangItem, ForeignLangItem] = [
-    normLang(langsRaw[0]),
-    normLang(langsRaw[1]),
-    normLang(langsRaw[2]),
-  ];
-
-  const careerRaw = Array.isArray(r.careerHistory) ? r.careerHistory : [];
-  const careerHistory = careerRaw
-    .slice(0, 10)
-    .map((item) => {
-      const obj = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
-      return {
-        jobName: String(obj.jobName ?? "").trim().slice(0, 120),
-        duration: String(obj.duration ?? "").trim().slice(0, 50),
-      };
-    })
-    .filter((c, idx) => idx === 0 || c.jobName || c.duration);
-
-  const wp = r.workPlacePct && typeof r.workPlacePct === "object" ? (r.workPlacePct as Record<string, unknown>) : {};
-  const wpos = r.workPosturePct && typeof r.workPosturePct === "object" ? (r.workPosturePct as Record<string, unknown>) : {};
-  const eq = r.equipments && typeof r.equipments === "object" ? (r.equipments as Record<string, unknown>) : {};
-
-  const fg = Number(r.foreignLangGrade);
-  const ig = Number(r.itSkillGrade);
-  const mm = r.masteryMonths === null || r.masteryMonths === "" || r.masteryMonths === undefined ? null : Math.round(Number(r.masteryMonths));
-
+export function normalizeJobSpec(raw: unknown): JobSpec {
+  const r = asRecord(raw);
+  const places = asRecord(r.places);
+  const postures = asRecord(r.postures);
+  const three = (list: unknown[]) => [0, 1, 2].map((i) => list[i]);
+  const lang = Number(r.languageGrade);
+  const it = Number(r.itSkillGrade);
+  const months = r.masteryMonths === null || r.masteryMonths === "" || r.masteryMonths === undefined ? null : Math.round(Number(r.masteryMonths));
   return {
-    majors,
-    license: String(r.license ?? "").trim().slice(0, 200),
-    ageRange: String(r.ageRange ?? "").trim().slice(0, 60),
-    foreignLanguages,
-    foreignLangGrade: isScore1To5(fg) ? fg : null,
-    itSkills: Array.isArray(r.itSkills)
-      ? [...new Set(r.itSkills.map((s) => String(s ?? "").trim().slice(0, 40)).filter(Boolean))].slice(0, 15)
-      : base.itSkills,
-    itSkillGrade: ig === 1 || ig === 2 || ig === 3 ? ig : null,
-    requiredKnowledge: String(r.requiredKnowledge ?? "").replace(/\r\n?/g, "\n").slice(0, 6000),
-    requiredTraining: String(r.requiredTraining ?? "").replace(/\r\n?/g, "\n").slice(0, 6000),
-    requiredSkills: String(r.requiredSkills ?? "").replace(/\r\n?/g, "\n").slice(0, 6000),
-    careerHistory: careerHistory.length > 0 ? careerHistory : [{ jobName: "", duration: "" }],
-    transferableJobs: String(r.transferableJobs ?? "").trim().slice(0, 300),
-    masteryMonths: mm !== null && Number.isFinite(mm) && mm >= 0 && mm <= 600 ? mm : null,
-    workPlacePct: {
-      office: cleanPct(wp.office, base.workPlacePct.office),
-      outside: cleanPct(wp.outside, base.workPlacePct.outside),
-      plant: cleanPct(wp.plant, base.workPlacePct.plant),
-      etc: cleanPct(wp.etc, base.workPlacePct.etc),
+    majors: three(asList(r.majors)).map((m) => line(m, 80)),
+    license: line(r.license, 200),
+    ageRange: line(r.ageRange, 60),
+    languages: three(asList(r.languages)).map((l) => ({ name: line(asRecord(l).name, 40), level: line(asRecord(l).level, 40) })),
+    languageGrade: isScore1To5(lang) ? lang : null,
+    itSkills: [...new Set(asList(r.itSkills).map((s) => line(s, 40)).filter(Boolean))].slice(0, 15),
+    itSkillGrade: it === 1 || it === 2 || it === 3 ? it : null,
+    knowledge: block(r.knowledge),
+    training: block(r.training),
+    skills: block(r.skills),
+    nextJobs: line(r.nextJobs, 300),
+    masteryMonths: months !== null && Number.isFinite(months) && months >= 0 && months <= 600 ? months : null,
+    places: { office: pctOrNull(places.office), outside: pctOrNull(places.outside), plant: pctOrNull(places.plant), etc: pctOrNull(places.etc) },
+    postures: {
+      sitting: pctOrNull(postures.sitting),
+      standing: pctOrNull(postures.standing),
+      walking: pctOrNull(postures.walking),
+      bending: pctOrNull(postures.bending),
     },
-    workPosturePct: {
-      sitting: cleanPct(wpos.sitting, base.workPosturePct.sitting),
-      standing: cleanPct(wpos.standing, base.workPosturePct.standing),
-      walking: cleanPct(wpos.walking, base.workPosturePct.walking),
-      bending: cleanPct(wpos.bending, base.workPosturePct.bending),
-    },
-    hasHazard: typeof r.hasHazard === "boolean" ? r.hasHazard : false,
-    hazardNote: String(r.hazardNote ?? "").trim().slice(0, 300),
-    equipments: {
-      pc: typeof eq.pc === "boolean" ? eq.pc : true,
-      machinery: typeof eq.machinery === "boolean" ? eq.machinery : false,
-      etcText: String(eq.etcText ?? "").trim().slice(0, 150),
-    },
+    hasHazard: typeof r.hasHazard === "boolean" ? r.hasHazard : null,
+    hazardNote: line(r.hazardNote, 300),
+    usesPc: r.usesPc === true,
+    usesMachine: r.usesMachine === true,
+    otherEquipment: line(r.otherEquipment, 150),
   };
 }
 
-export function normalizeJobPurposes(raw: unknown): JobPurposeItem[] {
-  if (!Array.isArray(raw)) return [];
-  return raw
+export function normalizePurposes(raw: unknown): JobPurpose[] {
+  return asList(raw)
     .slice(0, 30)
-    .map((item) => {
-      const obj = item && typeof item === "object" ? (item as Record<string, unknown>) : {};
-      return {
-        unitWork: String(obj.unitWork ?? "").trim().slice(0, 120),
-        purpose: String(obj.purpose ?? "").trim().slice(0, 500),
-      };
-    })
+    .map((p) => ({ unitWork: line(asRecord(p).unitWork, 120), purpose: block(asRecord(p).purpose, 500) }))
     .filter((p) => p.unitWork || p.purpose);
 }
 
+export function normalizeCareers(raw: unknown): JobCareer[] {
+  return asList(raw)
+    .slice(0, 20)
+    .map((c) => ({ jobName: line(asRecord(c).jobName, 120), duration: line(asRecord(c).duration, 50) }))
+    .filter((c) => c.jobName || c.duration);
+}
+
+export function normalizeProfile(raw: unknown): JobProfile {
+  const r = asRecord(raw);
+  return { overview: block(r.overview, 10_000), purposes: normalizePurposes(r.purposes), spec: normalizeJobSpec(r.spec) };
+}
+
+export function normalizeTasks(raw: unknown): JobTask[] {
+  return asList(raw)
+    .slice(0, 200)
+    .map((t) => {
+      const r = asRecord(t);
+      const id = Number(r.taskId);
+      return {
+        taskId: r.taskId !== null && Number.isSafeInteger(id) && id > 0 ? id : null,
+        unitWork: line(r.unitWork, 120),
+        processDesc: line(r.processDesc, 500),
+        difficulty: clampScore1To5(r.difficulty),
+        proficiency: clampScore1To5(r.proficiency),
+      };
+    })
+    .filter((t) => t.unitWork || t.processDesc);
+}
+
+export function normalizeDuties(raw: unknown): SurveyDuty[] {
+  const amount = (v: unknown) => {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.min(round2(n), 99_999) : 0;
+  };
+  const score = (v: unknown) => (isScore1To5(Number(v)) ? (Number(v) as Score1To5) : null);
+  return asList(raw)
+    .slice(0, 200)
+    .map((d) => {
+      const r = asRecord(d);
+      const id = Number(r.taskId);
+      return {
+        taskId: r.taskId !== null && Number.isSafeInteger(id) && id > 0 ? id : null,
+        unitWork: line(r.unitWork, 120),
+        processDesc: line(r.processDesc, 500),
+        approverRank: line(r.approverRank, 30),
+        difficulty: score(r.difficulty),
+        proficiency: score(r.proficiency),
+        freqPeriod: isFreqPeriod(r.freqPeriod) ? r.freqPeriod : "MONTH",
+        freqCount: amount(r.freqCount),
+        durationValue: amount(r.durationValue),
+        durationUnit: isDurationUnit(r.durationUnit) ? r.durationUnit : "H",
+      };
+    })
+    .filter((d) => d.unitWork || d.processDesc);
+}
+
 // ============================================================================
-// 4. 직무량(발생빈도 × 소요시간) ➔ 연간 표준공수 및 업무비중(100%) 환산
+// 4. 직무량(발생빈도 × 소요시간)과 업무비중
 // ============================================================================
 
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
 
-function round1(n: number): number {
+export function round1(n: number): number {
   return Math.round(n * 10) / 10;
 }
 
-/**
- * 최대 잔차법(Largest Remainder Method)으로 소수 첫째 자리 비중(%)의 합계가 정확히 100.0%가 되게 배분합니다.
- */
-export function distributeExact100Pct(values: readonly number[]): number[] {
+/** 값의 크기대로 total을 0.1 단위로 나눕니다. 반올림해도 합계가 정확히 total이 됩니다. */
+export function distribute(values: readonly number[], total = 100): number[] {
   const clean = values.map((v) => (Number.isFinite(v) && v > 0 ? v : 0));
-  const total = clean.reduce((sum, v) => sum + v, 0);
-  if (total <= 0 || clean.length === 0) return clean.map(() => 0);
-
-  const exactTenths = clean.map((v) => (v / total) * 1000);
-  const floors = exactTenths.map((t) => Math.floor(t + 1e-9));
-  let remainder = 1000 - floors.reduce((sum, f) => sum + f, 0);
-
-  const order = exactTenths
-    .map((t, idx) => ({ idx, frac: t - floors[idx], val: clean[idx] }))
-    .sort((a, b) => b.frac - a.frac || b.val - a.val || a.idx - b.idx);
-
-  for (let i = 0; i < order.length && remainder > 0; i++) {
-    floors[order[i].idx] += 1;
-    remainder -= 1;
+  const sum = clean.reduce((a, v) => a + v, 0);
+  if (sum <= 0) return clean.map(() => 0);
+  const tenths = Math.round(total * 10);
+  const exact = clean.map((v) => (v / sum) * tenths);
+  const out = exact.map((t) => Math.floor(t + 1e-9));
+  const order = exact.map((t, i) => ({ i, frac: t - out[i] })).sort((a, b) => b.frac - a.frac || a.i - b.i);
+  let rest = tenths - out.reduce((a, v) => a + v, 0);
+  for (const { i } of order) {
+    if (rest <= 0) break;
+    out[i] += 1;
+    rest -= 1;
   }
-
-  return floors.map((f) => f / 10);
+  return out.map((t) => t / 10);
 }
 
-/** 세부업무 1행의 연간 발생횟수, 1회 소요시간(H), 연간 표준시간(H) 계산 */
-export function computeDutyHours(duty: Pick<JobSurveyDutyInput, "freqPeriod" | "freqCount" | "durationValue" | "durationUnit">): {
-  annualOccurrences: number;
-  hoursPerOccurrence: number;
-  annualHours: number;
-} {
-  const period = isFreqPeriod(duty.freqPeriod) ? duty.freqPeriod : "MONTH";
-  const unit = isDurationUnit(duty.durationUnit) ? duty.durationUnit : "H";
-  const count = Number.isFinite(duty.freqCount) && duty.freqCount > 0 ? duty.freqCount : 0;
-  const durVal = Number.isFinite(duty.durationValue) && duty.durationValue > 0 ? duty.durationValue : 0;
-
-  const annualOccurrences = round2(count * FREQ_PERIOD_META[period].annualMultiplier);
-  const hoursPerOccurrence = round2(durVal * DURATION_UNIT_META[unit].hoursPerUnit);
-  const annualHours = round2(count * FREQ_PERIOD_META[period].annualMultiplier * durVal * DURATION_UNIT_META[unit].hoursPerUnit);
-  return { annualOccurrences, hoursPerOccurrence, annualHours };
+/** 세부업무 한 줄의 연간 시간. 양식과 같이 1년을 260일·52주·12개월, 1일을 8시간으로 셉니다. */
+export function annualHoursOf(d: Pick<SurveyDuty, "freqPeriod" | "freqCount" | "durationValue" | "durationUnit">): number {
+  return round2(
+    d.freqCount * FREQ_PERIOD_META[d.freqPeriod].annualMultiplier * d.durationValue * DURATION_UNIT_META[d.durationUnit].hoursPerUnit
+  );
 }
 
-/** 전체 세부업무 행의 연간 표준시간(H)과 업무비중(합계 100.0%)을 일괄 계산합니다. */
-export function recalculateDuties(duties: readonly JobSurveyDutyInput[]): JobSurveyDutyComputed[] {
-  const pre = duties.map((d) => {
-    const freqPeriod = isFreqPeriod(d.freqPeriod) ? d.freqPeriod : "MONTH";
-    const durationUnit = isDurationUnit(d.durationUnit) ? d.durationUnit : "H";
-    const freqCount = Number.isFinite(Number(d.freqCount)) && Number(d.freqCount) >= 0 ? round2(Number(d.freqCount)) : 0;
-    const durationValue =
-      Number.isFinite(Number(d.durationValue)) && Number(d.durationValue) >= 0 ? round2(Number(d.durationValue)) : 0;
-    const norm: JobSurveyDutyInput = {
-      ...d,
-      unitWork: String(d.unitWork ?? "").trim().slice(0, 120),
-      processDesc: String(d.processDesc ?? "").trim().slice(0, 500),
-      categoryCodes: [...new Set((d.categoryCodes ?? []).map((c) => String(c).trim()).filter(Boolean))],
-      approverRank: String(d.approverRank ?? "").trim().slice(0, 50) || "팀장",
-      difficulty: clampScore1To5(d.difficulty, 3),
-      proficiency: clampScore1To5(d.proficiency, 3),
-      freqPeriod,
-      freqCount,
-      durationValue,
-      durationUnit,
-    };
-    return { norm, hours: computeDutyHours(norm) };
-  });
+/** 연간 시간과 업무비중(합계 100%)을 붙입니다. */
+export function computeDuties<T extends SurveyDuty>(duties: readonly T[]): Array<T & { annualHours: number; weightPct: number }> {
+  const hours = duties.map(annualHoursOf);
+  const weights = distribute(hours);
+  return duties.map((d, i) => ({ ...d, annualHours: hours[i], weightPct: weights[i] }));
+}
 
-  const weights = distributeExact100Pct(pre.map((p) => p.hours.annualHours));
-  return pre.map((p, i) => ({
-    ...p.norm,
-    ...p.hours,
-    weightPct: weights[i] ?? 0,
-  }));
+/** 줄 번호를 짧게 적습니다. 예: 1~5, 8번째 줄 */
+function describeRows(nos: readonly number[], total: number): string {
+  if (nos.length === total && total > 1) return "모든 줄";
+  const parts: string[] = [];
+  for (let i = 0; i < nos.length; i++) {
+    const from = nos[i];
+    while (nos[i + 1] === nos[i] + 1) i++;
+    parts.push(from === nos[i] ? `${from}` : `${from}~${nos[i]}`);
+  }
+  return `${parts.join(", ")}번째 줄`;
+}
+
+/** 제출하기 전에 채워야 할 것 */
+export function findSurveyGaps(content: SurveyContent): string[] {
+  const gaps: string[] = [];
+  if (!content.overview) gaps.push("Ⅱ. 직무개요가 비어 있습니다.");
+  if (content.duties.length === 0) gaps.push("Ⅳ. 직무내용에 업무가 없습니다.");
+  const rows = (test: (d: SurveyDuty) => boolean) => content.duties.map((d, i) => (test(d) ? i + 1 : 0)).filter(Boolean);
+  const push = (nos: number[], what: string) => {
+    if (nos.length > 0) gaps.push(`Ⅳ. 직무내용 ${describeRows(nos, content.duties.length)}의 ${what}`);
+  };
+  push(rows((d) => !d.unitWork || !d.processDesc), "단위업무와 세부업무를 적어 주세요.");
+  push(rows((d) => !d.approverRank), "전결권자를 골라 주세요.");
+  push(rows((d) => d.difficulty === null || d.proficiency === null), "난이도와 숙련도를 골라 주세요.");
+  push(rows((d) => annualHoursOf(d) <= 0), "발생빈도와 소요시간을 적어 주세요.");
+  return gaps;
 }
 
 // ============================================================================
-// 5. 작성지침(객관성·사실주의) 표현 점검기
+// 5. 작성지침에 어긋나는 표현 점검
 // ============================================================================
 
 const WISHFUL_PATTERNS: ReadonlyArray<{ re: RegExp; hint: string }> = [
   {
     re: /(?:하고\s*싶|할\s*수도\s*있|할\s*예정|할\s*계획이|희망함|바란다|였으면)/,
-    hint: "작성지침 6항: '~하고 싶다', '~할 수도 있다', '~예정' 등 희망·추측 표현 대신 현재 실제 수행하는 업무를 기재해 주세요.",
+    hint: "작성지침 6항: '~하고 싶다', '~할 수도 있다', '~예정' 같은 희망·추측 대신 실제로 하는 업무를 적어 주세요.",
   },
   {
     re: /(?:것\s*같다|것으로\s*보임|아마도|대략적)/,
-    hint: "작성지침 7항: 추측성 문구 대신 사실과 근거에 기반한 객관적 표현으로 기술해 주세요.",
+    hint: "작성지침 7항: '~것 같다' 같은 추측 대신 객관적으로 적어 주세요.",
   },
   {
     re: /(?:등등|기타\s*일체|제반\s*모든\s*일|열심히|최선을\s*다해)/,
-    hint: "작성지침 8항: 포괄적·추상적 표현이나 막연한 문구('등등', '열심히') 대신 구체적인 수행 절차를 기재해 주세요.",
+    hint: "작성지침 8항: '등등', '열심히' 같은 막연한 말 대신 구체적으로 적어 주세요.",
   },
 ];
 
-/** 인사팀 작성지침(6·7·8항)에 어긋나는 추측·희망·모호 표현이 있는지 점검합니다 (저장을 막지는 않음). */
-export function checkFactBasedWriting(...texts: Array<string | null | undefined>): string[] {
-  const warnings = new Set<string>();
-  for (const t of texts) {
-    if (!t || !t.trim()) continue;
-    for (const p of WISHFUL_PATTERNS) {
-      if (p.re.test(t)) warnings.add(p.hint);
-    }
+/** 제출을 막지는 않지만 작성지침에 비추어 다시 볼 점 */
+export function findSurveyHints(content: SurveyContent): string[] {
+  const hints = new Set<string>();
+  const texts = [content.overview, ...content.purposes.map((p) => p.purpose), ...content.duties.map((d) => d.processDesc)];
+  for (const t of texts) for (const p of WISHFUL_PATTERNS) if (p.re.test(t)) hints.add(p.hint);
+
+  const units = new Set(content.duties.map((d) => normalizeKey(d.unitWork)));
+  const missing = content.purposes.map((p) => p.unitWork).filter((u) => u && !units.has(normalizeKey(u)));
+  if (missing.length > 0) hints.add(`직무목적에 적은 ${missing.join(", ")} 업무가 Ⅳ. 직무내용에는 없습니다.`);
+  if (content.purposes.length === 0 || content.purposes.some((p) => !p.purpose)) {
+    hints.add("작성요령 Ⅲ: 직무목적에는 업무 이름이 아니라 달성하려는 목표를 적습니다.");
   }
-  return [...warnings];
+  if (content.overview.split("\n").length > 5) hints.add("작성요령 Ⅱ: 직무개요는 '…을 위하여 …을 수행함'처럼 2~3줄로 적습니다.");
+  for (const [label, map] of [
+    ["작업장소", content.spec.places],
+    ["작업자세", content.spec.postures],
+  ] as const) {
+    const values = Object.values(map).filter((v) => v !== null);
+    const sum = round1(values.reduce((a, v) => a + v, 0));
+    if (values.length > 0 && sum !== 100) hints.add(`${label} 비중의 합계가 ${sum}%입니다. 100%가 되게 적어 주세요.`);
+  }
+  return [...hints];
 }
 
 // ============================================================================
-// 6. 실제 업무일지(WorkLog) 실적 집계 ➔ 직무조사표 자동 환산 및 계획 대비 실적 비교
+// 6. 인사팀 엑셀 양식 읽기 (시트 전체를 복사해 붙여넣은 표)
 // ============================================================================
 
-export type ActualCategoryStat = {
-  categoryCode: string | null;
-  group: string;
-  categoryName: string;
-  remark: string;
-  logCount: number;
-  taskCount: number;
-  workDays: number;
-  totalMinutes: number;
-  avgDifficulty: number | null;
-  sampleTitles: string[];
-  lastWorkDate: string | null;
-};
+export type ParsedSurveyForm = SurveyBasics & SurveyContent & { warnings: string[] };
 
-export function inclusiveDaysBetween(fromIso: string, toIso: string): number {
-  if (!isIsoDate(fromIso) || !isIsoDate(toIso) || fromIso > toIso) return 1;
-  const [fy, fm, fd] = fromIso.split("-").map(Number);
-  const [ty, tm, td] = toIso.split("-").map(Number);
-  const diffMs = Date.UTC(ty, tm - 1, td) - Date.UTC(fy, fm - 1, fd);
-  return Math.max(1, Math.round(diffMs / 86_400_000) + 1);
-}
+/** 인사팀 [양식] 시트에서 복사한 표를 읽습니다. 칸 위치가 아니라 제목 글자를 기준으로 찾습니다. */
+export function parseSurveyForm(table: readonly (readonly string[])[]): ParsedSurveyForm | null {
+  const text = (v: string | undefined) => String(v ?? "").replace(/\r\n?/g, "\n").replace(/\u3000|\u00a0/g, " ").trim();
+  const key = (v: string | undefined) => text(v).replace(/\s/g, "");
+  const rows = table.map((r) => r.map(text));
+  const findRow = (test: (k: string) => boolean, from = 0) => {
+    for (let i = from; i < rows.length; i++) if (rows[i].some((c) => test(key(c)))) return i;
+    return -1;
+  };
+  const chapter = (mark: string, name: string) => findRow((k) => k.startsWith(mark) && k.includes(name));
+  const dutyHead = findRow((k) => k === "단위업무");
+  if (dutyHead < 0 || findRow((k) => k === "직무명") < 0) return null;
 
-/**
- * 실제 일지의 발생 건수와 총 기록시간(분), 분석 기간(일수)으로부터
- * 인사팀 직무조사표 형식의 (주기, 빈도 횟수, 1회 소요시간, 시간 단위)를 자연스럽게 역산합니다.
- */
-export function inferWorkloadFromActual(input: {
-  logCount: number;
-  totalMinutes: number;
-  periodDays: number;
-}): {
-  freqPeriod: FreqPeriod;
-  freqCount: number;
-  durationValue: number;
-  durationUnit: DurationUnit;
-} {
-  const count = Math.max(1, input.logCount);
-  const days = Math.max(1, input.periodDays);
-  const annualizedCount = (count / days) * 365;
+  const warnings: string[] = [];
+  /** 같은 줄에서 제목 칸 다음에 처음 나오는 값. 다른 제목이 먼저 나오면 빈 값입니다. */
+  const LABELS = new Set(["소속", "직무명", "작성자", "직위", "직속상사", "부하직원", "1차확인자", "2차확인자", "적정연령", "전공"]);
+  const valueOf = (label: string, from = 0) => {
+    const r = findRow((k) => k === label, from);
+    if (r < 0) return "";
+    const start = rows[r].findIndex((c) => key(c) === label);
+    const hit = rows[r].slice(start + 1).find((c) => c !== "");
+    return hit && !LABELS.has(key(hit)) ? hit : "";
+  };
+  const person = (label: string) => valueOf(label).replace(/\(\s*印\s*\)/g, "").trim();
 
-  let freqPeriod: FreqPeriod = "MONTH";
-  if (annualizedCount >= 180) freqPeriod = "DAY";
-  else if (annualizedCount >= 36) freqPeriod = "WEEK";
-  else if (annualizedCount >= 8) freqPeriod = "MONTH";
-  else if (annualizedCount >= 3) freqPeriod = "QUARTER";
-  else if (annualizedCount >= 1.5) freqPeriod = "HALF";
-  else freqPeriod = "YEAR";
+  // Ⅱ, Ⅲ
+  const between = (a: number, b: number) => (a >= 0 && b > a ? rows.slice(a + 1, b) : []);
+  const ch3 = chapter("Ⅲ", "직무목적");
+  const ch4 = chapter("Ⅳ", "직무내용");
+  const overview = between(chapter("Ⅱ", "직무개요"), ch3)
+    .flatMap((r) => r.filter(Boolean))
+    .join("\n");
 
-  const rawFreqCount = annualizedCount / FREQ_PERIOD_META[freqPeriod].annualMultiplier;
-  const freqCount = Math.max(0.5, Math.round(rawFreqCount * 2) / 2);
+  // Ⅳ: 제목 줄에서 열 자리를 찾고 합계 전까지 읽습니다.
+  const head = rows[dutyHead];
+  const colOf = (test: (k: string) => boolean) => head.findIndex((c) => test(key(c)));
+  const cUnit = colOf((k) => k === "단위업무");
+  const cProc = colOf((k) => k.startsWith("세부업무"));
+  const cRank = colOf((k) => k.startsWith("전결권자"));
+  const cWeight = colOf((k) => k.startsWith("업무비중"));
+  const cDiff = colOf((k) => k.startsWith("업무난이도"));
+  const cProf = colOf((k) => k.startsWith("업무숙련도"));
+  const freqRow = findRow((k) => k === "분기", dutyHead);
+  const freqCells = freqRow >= 0 ? rows[freqRow].map(key) : [];
+  const PERIOD_BY_LABEL: Record<string, FreqPeriod> = { 일: "DAY", 주: "WEEK", 월: "MONTH", 분기: "QUARTER", 반기: "HALF", 년: "YEAR" };
+  const freqCols = freqCells.flatMap((k, i) => (PERIOD_BY_LABEL[k] ? [{ period: PERIOD_BY_LABEL[k], i }] : []));
+  const cTime = freqCells.indexOf("시간");
+  const cDur = freqCells.indexOf("단위");
+  const num = (v: string) => {
+    const n = Number(String(v).replace(/,/g, ""));
+    return v !== "" && Number.isFinite(n) ? n : 0;
+  };
 
-  // 작업시간이 기록되어 있으면 평균 작업시간을 쓰고, 아직 시간 기록이 없으면 건당 기본 1시간으로 초안을 잡습니다.
-  const avgMinutes = input.totalMinutes > 0 ? input.totalMinutes / count : 60;
-
-  if (avgMinutes < 60) {
-    const mins = Math.max(5, Math.round(avgMinutes / 5) * 5);
-    return { freqPeriod, freqCount, durationValue: mins, durationUnit: "M" };
-  }
-  if (avgMinutes >= 480 && Math.abs(avgMinutes / 480 - Math.round((avgMinutes / 480) * 2) / 2) < 0.15) {
-    const daysVal = Math.max(0.5, Math.round((avgMinutes / 480) * 2) / 2);
-    return { freqPeriod, freqCount, durationValue: daysVal, durationUnit: "D" };
-  }
-  const hoursVal = Math.max(0.5, Math.round((avgMinutes / 60) * 2) / 2);
-  return { freqPeriod, freqCount, durationValue: hoursVal, durationUnit: "H" };
-}
-
-/** 실제 업무일지 통계 목록으로부터 Ⅳ. 직무내용 초안 행들을 자동 생성합니다. */
-export function buildDutiesFromActualStats(
-  stats: readonly ActualCategoryStat[],
-  periodDays: number,
-  defaultApproverRank = "부장"
-): JobSurveyDutyComputed[] {
-  const active = stats
-    .filter((s) => s.logCount > 0)
-    .slice()
-    .sort((a, b) => {
-      const g = a.group.localeCompare(b.group, "ko");
-      if (g !== 0) return g;
-      return b.totalMinutes - a.totalMinutes || b.logCount - a.logCount;
+  const duties: SurveyDuty[] = [];
+  const formWeights: Array<number | null> = [];
+  let unitWork = "";
+  for (let r = freqRow + 1; freqRow >= 0 && r < rows.length; r++) {
+    const row = rows[r];
+    if (key(row[cUnit]) === "합계" || row.some((c) => key(c).startsWith("Ⅴ"))) break;
+    if (row[cUnit]) unitWork = line(row[cUnit], 120);
+    const processDesc = line(row[cProc], 500);
+    if (!processDesc) continue;
+    const filled = freqCols.filter((f) => num(row[f.i] ?? "") > 0);
+    if (filled.length > 1) warnings.push(`'${processDesc}'의 발생빈도가 두 칸 이상 적혀 있어 첫 칸만 읽었습니다.`);
+    const score = (v: string | undefined) => (isScore1To5(num(v ?? "")) ? (num(v ?? "") as Score1To5) : null);
+    const unit = key(row[cDur]).toUpperCase();
+    duties.push({
+      taskId: null,
+      unitWork,
+      processDesc,
+      approverRank: line(row[cRank], 30),
+      difficulty: score(row[cDiff]),
+      proficiency: score(row[cProf]),
+      freqPeriod: filled[0]?.period ?? "MONTH",
+      freqCount: filled[0] ? num(row[filled[0].i] ?? "") : 0,
+      durationValue: num(row[cTime] ?? ""),
+      durationUnit: isDurationUnit(unit) ? unit : "H",
     });
-
-  const drafts: JobSurveyDutyInput[] = active.map((s, idx) => {
-    const inferred = inferWorkloadFromActual({
-      logCount: s.logCount,
-      totalMinutes: s.totalMinutes,
-      periodDays,
-    });
-    const processBase = s.remark ? `${s.categoryName} (${s.remark.slice(0, 120)})` : s.categoryName;
-    return {
-      id: `auto-${s.categoryCode ?? "uncat"}-${idx}`,
-      unitWork: s.group || "기타업무",
-      processDesc: processBase || "실제 수행 업무",
-      categoryCodes: s.categoryCode ? [s.categoryCode] : [],
-      approverRank: defaultApproverRank,
-      difficulty: clampScore1To5(s.avgDifficulty, 3),
-      proficiency: 3,
-      ...inferred,
-    };
+    const w = cWeight >= 0 ? text(row[cWeight]) : "";
+    formWeights.push(w ? (w.endsWith("%") ? num(w.slice(0, -1)) : num(w) * 100) : null);
+  }
+  computeDuties(duties).forEach((d, i) => {
+    const form = formWeights[i];
+    if (form !== null && Math.abs(form - d.weightPct) >= 1) {
+      warnings.push(
+        `'${d.processDesc}'의 업무비중이 양식에는 ${round1(form)}%인데 빈도와 소요시간으로 계산하면 ${d.weightPct}%입니다. 계산한 값을 씁니다.`
+      );
+    }
   });
 
-  return recalculateDuties(drafts);
-}
+  const unitKeys = new Map(duties.map((d) => [normalizeKey(d.unitWork), d.unitWork]));
+  const purposes = between(ch3, ch4)
+    .filter((r) => r.some((c) => key(c) === "목적"))
+    .map((r) => r.filter((c) => c && key(c) !== "목적").join(" "))
+    .filter(Boolean)
+    .map((v) => {
+      const unit = unitKeys.get(normalizeKey(v));
+      // 내려받은 양식은 '단위업무: 목적'으로 적혀 있습니다.
+      const pair = v.match(/^([^:\n]{1,20}): ([\s\S]+)$/);
+      if (pair) return { unitWork: unitKeys.get(normalizeKey(pair[1])) ?? pair[1].trim(), purpose: pair[2] };
+      // 목적 칸에 업무 이름만 적힌 양식이 많아, 짧은 낱말은 업무 이름으로 봅니다.
+      if (unit || (v.length <= 20 && !/[.\n]|위하|위해/.test(v))) return { unitWork: unit ?? v, purpose: "" };
+      return { unitWork: "", purpose: v };
+    });
 
-export type DutyComparisonRow = {
-  dutyIndex: number;
-  unitWork: string;
-  processDesc: string;
-  approverRank: string;
-  difficulty: Score1To5;
-  proficiency: Score1To5;
-  planAnnualHours: number;
-  planPeriodHours: number;
-  planWeightPct: number;
-  actualLogCount: number;
-  actualTaskCount: number;
-  actualHours: number;
-  actualWeightPct: number;
-  weightDeltaPct: number;
-  matchedCategoryCodes: string[];
-  sampleTitles: string[];
-};
-
-export type UnitWorkComparisonRow = {
-  unitWork: string;
-  dutyCount: number;
-  planAnnualHours: number;
-  planWeightPct: number;
-  actualHours: number;
-  actualLogCount: number;
-  actualWeightPct: number;
-  weightDeltaPct: number;
-};
-
-export type PlanVsActualSummary = {
-  periodDays: number;
-  usedCountFallbackForWeight: boolean;
-  totalPlanAnnualHours: number;
-  totalPlanPeriodHours: number;
-  totalActualHours: number;
-  totalActualLogs: number;
-  totalActualTasks: number;
-  plannedWeightedDifficulty: number;
-  actualWeightedDifficulty: number;
-  plannedWeightedProficiency: number;
-  highDifficultyPlanSharePct: number;
-  highDifficultyActualSharePct: number;
-  alignmentScorePct: number;
-  dutyRows: DutyComparisonRow[];
-  unitRows: UnitWorkComparisonRow[];
-  unmappedActuals: Array<ActualCategoryStat & { actualHours: number; actualWeightPct: number }>;
-};
-
-/**
- * 계획(직무조사표 Ⅳ.직무내용)과 실제(업무일지 집계)를 매칭하여
- * 업무비중(100%) 편차, 기간 표준공수 대비 실제 투입공수, 난이도 가중 지표, 미반영 실제 업무를 산출합니다.
- */
-export function comparePlanVsActual(input: {
-  duties: readonly JobSurveyDutyComputed[];
-  actualStats: readonly ActualCategoryStat[];
-  periodDays: number;
-}): PlanVsActualSummary {
-  const periodDays = Math.max(1, input.periodDays);
-  const periodFactor = periodDays / 365;
-  const duties = recalculateDuties(input.duties);
-  const activeStats = input.actualStats.filter((s) => s.logCount > 0);
-
-  // 각 실적 구분(ActualCategoryStat)이 어느 직무내용 행(dutyIndex)들에 귀속되는지 결정 (중복 집계 방지!)
-  const dutyBuckets = duties.map(() => ({
-    logCount: 0,
-    taskCount: 0,
-    minutes: 0,
-    matchedCodes: [] as string[],
-    sampleTitles: [] as string[],
-  }));
-
-  const unmappedRaw: ActualCategoryStat[] = [];
-
-  for (const stat of activeStats) {
-    let matchedIndices: number[] = [];
-
-    // 1순위: 직무내용 행에 명시적으로 연결된 일지 구분 코드(categoryCodes)
-    if (stat.categoryCode) {
-      matchedIndices = duties
-        .map((d, idx) => (d.categoryCodes.includes(stat.categoryCode!) ? idx : -1))
-        .filter((idx) => idx >= 0);
-    }
-
-    // 2순위: 명시적 연결이 없을 때 단위업무(분야) + 세부업무명 포함 일치 매칭
-    if (matchedIndices.length === 0 && stat.categoryName) {
-      const catGroupKey = normalizeKey(stat.group);
-      const catNameKey = normalizeKey(stat.categoryName);
-      if (catNameKey.length >= 2) {
-        matchedIndices = duties
-          .map((d, idx) => {
-            const uKey = normalizeKey(d.unitWork);
-            const pKey = normalizeKey(d.processDesc);
-            const sameUnit = !catGroupKey || !uKey || uKey === catGroupKey || uKey.includes(catGroupKey) || catGroupKey.includes(uKey);
-            const nameMatch = pKey.includes(catNameKey) || catNameKey.includes(pKey);
-            return sameUnit && nameMatch ? idx : -1;
-          })
-          .filter((idx) => idx >= 0);
-      }
-    }
-
-    if (matchedIndices.length === 0) {
-      unmappedRaw.push(stat);
-      continue;
-    }
-
-    // 하나의 일지 구분이 여러 세부업무 행에 연결된 경우 계획 연간공수 비율(동일하면 균등)로 안분하여 이중 합산 방지
-    const subTotalPlan = matchedIndices.reduce((s, idx) => s + duties[idx].annualHours, 0);
-    for (const idx of matchedIndices) {
-      const share = subTotalPlan > 0 ? duties[idx].annualHours / subTotalPlan : 1 / matchedIndices.length;
-      const b = dutyBuckets[idx];
-      b.logCount += round2(stat.logCount * share);
-      b.taskCount += round2(stat.taskCount * share);
-      b.minutes += stat.totalMinutes * share;
-      if (stat.categoryCode && !b.matchedCodes.includes(stat.categoryCode)) {
-        b.matchedCodes.push(stat.categoryCode);
-      }
-      for (const title of stat.sampleTitles) {
-        if (b.sampleTitles.length < 5 && !b.sampleTitles.includes(title)) b.sampleTitles.push(title);
-      }
-    }
-  }
-
-  // 실제 비중(100%) 산출 기준: 시간 기록이 1건이라도 있으면 시간(minutes) 기준, 전부 시간 미입력이면 건수 기준 폴백
-  const totalLoggedMinutes = activeStats.reduce((s, a) => s + a.totalMinutes, 0);
-  const usedCountFallbackForWeight = totalLoggedMinutes <= 0 && activeStats.some((a) => a.logCount > 0);
-
-  const allActualDrivers = [
-    ...dutyBuckets.map((b) => (usedCountFallbackForWeight ? b.logCount : b.minutes)),
-    ...unmappedRaw.map((u) => (usedCountFallbackForWeight ? u.logCount : u.totalMinutes)),
-  ];
-  const allActualWeights = distributeExact100Pct(allActualDrivers);
-
-  const dutyRows: DutyComparisonRow[] = duties.map((d, idx) => {
-    const b = dutyBuckets[idx];
-    const planPeriodHours = round1(d.annualHours * periodFactor);
-    const actualHours = round1(b.minutes / 60);
-    const actualWeightPct = allActualWeights[idx] ?? 0;
-    return {
-      dutyIndex: idx,
-      unitWork: d.unitWork,
-      processDesc: d.processDesc,
-      approverRank: d.approverRank,
-      difficulty: d.difficulty,
-      proficiency: d.proficiency,
-      planAnnualHours: round1(d.annualHours),
-      planPeriodHours,
-      planWeightPct: d.weightPct,
-      actualLogCount: round1(b.logCount),
-      actualTaskCount: round1(b.taskCount),
-      actualHours,
-      actualWeightPct,
-      weightDeltaPct: round1(actualWeightPct - d.weightPct),
-      matchedCategoryCodes: b.matchedCodes,
-      sampleTitles: b.sampleTitles,
-    };
+  // Ⅴ
+  const ch5 = Math.max(0, chapter("Ⅴ", "직무수행요건"));
+  const after = (label: string) => valueOf(label, ch5);
+  const spec = emptyJobSpec();
+  const paren = (src: string, re: RegExp) => line(src.match(re)?.[1], 80);
+  const major = after("전공");
+  spec.majors = [1, 2, 3].map((n) => paren(major, new RegExp(`${n}순위\\s*\\(([^)]*)\\)`)));
+  spec.license = line(after("자격증/면허"), 200);
+  spec.ageRange = line(after("적정연령"), 60);
+  const langRow = after("외국어명");
+  spec.languages = [1, 2, 3].map((n) => {
+    const m = langRow.match(new RegExp(`제${n}외국어\\s*:\\s*([^(제]*)(?:\\(정도\\s*:\\s*([^)]*)\\))?`));
+    return { name: line(m?.[1], 40), level: line(m?.[2], 40) };
   });
-
-  const unmappedActuals = unmappedRaw.map((u, i) => ({
-    ...u,
-    actualHours: round1(u.totalMinutes / 60),
-    actualWeightPct: allActualWeights[duties.length + i] ?? 0,
-  }));
-
-  // 단위업무(분야)별 요약 집계
-  const unitMap = new Map<string, UnitWorkComparisonRow>();
-  for (const r of dutyRows) {
-    const key = r.unitWork || "미지정";
-    const cur = unitMap.get(key) ?? {
-      unitWork: key,
-      dutyCount: 0,
-      planAnnualHours: 0,
-      planWeightPct: 0,
-      actualHours: 0,
-      actualLogCount: 0,
-      actualWeightPct: 0,
-      weightDeltaPct: 0,
-    };
-    cur.dutyCount += 1;
-    cur.planAnnualHours = round1(cur.planAnnualHours + r.planAnnualHours);
-    cur.planWeightPct = round1(cur.planWeightPct + r.planWeightPct);
-    cur.actualHours = round1(cur.actualHours + r.actualHours);
-    cur.actualLogCount = round1(cur.actualLogCount + r.actualLogCount);
-    cur.actualWeightPct = round1(cur.actualWeightPct + r.actualWeightPct);
-    cur.weightDeltaPct = round1(cur.actualWeightPct - cur.planWeightPct);
-    unitMap.set(key, cur);
+  /** 고른 번호는 ①②③ 자리에 ●(또는 V)로 표시되어 있습니다. */
+  const marked = (from: number, count: number) => {
+    const r = findRow((k) => k.startsWith("정도(V체크)"), from);
+    if (r < 0) return null;
+    const src = rows[r].filter((c) => c && !key(c).startsWith("정도(V체크)")).join(" ");
+    const at = [...src].filter((ch) => "①②③④⑤●".includes(ch)).slice(0, count).indexOf("●");
+    return at >= 0 ? at + 1 : null;
+  };
+  const langAt = findRow((k) => k === "외국어명", ch5);
+  const itAt = findRow((k) => k.startsWith("항목(V체크)"), ch5);
+  const langGrade = langAt >= 0 ? marked(langAt, 5) : null;
+  spec.languageGrade = isScore1To5(langGrade) ? langGrade : null;
+  if (itAt >= 0) {
+    const itRow = rows[itAt].join(" ");
+    spec.itSkills = IT_SKILL_OPTIONS.filter((s) => new RegExp(`${s}\\s*\\(\\s*[VvＶ√✓○●]\\s*\\)`).test(itRow));
+    const g = marked(itAt, 3);
+    spec.itSkillGrade = g === 1 || g === 2 || g === 3 ? g : null;
   }
-  for (const u of unmappedActuals) {
-    const key = `[미반영] ${u.group || "미분류"}`;
-    const cur = unitMap.get(key) ?? {
-      unitWork: key,
-      dutyCount: 0,
-      planAnnualHours: 0,
-      planWeightPct: 0,
-      actualHours: 0,
-      actualLogCount: 0,
-      actualWeightPct: 0,
-      weightDeltaPct: 0,
-    };
-    cur.actualHours = round1(cur.actualHours + u.actualHours);
-    cur.actualLogCount = round1(cur.actualLogCount + u.logCount);
-    cur.actualWeightPct = round1(cur.actualWeightPct + u.actualWeightPct);
-    cur.weightDeltaPct = round1(cur.actualWeightPct - cur.planWeightPct);
-    unitMap.set(key, cur);
+  spec.knowledge = block(after("필요지식"));
+  spec.training = block(after("필요교육훈련"));
+  spec.skills = block(after("필요Skill및역량"));
+
+  const careerHead = findRow((k) => k === "수행기간", ch5);
+  const masteryAt = findRow((k) => k.includes("숙련도달기간"), ch5);
+  const careers: JobCareer[] = [];
+  if (careerHead >= 0) {
+    const cName = rows[careerHead].findIndex((c) => key(c) === "직무명");
+    const cTerm = rows[careerHead].findIndex((c) => key(c) === "수행기간");
+    const next: string[] = [];
+    for (const r of rows.slice(careerHead + 1, masteryAt > careerHead ? masteryAt : careerHead + 6)) {
+      const jobName = r.slice(cName, cTerm).filter(Boolean).join(" ");
+      const duration = r[cTerm] ?? "";
+      if (jobName || duration) careers.push({ jobName: line(jobName, 120), duration: line(duration, 50) });
+      next.push(...r.slice(cTerm + 1).filter(Boolean));
+    }
+    spec.nextJobs = line(next.join(", "), 300);
   }
-
-  const totalPlanAnnualHours = round1(duties.reduce((s, d) => s + d.annualHours, 0));
-  const totalPlanPeriodHours = round1(totalPlanAnnualHours * periodFactor);
-  const totalActualHours = round1(totalLoggedMinutes / 60);
-  const totalActualLogs = activeStats.reduce((s, a) => s + a.logCount, 0);
-  const totalActualTasks = activeStats.reduce((s, a) => s + a.taskCount, 0);
-
-  const plannedWeightedDifficulty =
-    duties.length > 0 ? round2(duties.reduce((s, d) => s + d.difficulty * (d.weightPct / 100), 0)) : 0;
-  const plannedWeightedProficiency =
-    duties.length > 0 ? round2(duties.reduce((s, d) => s + d.proficiency * (d.weightPct / 100), 0)) : 0;
-
-  // 실제 가중 난이도: 매칭된 직무의 난이도 + 미매칭 일지의 평균 난이도(없으면 3)를 실제 비중으로 가중 평균
-  const actualWeightedDifficulty =
-    totalActualLogs > 0
-      ? round2(
-          dutyRows.reduce((s, r) => s + r.difficulty * (r.actualWeightPct / 100), 0) +
-            unmappedActuals.reduce((s, u) => s + (u.avgDifficulty ?? 3) * (u.actualWeightPct / 100), 0)
-        )
-      : 0;
-
-  const highDifficultyPlanSharePct = round1(
-    dutyRows.filter((r) => r.difficulty >= 4).reduce((s, r) => s + r.planWeightPct, 0)
-  );
-  const highDifficultyActualSharePct = round1(
-    dutyRows.filter((r) => r.difficulty >= 4).reduce((s, r) => s + r.actualWeightPct, 0) +
-      unmappedActuals.filter((u) => (u.avgDifficulty ?? 0) >= 4).reduce((s, u) => s + u.actualWeightPct, 0)
-  );
-
-  // 계획 vs 실적 비중 일치도 (0 ~ 100%): 100 - 0.5 * Σ|계획비중 - 실제비중|
-  const totalL1Diff =
-    dutyRows.reduce((s, r) => s + Math.abs(r.actualWeightPct - r.planWeightPct), 0) +
-    unmappedActuals.reduce((s, u) => s + u.actualWeightPct, 0);
-  const alignmentScorePct =
-    duties.length > 0 && totalActualLogs > 0 ? Math.max(0, round1(100 - totalL1Diff / 2)) : 0;
+  if (masteryAt >= 0) {
+    const m = rows[masteryAt].join(" ").match(/(\d+)\s*개월/);
+    spec.masteryMonths = m ? Number(m[1]) : null;
+  }
+  const rowAfter = (part: string) => {
+    const r = findRow((k) => k.includes(part), ch5);
+    return r < 0 ? "" : rows[r].filter((c) => c && !key(c).includes(part)).join(" ");
+  };
+  const pcts = (src: string) => [...src.matchAll(/\(\s*([\d.]*)\s*%\s*\)/g)].map((m) => pctOrNull(m[1]));
+  const place = pcts(rowAfter("작업장소"));
+  WORK_PLACES.forEach(([k], i) => (spec.places[k] = place[i] ?? null));
+  const posture = pcts(rowAfter("작업자세"));
+  WORK_POSTURES.forEach(([k], i) => (spec.postures[k] = posture[i] ?? null));
+  const checked = (src: string, name: string) => new RegExp(`${name}\\s*\\(\\s*[VvＶ√✓○●]\\s*\\)`).test(src);
+  const hazard = rowAfter("위험요소");
+  spec.hasHazard = checked(hazard, "YES") ? true : checked(hazard, "NO") ? false : null;
+  const equip = rowAfter("취급장비");
+  spec.usesPc = checked(equip, "개인PC");
+  spec.usesMachine = checked(equip, "기계설비");
+  spec.otherEquipment = line(equip.match(/기타\s*\(([^)]*)\)/)?.[1], 150);
 
   return {
-    periodDays,
-    usedCountFallbackForWeight,
-    totalPlanAnnualHours,
-    totalPlanPeriodHours,
-    totalActualHours,
-    totalActualLogs,
-    totalActualTasks,
-    plannedWeightedDifficulty,
-    actualWeightedDifficulty,
-    plannedWeightedProficiency,
-    highDifficultyPlanSharePct,
-    highDifficultyActualSharePct,
-    alignmentScorePct,
-    dutyRows,
-    unitRows: [...unitMap.values()],
-    unmappedActuals,
+    deptName: line(valueOf("소속"), 100),
+    jobName: line(valueOf("직무명"), 100),
+    userName: line(valueOf("작성자"), 60),
+    positionName: line(valueOf("직위"), 60),
+    supervisorName: line(valueOf("직속상사"), 150),
+    subordinateNames: line(valueOf("부하직원"), 300),
+    reviewer1Name: line(person("1차확인자"), 60),
+    reviewer2Name: line(person("2차확인자"), 60),
+    overview: block(overview, 10_000),
+    purposes: normalizePurposes(purposes),
+    spec: normalizeJobSpec(spec),
+    careers,
+    duties,
+    warnings,
   };
 }
 
 // ============================================================================
-// 7. 인사팀 양식 그대로 엑셀(.xls HTML Workbook) 내보내기
+// 7. 인사팀 양식 그대로 엑셀로 내보내기
 // ============================================================================
 
 function escHtml(value: string | number | null | undefined): string {
@@ -929,278 +751,85 @@ function escHtml(value: string | number | null | undefined): string {
     .replace(/\n/g, "<br/>");
 }
 
-/**
- * 인사팀 [직무조사표(직무기술서+직무명세서)] 원본 레이아웃(Ⅰ~Ⅴ장)과
- * [인사평가 참고: 계획 대비 실제 업무일지 실적 비교표]를 하나의 엑셀 호환(.xls) 파일로 생성합니다.
- */
-export function buildJobSurveyExcelHtml(
-  doc: JobSurveyDocument,
-  comparison: PlanVsActualSummary,
-  periodLabel: string
-): string {
-  const spec = doc.spec;
-  const freqCell = (d: JobSurveyDutyComputed, p: FreqPeriod) => (d.freqPeriod === p && d.freqCount > 0 ? String(d.freqCount) : "");
+/** 인사팀 직무조사표 양식(Ⅰ~Ⅴ장)과 같은 배치의 엑셀 파일 내용을 만듭니다. */
+export function buildSurveyExcelHtml(doc: SurveyBasics & SurveyContent & { surveyYear: number }): string {
+  const { spec } = doc;
+  const box = "border:1px solid #475569;padding:4px 6px;vertical-align:middle;";
+  const th = (label: string, span = 1, rows = 1) =>
+    `<td colspan="${span}" rowspan="${rows}" style="${box}background:#99CCFF;font-weight:bold;text-align:center;">${escHtml(label)}</td>`;
+  const td = (value: string | number, span = 1, rows = 1, align = "left") =>
+    `<td colspan="${span}" rowspan="${rows}" style="${box}text-align:${align};">${escHtml(value)}</td>`;
+  const tr = (...cells: string[]) => `<tr>${cells.join("")}</tr>`;
+  const title = (label: string) => `<tr><td colspan="15" style="padding:10px 2px 4px;font-weight:bold;font-size:13px;">${label}</td></tr>`;
+  const sub = (label: string) => `<tr><td colspan="15" style="${box}background:#FFCC99;font-weight:bold;">${label}</td></tr>`;
+  const check = (on: boolean) => (on ? "V" : " ");
+  const pct = (v: number | null) => (v === null ? " " : String(v));
 
-  const foreignSummary = spec.foreignLanguages
-    .map((l, idx) => (l.name ? `제${idx + 1}외국어: ${l.name}${l.levelText ? ` (정도: ${l.levelText})` : ""}` : ""))
-    .filter(Boolean)
-    .join("   ");
-
-  const foreignGradeLine = FOREIGN_LANG_GRADES.map((g) =>
-    spec.foreignLangGrade === g.grade ? `● ${g.label.slice(2)}` : g.label
-  ).join("    ");
-
-  const itSkillLine = IT_SKILL_OPTIONS.map((k) => `${k} ( ${spec.itSkills.includes(k) ? "V" : " "} )`).join("    ");
-  const itGradeLine = IT_SKILL_GRADES.map((g) =>
-    spec.itSkillGrade === g.grade ? `● ${g.label.slice(2)}` : g.label
-  ).join("      ");
-
-  const thBlue = 'style="background:#99CCFF;border:1px solid #475569;padding:5px 8px;font-weight:bold;text-align:center;"';
-  const thOrange = 'style="background:#FFCC99;border:1px solid #475569;padding:5px 8px;font-weight:bold;text-align:left;"';
-  const tdBase = 'style="border:1px solid #64748b;padding:5px 8px;vertical-align:middle;"';
-  const tdCenter = 'style="border:1px solid #64748b;padding:5px 8px;text-align:center;vertical-align:middle;"';
-  const tdRight = 'style="border:1px solid #64748b;padding:5px 8px;text-align:right;vertical-align:middle;"';
-
-  const dutyRowsHtml =
-    doc.duties.length === 0
-      ? `<tr><td colspan="14" ${tdCenter}>등록된 세부업무가 없습니다.</td></tr>`
-      : doc.duties
-          .map(
-            (d) => `
-      <tr>
-        <td ${tdCenter}>${escHtml(d.unitWork)}</td>
-        <td colspan="2" ${tdBase}>${escHtml(d.processDesc)}</td>
-        <td ${tdCenter}>${escHtml(d.approverRank)}</td>
-        <td ${tdRight}>${d.weightPct.toFixed(1)}%</td>
-        <td ${tdCenter}>${d.difficulty}</td>
-        <td ${tdCenter}>${d.proficiency}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "DAY"))}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "WEEK"))}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "MONTH"))}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "QUARTER"))}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "HALF"))}</td>
-        <td ${tdCenter}>${escHtml(freqCell(d, "YEAR"))}</td>
-        <td ${tdCenter}>${d.durationValue} ${d.durationUnit}</td>
-      </tr>`
-          )
-          .join("");
-
-  const purposeRowsHtml =
-    doc.purposes.length === 0
-      ? `<tr><td ${thBlue}>목적</td><td colspan="13" ${tdBase}>-</td></tr>`
-      : doc.purposes
-          .map(
-            (p) =>
-              `<tr><td ${thBlue}>목적 (${escHtml(p.unitWork)})</td><td colspan="13" ${tdBase}>${escHtml(p.purpose)}</td></tr>`
-          )
-          .join("");
-
-  const careerRowsHtml = spec.careerHistory
-    .map(
-      (c, i) => `
-      <tr>
-        <td colspan="4" ${tdBase}>${escHtml(c.jobName)}</td>
-        <td colspan="3" ${tdCenter}>${escHtml(c.duration)}</td>
-        ${i === 0 ? `<td colspan="7" rowspan="${Math.max(1, spec.careerHistory.length)}" ${tdBase}>${escHtml(spec.transferableJobs)}</td>` : ""}
-      </tr>`
+  const duties = computeDuties(doc.duties);
+  const unitSpan = duties.map((d, i) => {
+    if (i > 0 && duties[i - 1].unitWork === d.unitWork) return 0;
+    let n = 1;
+    while (duties[i + n]?.unitWork === d.unitWork) n += 1;
+    return n;
+  });
+  const dutyRows = duties.map((d, i) =>
+    tr(
+      unitSpan[i] > 0 ? td(d.unitWork, 1, unitSpan[i], "center") : "",
+      td(d.processDesc, 2),
+      td(d.approverRank, 1, 1, "center"),
+      td(`${d.weightPct.toFixed(1)}%`, 1, 1, "right"),
+      td(d.difficulty ?? "", 1, 1, "center"),
+      td(d.proficiency ?? "", 1, 1, "center"),
+      ...FREQ_PERIODS.map((p) => td(d.freqPeriod === p && d.freqCount > 0 ? d.freqCount : "", 1, 1, "center")),
+      td(d.durationValue || "", 1, 1, "center"),
+      td(d.durationValue ? d.durationUnit : "", 1, 1, "center")
     )
-    .join("");
-
-  const compRowsHtml = comparison.dutyRows
-    .map(
-      (r) => `
-      <tr>
-        <td ${tdCenter}>${escHtml(r.unitWork)}</td>
-        <td colspan="3" ${tdBase}>${escHtml(r.processDesc)}</td>
-        <td ${tdCenter}>${r.difficulty} / ${r.proficiency}</td>
-        <td ${tdRight}>${r.planAnnualHours.toFixed(1)} H</td>
-        <td ${tdRight}>${r.planPeriodHours.toFixed(1)} H</td>
-        <td ${tdRight}>${r.planWeightPct.toFixed(1)}%</td>
-        <td ${tdRight}>${r.actualLogCount}건</td>
-        <td ${tdRight}>${r.actualHours.toFixed(1)} H</td>
-        <td ${tdRight}>${r.actualWeightPct.toFixed(1)}%</td>
-        <td ${tdRight}>${r.weightDeltaPct > 0 ? `+${r.weightDeltaPct.toFixed(1)}` : r.weightDeltaPct.toFixed(1)}%p</td>
-        <td colspan="2" ${tdBase}>${escHtml(r.sampleTitles.slice(0, 3).join(", "))}</td>
-      </tr>`
-    )
-    .join("");
+  );
+  const careers = doc.careers.length > 0 ? doc.careers : [{ jobName: "", duration: "" }];
+  const grade = <T extends { grade: number; label: string }>(list: readonly T[], value: number | null) =>
+    list.map((g) => `${value === g.grade ? "●" : "①②③④⑤"[g.grade - 1]}${g.label}`).join("   ");
 
   return `\uFEFF<!DOCTYPE html>
 <html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:x="urn:schemas-microsoft-com:office:excel" lang="ko">
-<head>
-<meta charset="UTF-8" />
-<title>직무조사표_${escHtml(doc.deptName)}_${escHtml(doc.userName)}_${doc.surveyYear}</title>
-</head>
-<body style="font-family:'Malgun Gothic','맑은 고딕',sans-serif;font-size:12px;">
+<head><meta charset="UTF-8" /><title>직무조사표</title></head>
+<body style="font-family:'맑은 고딕',sans-serif;font-size:12px;">
 <table style="border-collapse:collapse;width:100%;">
-  <tr>
-    <td colspan="14" style="font-size:18px;font-weight:bold;text-align:center;padding:12px;border:2px solid #1e293b;">
-      직 무 조 사 표 (직무기술서 + 직무명세서) [${doc.surveyYear}년]
-    </td>
-  </tr>
-  <tr><td colspan="14" style="padding:6px 2px;font-weight:bold;font-size:13px;">Ⅰ. 기본사항</td></tr>
-  <tr>
-    <td ${thBlue}>소 속</td>
-    <td colspan="2" ${tdCenter}>${escHtml(doc.deptName)}</td>
-    <td ${thBlue}>직무명</td>
-    <td colspan="3" ${tdCenter}>${escHtml(doc.jobTitle)}</td>
-    <td ${thBlue}>작성자</td>
-    <td colspan="2" ${tdCenter}>${escHtml(doc.userName)}</td>
-    <td ${thBlue}>직 위</td>
-    <td colspan="3" ${tdCenter}>${escHtml(doc.positionName)}</td>
-  </tr>
-  <tr>
-    <td rowspan="2" ${thBlue}>보고체계</td>
-    <td ${thBlue}>직속상사</td>
-    <td colspan="12" ${tdBase}>${escHtml(doc.supervisorName)}</td>
-  </tr>
-  <tr>
-    <td ${thBlue}>부하직원</td>
-    <td colspan="12" ${tdBase}>${escHtml(doc.subordinateNames)}</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>1차 확인자 (팀장)</td>
-    <td colspan="5" ${tdCenter}>${escHtml(doc.reviewer1Name)}   (印)</td>
-    <td colspan="2" ${thBlue}>2차 확인자 (부문장)</td>
-    <td colspan="5" ${tdCenter}>${escHtml(doc.reviewer2Name)}   (印)</td>
-  </tr>
-
-  <tr><td colspan="14" style="padding:8px 2px 4px;font-weight:bold;font-size:13px;">Ⅱ. 직무개요</td></tr>
-  <tr>
-    <td colspan="14" ${tdBase}>${escHtml(doc.jobOverview)}</td>
-  </tr>
-
-  <tr><td colspan="14" style="padding:8px 2px 4px;font-weight:bold;font-size:13px;">Ⅲ. 직무목적</td></tr>
-  ${purposeRowsHtml}
-
-  <tr><td colspan="14" style="padding:8px 2px 4px;font-weight:bold;font-size:13px;">Ⅳ. 직무내용</td></tr>
-  <tr>
-    <td rowspan="2" ${thBlue}>단위업무</td>
-    <td colspan="2" rowspan="2" ${thBlue}>세부업무 수행절차 (Process)</td>
-    <td rowspan="2" ${thBlue}>전결권자</td>
-    <td ${thBlue}>업무비중</td>
-    <td rowspan="2" ${thBlue}>업무난이도<br/>(저)1~5(고)</td>
-    <td rowspan="2" ${thBlue}>업무숙련도<br/>(저)1~5(고)</td>
-    <td colspan="6" ${thBlue}>직무량 (발생빈도, 회)</td>
-    <td rowspan="2" ${thBlue}>1회 소요시간<br/>(시간·단위)</td>
-  </tr>
-  <tr>
-    <td ${thBlue}>100%</td>
-    <td ${thBlue}>일</td>
-    <td ${thBlue}>주</td>
-    <td ${thBlue}>월</td>
-    <td ${thBlue}>분기</td>
-    <td ${thBlue}>반기</td>
-    <td ${thBlue}>년</td>
-  </tr>
-  ${dutyRowsHtml}
-  <tr>
-    <td colspan="4" ${thBlue}>합 계 (연간 표준공수: ${comparison.totalPlanAnnualHours.toFixed(1)} H)</td>
-    <td ${thBlue}>${doc.duties.reduce((s, d) => s + d.weightPct, 0).toFixed(1)}%</td>
-    <td ${thBlue}>가중 ${comparison.plannedWeightedDifficulty.toFixed(2)}</td>
-    <td ${thBlue}>가중 ${comparison.plannedWeightedProficiency.toFixed(2)}</td>
-    <td colspan="7" ${tdBase}>고난도(4~5점) 계획 비중: ${comparison.highDifficultyPlanSharePct.toFixed(1)}%</td>
-  </tr>
-
-  <tr><td colspan="14" style="padding:8px 2px 4px;font-weight:bold;font-size:13px;">Ⅴ. 직무수행요건 (직무명세서)</td></tr>
-  <tr><td colspan="14" ${thOrange}>1. 직무수행상 필요자격요건</td></tr>
-  <tr>
-    <td colspan="2" ${thBlue}>전 공</td>
-    <td colspan="12" ${tdBase}>1순위 (${escHtml(spec.majors[0])})     2순위 (${escHtml(spec.majors[1])})     3순위 (${escHtml(spec.majors[2])})</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>자격증 / 면허</td>
-    <td colspan="5" ${tdBase}>${escHtml(spec.license)}</td>
-    <td colspan="2" ${thBlue}>적정연령</td>
-    <td colspan="5" ${tdBase}>${escHtml(spec.ageRange)}</td>
-  </tr>
-  <tr>
-    <td rowspan="2" ${thBlue}>외국어 능력</td>
-    <td ${thBlue}>외국어명</td>
-    <td colspan="12" ${tdBase}>${escHtml(foreignSummary)}</td>
-  </tr>
-  <tr>
-    <td ${thBlue}>정 도</td>
-    <td colspan="12" ${tdBase}>${escHtml(foreignGradeLine)}</td>
-  </tr>
-  <tr>
-    <td rowspan="2" ${thBlue}>정보화 능력</td>
-    <td ${thBlue}>항 목</td>
-    <td colspan="12" ${tdBase}>${escHtml(itSkillLine)}</td>
-  </tr>
-  <tr>
-    <td ${thBlue}>정 도</td>
-    <td colspan="12" ${tdBase}>${escHtml(itGradeLine)}</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>필요지식</td>
-    <td colspan="12" ${tdBase}>${escHtml(spec.requiredKnowledge)}</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>필요교육훈련</td>
-    <td colspan="12" ${tdBase}>${escHtml(spec.requiredTraining)}</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>필요 Skill 및 역량</td>
-    <td colspan="12" ${tdBase}>${escHtml(spec.requiredSkills)}</td>
-  </tr>
-
-  <tr><td colspan="14" ${thOrange}>2. 관련 직무</td></tr>
-  <tr>
-    <td colspan="7" ${thBlue}>과거~현재까지의 경험직무 (직무명 / 수행기간)</td>
-    <td colspan="7" ${thBlue}>향후 이동가능 직무</td>
-  </tr>
-  ${careerRowsHtml}
-
-  <tr>
-    <td colspan="3" ${thOrange}>3. 현직무 숙련 도달기간(개월)</td>
-    <td colspan="11" ${tdBase}>${spec.masteryMonths !== null ? `${spec.masteryMonths} 개월` : "-"}</td>
-  </tr>
-
-  <tr><td colspan="14" ${thOrange}>4. 작업조건 및 방법</td></tr>
-  <tr>
-    <td colspan="2" ${thBlue}>1) 작업장소</td>
-    <td colspan="12" ${tdBase}>사무실 (${spec.workPlacePct.office}%), 사무실밖 (${spec.workPlacePct.outside}%), 현장 기계 (${spec.workPlacePct.plant}%), 기타 (${spec.workPlacePct.etc}%)</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>2) 작업자세</td>
-    <td colspan="12" ${tdBase}>앉아있는 자세 (${spec.workPosturePct.sitting}%), 서있는 자세 (${spec.workPosturePct.standing}%), 걷는 자세 (${spec.workPosturePct.walking}%), 허리를 굽히거나 무릎 꿇는 자세 (${spec.workPosturePct.bending}%)</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>3) 위험요소</td>
-    <td colspan="12" ${tdBase}>YES (${spec.hasHazard ? "V" : " "}), NO (${!spec.hasHazard ? "V" : " "}) ${spec.hazardNote ? `- ${escHtml(spec.hazardNote)}` : ""}</td>
-  </tr>
-  <tr>
-    <td colspan="2" ${thBlue}>4) 취급장비</td>
-    <td colspan="12" ${tdBase}>개인PC (${spec.equipments.pc ? "V" : " "}), 기계설비 (${spec.equipments.machinery ? "V" : " "}), 기타 (${escHtml(spec.equipments.etcText)})</td>
-  </tr>
-
-  <tr><td colspan="14" style="padding:12px 2px 4px;font-weight:bold;font-size:13px;">[인사평가 참고자료] 계획(직무조사표) 대비 실제 업무일지 실적 비교 (${escHtml(periodLabel)})</td></tr>
-  <tr>
-    <td ${thBlue}>단위업무</td>
-    <td colspan="3" ${thBlue}>세부업무 수행절차</td>
-    <td ${thBlue}>난이도/숙련도</td>
-    <td ${thBlue}>연간 계획공수</td>
-    <td ${thBlue}>기간 표준공수</td>
-    <td ${thBlue}>계획 비중</td>
-    <td ${thBlue}>실제 일지건수</td>
-    <td ${thBlue}>실제 기록시간</td>
-    <td ${thBlue}>실제 비중</td>
-    <td ${thBlue}>비중 편차</td>
-    <td colspan="2" ${thBlue}>실제 수행 주요 업무 근거</td>
-  </tr>
-  ${compRowsHtml}
-  <tr>
-    <td colspan="5" ${thBlue}>실적 비교 합계 (계획·실적 일치도: ${comparison.alignmentScorePct.toFixed(1)}%)</td>
-    <td ${thBlue}>${comparison.totalPlanAnnualHours.toFixed(1)} H</td>
-    <td ${thBlue}>${comparison.totalPlanPeriodHours.toFixed(1)} H</td>
-    <td ${thBlue}>100.0%</td>
-    <td ${thBlue}>${comparison.totalActualLogs}건</td>
-    <td ${thBlue}>${comparison.totalActualHours.toFixed(1)} H</td>
-    <td ${thBlue}>${comparison.totalActualLogs > 0 ? "100.0%" : "0.0%"}</td>
-    <td ${thBlue}>실적가중 난이도 ${comparison.actualWeightedDifficulty.toFixed(2)}</td>
-    <td colspan="2" ${tdBase}>고난도(4~5점) 실제 비중: ${comparison.highDifficultyActualSharePct.toFixed(1)}%</td>
-  </tr>
+<tr><td colspan="15" style="font-size:18px;font-weight:bold;text-align:center;padding:12px;">직 무 조 사 표(직무기술서+직무명세서)</td></tr>
+${title(`Ⅰ. 기본사항 (${doc.surveyYear}년)`)}
+${tr(th("소  속"), td(doc.deptName, 2, 1, "center"), th("직무명"), td(doc.jobName, 3, 1, "center"), th("작성자"), td(doc.userName, 2, 1, "center"), th("직위"), td(doc.positionName, 4, 1, "center"))}
+${tr(th("보고체계", 1, 2), th("직속상사"), td(doc.supervisorName, 13))}
+${tr(th("부하직원"), td(doc.subordinateNames, 13))}
+${tr(th("1차 확인자", 2), td(doc.reviewer1Name, 5, 1, "center"), th("2차 확인자", 2), td(doc.reviewer2Name, 6, 1, "center"))}
+${title("Ⅱ. 직무개요")}
+${tr(td(doc.overview, 15))}
+${title("Ⅲ. 직무목적")}
+${(doc.purposes.length > 0 ? doc.purposes : [{ unitWork: "", purpose: "" }]).map((p) => tr(th("목적"), td([p.unitWork, p.purpose].filter(Boolean).join(": "), 14))).join("\n")}
+${title("Ⅳ. 직무내용")}
+${tr(th("단위업무", 1, 2), th("세부업무 수행절차\n(Process)", 2, 2), th("전결권자", 1, 2), th("업무비중"), th("업무난이도\n(저)1~5(고)", 1, 2), th("업무숙련도\n(저)1~5(고)", 1, 2), th("직무량(발생빈도, 회)", 6), th("소요시간", 2))}
+${tr(th("100%"), ...FREQ_PERIODS.map((p) => th(FREQ_PERIOD_META[p].label)), th("시간"), th("단위"))}
+${dutyRows.join("\n")}
+${tr(th("합계", 4), td(duties.length > 0 ? "100%" : "", 1, 1, "right"), td("", 10))}
+${title("Ⅴ. 직무수행요건")}
+${sub("1. 직무수행상 필요자격요건")}
+${tr(th("전  공", 2), td(spec.majors.map((m, i) => `${i + 1}순위 ( ${m} )`).join("     "), 13))}
+${tr(th("자격증/면허", 2), td(spec.license, 5), th("적정연령", 2), td(spec.ageRange, 6))}
+${tr(th("외국어 능력", 1, 2), th("외국어명"), td(spec.languages.map((l, i) => `제${i + 1}외국어 : ${l.name} (정도: ${l.level})`).join("   "), 13))}
+${tr(th("정 도\n(V 체크)"), td(grade(FOREIGN_LANG_GRADES, spec.languageGrade), 13))}
+${tr(th("정보화 능력", 1, 2), th("항 목\n(V 체크)"), td(IT_SKILL_OPTIONS.map((s) => `${s} ( ${check(spec.itSkills.includes(s))} )`).join("     "), 13))}
+${tr(th("정 도\n(V 체크)"), td(grade(IT_SKILL_GRADES, spec.itSkillGrade), 13))}
+${tr(th("필요지식", 2), td(spec.knowledge, 13))}
+${tr(th("필요교육훈련", 2), td(spec.training, 13))}
+${tr(th("필요Skill 및 역량", 2), td(spec.skills, 13))}
+${sub("2. 관련 직무")}
+${tr(th("과거~현재까지의 경험직무", 7), th("향후 이동가능 직무", 8))}
+${tr(th("직 무 명", 4), th("수행기간", 3), th("직무명", 8))}
+${careers.map((c, i) => tr(td(c.jobName, 4), td(c.duration, 3, 1, "center"), i === 0 ? td(spec.nextJobs, 8, careers.length) : "")).join("\n")}
+${tr(th("3. 현직무 숙련 도달기간(개월)", 4), td(spec.masteryMonths === null ? "" : `${spec.masteryMonths} 개월`, 11))}
+${sub("4. 작업조건 및 방법")}
+${tr(th("1) 작업장소", 2), td(WORK_PLACES.map(([k, label]) => `${label} ( ${pct(spec.places[k])} %)`).join("   "), 13))}
+${tr(th("2) 작업자세", 2), td(WORK_POSTURES.map(([k, label]) => `${label} ( ${pct(spec.postures[k])} %)`).join("   "), 13))}
+${tr(th("3) 작업환경에서의 위험요소", 2), td(`YES ( ${check(spec.hasHazard === true)} ), NO ( ${check(spec.hasHazard === false)} ) ${spec.hazardNote}`, 13))}
+${tr(th("4) 작업시 소요 및 취급장비", 2), td(`개인PC ( ${check(spec.usesPc)} ), 기계설비 ( ${check(spec.usesMachine)} ), 기타 ( ${spec.otherEquipment} )`, 13))}
 </table>
 </body>
 </html>`;

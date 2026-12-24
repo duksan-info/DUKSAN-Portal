@@ -1,15 +1,15 @@
 # DUKSAN Portal
 덕산약품 통합 업무 포탈 & 경영정보 시스템 (구 `DuksanBI` 계승)
 
-> **[필독] 작업 진행 내역 및 향후 할 일:** 본 프로젝트의 현재까지 완료된 작업과 앞으로 수행해야 할 과제(DB 명칭 협의, `prod-runtime` 최초 발행, `192.168.200.64` VM 구축 등)는 **[WORK_PROGRESS.md](./WORK_PROGRESS.md)** 를 반드시 먼저 읽어 주세요.
+> **[필독] 작업 진행 내역 및 향후 할 일:** 본 프로젝트의 현재까지 완료된 작업과 앞으로 수행해야 할 과제(`prod-runtime` 발행, 65번 서버 통합 전환 등)는 **[WORK_PROGRESS.md](./WORK_PROGRESS.md)** 를 반드시 먼저 읽어 주세요.
 
 - **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal
-- **운영(LIVE) 목표 서버 (`PORTAL VM`):** `http://192.168.200.64:3000` (사용자) / `http://192.168.200.64:3001` (관리자)
-- **글로벌 진입 포털 (`GLOBAL VM`):** `192.168.200.63` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
+- **운영(LIVE) 서버:** `http://192.168.200.65:3000` (사용자) / `http://192.168.200.65:3001` (관리자) — 기존 DuksanBI 서버를 전환
+- **글로벌 진입 포털 (같은 서버):** `http://192.168.200.65:4173` ([Duksan-Global-Portal](https://github.com/duksan-info/Duksan-Global-Portal))
 
 Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma (`@prisma/adapter-mssql`), Microsoft SQL Server(영림원 K-System ERP 직접 연동) 기반의 고성능 엔터프라이즈 통합 업무 포탈 및 시스템 관리자 콘솔입니다.
 
-> **DB 접두사 정책:** 모든 자체 생성 테이블·뷰·저장 프로시저는 **`DuksanPortal_*`** 접두사로 분리 운영하며, 기존 독립 `DuksanBI` 무중단 호환을 위해 `DUKSAN` / `DUKSANTEST1` 내 기존 `DuksanBI_*` 객체는 삭제하지 않고 그대로 보존합니다.
+> **DB 접두사 정책:** 모든 자체 생성 테이블·뷰·저장 프로시저는 **`DuksanPortal_*`** 접두사로 분리 운영하며, 종료 후 보관 중인 `DuksanBI`를 되살릴 수 있도록 `DUKSAN` / `DUKSANTEST1` 내 기존 `DuksanBI_*` 객체는 삭제하지 않고 그대로 보존합니다.
 
 ---
 
@@ -20,8 +20,8 @@ Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma
 - **ORM & DB Adapter:** Prisma 7 + `@prisma/adapter-mssql` & `mssql` 커넥션 풀링
 - **Database:** Microsoft SQL Server (`DUKSANTEST1` 개발 DB ↔ `DUKSAN` 운영 LIVE DB 이원화 및 다중 선택 접속 지원)
 - **듀얼 포트 구동 환경:**
-  - **사용자 포털 (PC / 모바일 공통):** 로컬 `http://localhost:3000` / 운영 `http://192.168.200.64:3000` (`/user-login`)
-  - **시스템 관리자 콘솔:** 로컬 `http://localhost:3001` / 운영 `http://192.168.200.64:3001` (`/login`)
+  - **사용자 포털 (PC / 모바일 공통):** 로컬 `http://localhost:3000` / 운영 `http://192.168.200.65:3000` (`/user-login`)
+  - **시스템 관리자 콘솔:** 로컬 `http://localhost:3001` / 운영 `http://192.168.200.65:3001` (`/login`)
 - **핵심 관리 모듈:**
   - **글로벌 포털 접근 권한 관리 (`SYS_GLOBAL_ACCESS` / `/admin/global-access`):** `Duksan-Global-Portal` 로그인 사용자의 서비스별(`덕산 포탈` · `DUKSAN BI` · `Duksan WMS`) 접근 허용/차단 통합 제어 (`dbo.DuksanPortal_GlobalServiceAccess`)
   - **IT팀 전용 통합 자산·인프라·문서 관리 (`IT_0001`~`IT_0005`):** `GRP_IT` 그룹 전용 서버 사이드 RBAC, IP 스캔·자동 배정·070/내선 관리·라이선스·장비·문서 자료실
@@ -32,7 +32,7 @@ Next.js 16 (App Router, Server Actions), React, TypeScript, Tailwind CSS, Prisma
 
 ## 개발(`DUKSANTEST1`) ↔ 운영(`DUKSAN`) 분리 및 릴리즈 파이프라인
 
-DUKSAN Portal은 운영 ERP/포탈 데이터의 무결성을 보호하기 위해 **모든 개발 및 테스트를 `DUKSANTEST1`(개발 DB)에서 수행**하고, 검증이 완료된 기능만 **릴리즈 파이프라인(`release:live` / `release:ui`)**을 통해 `DUKSAN`(LIVE DB)과 별도 Windows 운영서버(`192.168.200.64`)에 반영합니다.
+DUKSAN Portal은 운영 ERP/포탈 데이터의 무결성을 보호하기 위해 **모든 개발 및 테스트를 `DUKSANTEST1`(개발 DB)에서 수행**하고, 검증이 완료된 기능만 **릴리즈 파이프라인(`release:live` / `release:ui`)**을 통해 `DUKSAN`(LIVE DB)과 별도 Windows 운영서버(`192.168.200.65`)에 반영합니다.
 
 ### 1. 전체 개발·검증·무소스 무중단 릴리즈 아키텍처
 
@@ -55,7 +55,7 @@ flowchart LR
         Step1 --> Step2 --> Step3 --> Step4 --> Step5
     end
 
-    subgraph PROD ["3. Windows 운영서버 (192.168.200.64 - prod-runtime)"]
+    subgraph PROD ["3. Windows 운영서버 (192.168.200.65 - prod-runtime)"]
         GW["상시 게이트웨이 (duksan-portal-gateway :3000 / :3001)"]
         Slots["Blue-Green 슬롯 (Slot A :3100/:3101 ↔ Slot B :3200/:3201)"]
         LiveDB[("단독 DB: DUKSAN LIVE\n(현업 전용 / 테스트 DB 차단)")]
@@ -107,7 +107,7 @@ npm run release:live
 > 4. *(`release:live` 전용)* `npm run db:promote-live`: `DUKSANTEST1` ➔ `LIVE(DUKSAN)` DDL·SP·메타데이터 7종 안전 Upsert (**현업 데이터 보존**)
 > 5. `origin/prod-runtime` 발행: 원본 소스(`src/`, `prisma/`, SQL)를 뺀 실행본 13개 파일만 운영 전용 브랜치로 단일 Orphan 커밋 발행
 
-#### Step 5. 별도 Windows 운영서버(`192.168.200.64`) 완전 무중단(Blue-Green) 업데이트
+#### Step 5. 별도 Windows 운영서버(`192.168.200.65`) 완전 무중단(Blue-Green) 업데이트
 ```powershell
 cd C:\DUKSAN-Portal
 powershell -ExecutionPolicy Bypass -File .\deploy\02_deploy_prod_update.ps1
@@ -140,22 +140,29 @@ LIVE_DATABASE_URL="sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;user=<DB_USER
 AUTH_SECRET="duksan-portal-dev-local-secret-key-change-in-prod"
 ```
 
-### 2. Windows 운영서버(`192.168.200.64`)용 `.env` (템플릿: [.env.production.example](./.env.production.example))
+### 2. Windows 운영서버(`192.168.200.65`)용 `.env` (템플릿: [.env.production.example](./.env.production.example))
 ```env
 NODE_ENV="production"
 APP_ENV="production"
 NEXT_PUBLIC_APP_ENV="production"
 
+# 같은 서버의 Duksan-Global-Portal AUTH_SECRET 과 반드시 다른 값
 AUTH_SECRET="CHANGE_THIS_TO_A_STRONG_RANDOM_PRODUCTION_SECRET_64_CHARS"
 
 # 운영 데이터베이스 단독 연결
 DATABASE_URL="sqlserver://<DB_HOST>:<DB_PORT>;database=DUKSAN;user=<DB_USER>;password=<DB_PASSWORD>;encrypt=true;trustServerCertificate=true"
 DATABASE_NAME="덕산 포탈 (DUKSAN)"
 DB_OPTIONS="default:덕산 포탈 (DUKSAN)"
+
+# 글로벌 포털 자동 로그인: Duksan-Global-Portal 의 npm run sso:link 가 자동으로 입력
+SSO_EXCHANGE_SECRET=""
+GLOBAL_PORTAL_INTERNAL_URL="http://127.0.0.1:4173"
 ```
 
 ### 3. 세션 격리 및 쿠키 충돌 방지 (`src/lib/auth.ts`, `src/proxy.ts`)
 - **세션 쿠키명 독립 분리:** `duksan_portal_user_session`, `duksan_portal_admin_session`, `duksan_portal_session`을 사용하여 기존 `DuksanBI`(`duksanbi_*_session`) 및 `Duksan-Global-Portal`(`duksan_global_session`)과 브라우저 쿠키가 충돌하지 않습니다.
+- **글로벌 포털 자동 로그인 (`src/app/api/sso/callback/route.ts`):** 글로벌 포털의 일회용 코드를 서버끼리 확인해 일반 사용자 세션을 발급합니다. `Duksan-Global-Portal`에서 `npm run sso:link`로 설정하며, 관리자 콘솔(:3001)은 대상이 아닙니다.
+- **덕산 포탈 접근 권한 (`src/lib/portal-access.ts`):** `글로벌 포털 접근 권한 관리`에서 덕산 포탈을 끈 사용자는 직접 로그인도 할 수 없습니다.
 - **동적 DB 컨텍스트:** 선택된 DB 키(`default`, `db2`)가 서명된 세션 토큰에 바인딩되어 요청별 Prisma Client / MSSQL 풀로 라우팅됩니다.
 
 ---
@@ -196,9 +203,9 @@ DB_OPTIONS="default:덕산 포탈 (DUKSAN)"
 
 ---
 
-## 별도 Windows 운영서버(`192.168.200.64`) 구축 및 운영 가이드
+## 별도 Windows 운영서버(`192.168.200.65`) 구축 및 운영 가이드
 
-상세 구축 매뉴얼은 [deploy/README_WINDOWS_DEPLOY.md](./deploy/README_WINDOWS_DEPLOY.md)에 정리되어 있습니다.
+DuksanBI 종료부터 시작하는 최초 전환은 [65번 서버 통합 전환 절차서](https://github.com/duksan-info/Duksan-Global-Portal/blob/main/deploy/CUTOVER_65_SINGLE_SERVER.md)를, 이후 운영은 [deploy/README_WINDOWS_DEPLOY.md](./deploy/README_WINDOWS_DEPLOY.md)를 따르세요.
 
 ### 1. 최초 1회 Windows 운영서버 구축 (관리자 권한 PowerShell)
 ```powershell
@@ -217,7 +224,7 @@ powershell -ExecutionPolicy Bypass -File .\deploy\01_setup_windows_prod.ps1
 ```powershell
 npm run prod:status    # 실행 상태, CPU 및 메모리 점유율 확인
 npm run prod:logs      # 사용자(3000)·관리자(3001) 실시간 로그 확인
-npm run prod:restart   # 환경변수(.env) 변경 반영 및 서비스 재시작
+npm run prod:restart   # 전체 재시작 (순단 발생, 대기 슬롯까지 기동됨. .env 변경은 02_deploy_prod_update.ps1로 반영)
 npm run prod:rollback  # 직전 배포 슬롯으로 1초 무중단 즉시 롤백
 npm run prod:stop      # 서비스 일시 중지
 npm run prod:start     # 서비스 시작 (ecosystem.config.cjs 기준)
@@ -284,7 +291,7 @@ DUKSAN-Portal/
 │   ├── 03_release_to_live.ps1      # LIVE DB 안전 이관 + 태그 + prod-runtime 정식 릴리즈
 │   ├── 04_release_ui_only.ps1      # 화면/로직 전용 고속 무소스 릴리즈
 │   ├── 05_rollback_slot.ps1        # 장애 시 1초 즉시 롤백 스크립트
-│   └── README_WINDOWS_DEPLOY.md    # Windows 운영서버(192.168.200.64) 상세 매뉴얼
+│   └── README_WINDOWS_DEPLOY.md    # Windows 운영서버(192.168.200.65) 상세 매뉴얼
 ├── scripts/
 │   ├── bg-gateway.cjs              # :3000/:3001 무중단 Blue-Green 리버스 프록시 게이트웨이
 │   ├── prebuilt-bundle.mjs         # 무소스 패키징·슬롯 준비·헬스체크·prod-runtime 발행 유틸리티

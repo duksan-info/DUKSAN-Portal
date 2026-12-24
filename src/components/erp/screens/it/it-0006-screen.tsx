@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, FolderPlus, RefreshCw, Search } from "lucide-react";
 import {
   completeWorkTask,
   getWorkBoard,
@@ -12,6 +12,7 @@ import {
 } from "@/app/actions/it/it-worklog-actions";
 import {
   buildWorkLogCsv,
+  describeLastWork,
   describeRelativeDate,
   formatKoreanDate,
   isIsoDate,
@@ -20,13 +21,14 @@ import {
   type WorkPersonDto,
 } from "@/lib/worklog-parse";
 import { useAdaptiveViewport } from "@/components/erp/adaptive";
-import { ItJobSurveyPanel } from "./it-job-survey-panel";
+import { WorkCategoryForm } from "./it-work-category-form";
 import { WorkLogDayList } from "./it-worklog-day-list";
 import { readWorkLogDraft, WorkLogEntry } from "./it-worklog-entry";
-import { WorkLogGrid } from "./it-worklog-grid";
+import { WorkLogGrid, type WorkLogGridHandle } from "./it-worklog-grid";
 import { categoryLabel, StatusBadge, todayIso } from "./it-worklog-shared";
+import { WorkTodoGrid } from "./it-worktodo-grid";
 
-type Tab = "grid" | "entry" | "survey";
+type Tab = "grid" | "todo" | "entry";
 
 /** 진행 중인 내 업무 목록 */
 function ContinueList({
@@ -109,7 +111,7 @@ function ContinueList({
                     {t.followUpDate ? (
                       <span className={due ? "font-semibold text-rose-700" : ""}>후속일 {describeRelativeDate(t.followUpDate, today)}</span>
                     ) : (
-                      <span>{describeRelativeDate(t.lastWorkDate, today)} 기록</span>
+                      <span>{describeLastWork(t.lastWorkDate, today)}</span>
                     )}
                   </span>
                   <button
@@ -227,7 +229,9 @@ export function It0006Screen() {
   const today = useToday();
   const [chosenTab, setTab] = useState<Tab | null>(null);
   const tab = chosenTab ?? (isMobile ? "entry" : "grid");
-  const [surveyVisited, setSurveyVisited] = useState(false);
+  /** 한 번 연 탭은 화면에 남겨 두어, 오가도 쓰던 내용이 그대로 있게 합니다. */
+  const [visited, setVisited] = useState<ReadonlySet<Tab>>(new Set());
+  const gridRef = useRef<WorkLogGridHandle>(null);
   const [chosenDate, setChosenDate] = useState<string | null>(null);
   const workDate = chosenDate ?? today;
   const [scope, setScope] = useState<"me" | "team">("me");
@@ -238,6 +242,7 @@ export function It0006Screen() {
   const [reloadSeq, setReloadSeq] = useState(0);
   const [picked, setPicked] = useState<WorkTaskDto | null | undefined>(undefined);
   const [showExport, setShowExport] = useState(false);
+  const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -252,10 +257,6 @@ export function It0006Screen() {
     },
     []
   );
-
-  useEffect(() => {
-    if (tab === "survey") setSurveyVisited(true);
-  }, [tab]);
 
   useEffect(() => {
     let cancelled = false;
@@ -320,6 +321,17 @@ export function It0006Screen() {
       .catch(() => showToast("서버에 연결하지 못했습니다. 잠시 후 다시 시도해 주세요."));
   };
 
+  /** 처리예정에서 고른 업무로 오늘 일지를 씁니다. 휴대폰에서는 빠른 입력으로 갑니다. */
+  const startLog = (t: WorkTaskDto) => {
+    if (isMobile) {
+      setPicked(t);
+      setTab("entry");
+      return;
+    }
+    setTab("grid");
+    gridRef.current?.continueTask(t);
+  };
+
   const draftTask = useMemo(() => {
     if (!board || picked !== undefined) return null;
     const id = readWorkLogDraft(board.me.userId).taskId;
@@ -372,7 +384,7 @@ export function It0006Screen() {
             <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-indigo-50 text-indigo-700 border border-indigo-200 text-[11px] font-bold">
               <Building2 className="size-3" /> {teamName}
             </span>
-            <h1 className="text-sm md:text-base font-bold text-slate-900">업무일지 · 직무조사표</h1>
+            <h1 className="text-sm md:text-base font-bold text-slate-900">업무일지</h1>
           </div>
           <div className="flex items-center gap-1.5">
             {tab === "entry" && (
@@ -401,21 +413,29 @@ export function It0006Screen() {
                 )}
               </>
             )}
-            {tab !== "survey" && (
-              <>
-                <button type="button" aria-label="새로고침" onClick={reload} className={iconButton}>
-                  <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
-                </button>
-                <button
-                  type="button"
-                  aria-label="업무일지 CSV 내보내기"
-                  title="업무일지 CSV 내보내기"
-                  onClick={() => setShowExport((v) => !v)}
-                  className={iconButton}
-                >
-                  <Download className="size-3.5" />
-                </button>
-              </>
+            <button type="button" aria-label="새로고침" onClick={reload} className={iconButton}>
+              <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
+            </button>
+            <button
+              type="button"
+              aria-label="업무 구분 추가"
+              title="업무 구분 추가"
+              aria-expanded={showCategoryForm}
+              onClick={() => setShowCategoryForm((v) => !v)}
+              className={iconButton}
+            >
+              <FolderPlus className="size-3.5" />
+            </button>
+            {(tab === "grid" || tab === "entry") && (
+              <button
+                type="button"
+                aria-label="업무일지 CSV 내보내기"
+                title="업무일지 CSV 내보내기"
+                onClick={() => setShowExport((v) => !v)}
+                className={iconButton}
+              >
+                <Download className="size-3.5" />
+              </button>
             )}
           </div>
         </div>
@@ -423,8 +443,8 @@ export function It0006Screen() {
           {(
             [
               ["grid", "업무일지 (그리드)"],
+              ["todo", "처리예정"],
               ["entry", "빠른 입력"],
-              ["survey", "직무조사표 · 인사평가"],
             ] as const
           ).map(([key, label]) => (
             <button
@@ -432,7 +452,10 @@ export function It0006Screen() {
               type="button"
               role="tab"
               aria-selected={tab === key}
-              onClick={() => setTab(key)}
+              onClick={() => {
+                setTab(key);
+                setVisited((prev) => new Set(prev).add(key));
+              }}
               className={`px-3 py-2 text-xs font-bold border-b-2 whitespace-nowrap cursor-pointer ${
                 tab === key ? "border-indigo-600 text-indigo-700" : "border-transparent text-slate-500 hover:text-slate-800"
               }`}
@@ -443,7 +466,7 @@ export function It0006Screen() {
         </div>
       </header>
 
-      {showExport && tab !== "survey" && (
+      {showExport && (tab === "grid" || tab === "entry") && (
         <ExportForm
           today={today}
           teamName={teamName}
@@ -454,24 +477,35 @@ export function It0006Screen() {
           }}
         />
       )}
+      {showCategoryForm && board && (
+        <WorkCategoryForm
+          board={board}
+          onClose={() => setShowCategoryForm(false)}
+          onAdded={(message) => {
+            setShowCategoryForm(false);
+            afterChange(message);
+          }}
+        />
+      )}
       {workDate !== today && tab === "entry" && (
         <p className="mx-3 md:mx-4 mt-3 rounded-lg border border-amber-200 bg-amber-50 px-3 py-1.5 text-xs font-semibold text-amber-900">
           {formatKoreanDate(workDate)} 일지로 저장됩니다.
         </p>
       )}
-      {loadError && tab !== "survey" && (
+      {loadError && (
         <p role="alert" className="mx-3 md:mx-4 mt-3 rounded-lg border border-rose-200 bg-rose-50 px-3 py-2 text-xs font-semibold text-rose-700">
           <AlertTriangle className="inline size-3.5 mr-1 -mt-0.5" aria-hidden />
           {loadError}
         </p>
       )}
 
-      {!board && !loadError && tab !== "survey" && <p className="py-12 text-center text-xs text-slate-500">업무일지를 불러오는 중입니다.</p>}
+      {!board && !loadError && <p className="py-12 text-center text-xs text-slate-500">업무일지를 불러오는 중입니다.</p>}
 
-      {/* 탭을 오가도 작성 중이던 일지와 직무조사표가 모두 유지되도록 DOM에 보존합니다. */}
+      {/* 탭을 오가도 작성 중이던 내용이 유지되도록 DOM에 보존합니다. */}
       {board && (
         <div className={tab === "grid" ? `min-h-0 ${isMobile ? "h-[70vh]" : "flex-1"}` : "hidden"}>
           <WorkLogGrid
+            ref={gridRef}
             board={board}
             people={people}
             today={today}
@@ -481,6 +515,19 @@ export function It0006Screen() {
             onScopeChange={changeScope}
             onSaved={afterChange}
             onExport={() => setShowExport(true)}
+          />
+        </div>
+      )}
+      {board && visited.has("todo") && (
+        <div className={tab === "todo" ? `min-h-0 ${isMobile ? "h-[70vh]" : "flex-1"}` : "hidden"}>
+          <WorkTodoGrid
+            board={board}
+            people={people}
+            today={today}
+            reloadSeq={reloadSeq}
+            visible={tab === "todo"}
+            onChanged={afterChange}
+            onStartLog={startLog}
           />
         </div>
       )}
@@ -501,16 +548,6 @@ export function It0006Screen() {
               </div>
             </div>
           )}
-        </div>
-      )}
-      {(surveyVisited || tab === "survey") && (
-        <div className={tab === "survey" ? `${isMobile ? "" : "flex-1 min-h-0 overflow-y-auto"}` : "hidden"}>
-          <ItJobSurveyPanel
-            today={today}
-            reloadSeq={reloadSeq}
-            onCategoriesChanged={reload}
-            onNotify={showToast}
-          />
         </div>
       )}
 

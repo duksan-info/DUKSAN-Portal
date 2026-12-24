@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from "react";
 import { AlertTriangle, ClipboardPaste, CornerDownRight, Search, Trash2, X } from "lucide-react";
 import {
   deleteWorkLog,
@@ -14,7 +14,7 @@ import {
   type WorkTaskDto,
 } from "@/app/actions/it/it-worklog-actions";
 import {
-  describeRelativeDate,
+  describeLastWork,
   findSecretKinds,
   findSimilarTasks,
   formatMinutes,
@@ -28,6 +28,7 @@ import {
   searchCategories,
   searchPeople,
   shiftIsoDate,
+  statusToContinue,
   WORK_STATUSES,
   type WorkPersonDto,
   type WorkRequesterDto,
@@ -101,6 +102,8 @@ type Draft = {
   secret: boolean;
   similar: WorkTaskDto | null;
   candidates: string[];
+  /** 아직 일지가 없는 처리예정 업무를 이어 쓸 때, 등록해 둔 내용 */
+  plan: string;
 };
 
 const newId = () => `draft-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
@@ -124,6 +127,7 @@ function blankDraft(): Draft {
     secret: false,
     similar: null,
     candidates: [],
+    plan: "",
   };
 }
 
@@ -154,6 +158,7 @@ function readDrafts(userId: string): Draft[] {
       difficulty: typeof d.difficulty === "number" && d.difficulty >= 1 && d.difficulty <= 5 ? d.difficulty : null,
       followUpDate: isIsoDate(d.followUpDate) ? d.followUpDate : null,
       reviewerUserId: typeof d.reviewerUserId === "string" ? d.reviewerUserId : null,
+      plan: String(d.plan ?? ""),
     }));
     return [...drafts.filter((d) => !isBlankDraft(d)), blankDraft()];
   } catch {
@@ -190,7 +195,13 @@ function applyPatch(rows: WorkGridRowDto[], target: WorkGridRowDto, patch: WorkL
   });
 }
 
+export type WorkLogGridHandle = {
+  /** 업무를 새 행에 넣고 작업내용 칸으로 갑니다. */
+  continueTask: (task: WorkTaskDto) => void;
+};
+
 export function WorkLogGrid({
+  ref,
   board,
   people,
   today,
@@ -201,6 +212,7 @@ export function WorkLogGrid({
   onSaved,
   onExport,
 }: {
+  ref?: Ref<WorkLogGridHandle>;
   board: WorkBoardDto;
   people: WorkPersonDto[];
   today: string;
@@ -389,11 +401,12 @@ export function WorkLogGrid({
       title: t.title,
       categoryCode: d.categoryCode ?? t.categoryCode,
       requesters: d.requesters.length > 0 ? d.requesters : t.requesters,
-      status: isWorkStatus(t.status) && t.status !== "완료" ? t.status : "진행",
+      status: statusToContinue(t),
       difficulty: d.difficulty ?? t.difficulty,
       // 이미 된 후속일은 비워서 다음 날짜를 새로 정하게 합니다.
       followUpDate: d.followUpDate ?? (t.followUpDate && t.followUpDate > today ? t.followUpDate : null),
       similar: null,
+      plan: t.lastWorkDate ? "" : t.plan,
     }),
     [today]
   );
@@ -458,11 +471,14 @@ export function WorkLogGrid({
 
   /** 저장된 행이나 비슷한 업무에서 오늘 날짜로 이어 씁니다. */
   const continueTask = (t: WorkTaskDto) => {
+    const waiting = draftsRef.current.find((d) => d.taskId === t.taskId && !d.saving);
+    if (waiting) return focusCell(waiting.id, "content");
     const blank = draftsRef.current.find((d) => isBlankDraft(d) && !d.saving);
     if (!blank) return;
     updateDraft(blank.id, { ...linkFields(t, blank), workDate: today });
     focusCell(blank.id, "content");
   };
+  useImperativeHandle(ref, () => ({ continueTask }));
 
   const suggest = (id: string, title: string, content: string) => {
     if (title.trim().length < 2) return;
@@ -504,7 +520,7 @@ export function WorkLogGrid({
     return hits.slice(0, 8).map((t) => ({
       id: String(t.taskId),
       label: t.title,
-      sub: t.followUpDate && t.followUpDate <= today ? "후속일 지남" : `${t.status} · ${describeRelativeDate(t.lastWorkDate, today)}`,
+      sub: t.followUpDate && t.followUpDate <= today ? "후속일 지남" : `${t.status} · ${describeLastWork(t.lastWorkDate, today)}`,
     }));
   };
   const statusOptions = (q: string) => WORK_STATUSES.filter((s) => s.includes(q)).map((s) => ({ id: s, label: s }));
@@ -649,7 +665,7 @@ export function WorkLogGrid({
                   updateDraft(d.id, linkFields(task, d));
                   if (option) focusCell(d.id, "content");
                 } else {
-                  updateDraft(d.id, { title: text, taskId: null, similar: null });
+                  updateDraft(d.id, { title: text, taskId: null, similar: null, plan: "" });
                   suggest(d.id, text, d.content);
                 }
               }}
@@ -678,15 +694,34 @@ export function WorkLogGrid({
         );
       case "content":
         return (
-          <ContentCell
-            colId={colId}
-            label="작업내용"
-            value={d.content}
-            placeholder="> 작업내용"
-            restLines={8}
-            onEnter={enter}
-            onCommit={(text) => updateDraft(d.id, { content: text })}
-          />
+          <>
+            <ContentCell
+              colId={colId}
+              label="작업내용"
+              value={d.content}
+              placeholder="> 작업내용"
+              restLines={8}
+              onEnter={enter}
+              onCommit={(text) => updateDraft(d.id, { content: text })}
+            />
+            {d.plan && !d.content.trim() && (
+              <button
+                type="button"
+                tabIndex={-1}
+                title={d.plan}
+                onMouseDown={(e) => e.preventDefault()}
+                onClick={() => {
+                  updateDraft(d.id, { content: d.plan, plan: "" });
+                  // 같은 행 안에서 한 번 나갔다 돌아와야 넣은 글이 칸에 나타납니다. 행 밖으로 나가면 저장되어 버립니다.
+                  focusCell(d.id, "title");
+                  focusCell(d.id, "content");
+                }}
+                className="block w-full truncate px-1.5 pb-1 text-left text-[11px] text-indigo-700 hover:underline cursor-pointer"
+              >
+                처리예정 내용 넣기: {d.plan.replace(/\s*\n\s*/g, " ")}
+              </button>
+            )}
+          </>
         );
       case "requester":
         return (
@@ -753,7 +788,7 @@ export function WorkLogGrid({
             editValue={d.followUpDate ?? ""}
             onEnter={enter}
             onCommit={(text) => {
-              const iso = parseWorkDate(text, today);
+              const iso = parseWorkDate(text, today, "future");
               updateDraft(d.id, iso || !text.trim() ? { followUpDate: iso } : { error: "후속일은 12/30처럼 적어 주세요." });
             }}
           />
@@ -907,7 +942,7 @@ export function WorkLogGrid({
             value={r.followUpDate ? shortDate(r.followUpDate, today) : ""}
             editValue={r.followUpDate ?? ""}
             onCommit={(text) => {
-              const iso = parseWorkDate(text, today);
+              const iso = parseWorkDate(text, today, "future");
               if (iso || !text.trim()) commit(r, { followUpDate: iso });
               else fail("후속일을 읽을 수 없어 고치지 않았습니다. 12/30처럼 적어 주세요.");
             }}
@@ -1221,7 +1256,7 @@ export function WorkLogGrid({
                       tabIndex={-1}
                       title="오늘 이어쓰기"
                       aria-label={`${r.title} 오늘 이어쓰기`}
-                      onClick={() => continueTask({ ...r, lastWorkDate: r.workDate, lastContent: r.content })}
+                      onClick={() => continueTask({ ...r, lastWorkDate: r.workDate, lastContent: r.content, plan: "" })}
                       className="p-1 rounded text-slate-400 hover:text-indigo-700 hover:bg-indigo-50 cursor-pointer"
                     >
                       <CornerDownRight className="size-3.5" />
