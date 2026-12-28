@@ -11,7 +11,9 @@ import {
   type HrBoardDto,
   type SaveHrJobInput,
 } from "@/app/actions/hr/hr-job-actions";
-import { emptyJobSpec, type JobStatus, type JobTask } from "@/lib/job-survey";
+import { getHrTaxonomyBoard } from "@/app/actions/hr/hr-taxonomy-actions";
+import type { HrJobNodeDto } from "@/lib/hr-taxonomy";
+import { emptyJobSpec, type JobStatus, type JobTask, type Score1To5 } from "@/lib/job-survey";
 import { summarizeFacts, summarizeUnits, type SurveyFact } from "@/lib/hr-eval";
 import { normalizeKey } from "@/lib/worklog-parse";
 import { showConfirm } from "@/components/ui/confirm-modal";
@@ -55,10 +57,26 @@ export function HrJobPanel({
   notify: (message: string) => void;
 }) {
   const [form, setForm] = useState<SaveHrJobInput | null>(jobId === null ? EMPTY : null);
+  const [taxonomyNodes, setTaxonomyNodes] = useState<HrJobNodeDto[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [isPending, startTransition] = useTransition();
   const [reload, setReload] = useState(0);
   const readOnly = !board.isManager;
+
+  useEffect(() => {
+    if (readOnly) return;
+    let cancelled = false;
+    getHrTaxonomyBoard()
+      .then((res) => {
+        if (!cancelled && res.success) {
+          setTaxonomyNodes(res.board.nodes.filter((n) => n.isActive));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [readOnly]);
 
   useEffect(() => {
     if (jobId === null) return;
@@ -149,6 +167,67 @@ export function HrJobPanel({
       onChanged();
       onOpenDept(res.jobDeptId);
     });
+
+  /** [직무 입력 설정(HR_0000)]에 등록된 L1/L2 직무와 하위 구분(L3~Ln)을 기준서로 바로 불러옵니다. */
+  const adoptFromTaxonomy = (rootNodeId: number) => {
+    const picked = taxonomyNodes.find((n) => n.nodeId === rootNodeId);
+    if (!picked) return;
+    const nodeById = new Map(taxonomyNodes.map((n) => [n.nodeId, n]));
+    const topL1 = (() => {
+      let cur: HrJobNodeDto | undefined = picked;
+      while (cur?.parentId !== null && cur?.parentId !== undefined) {
+        cur = nodeById.get(cur.parentId);
+      }
+      return cur;
+    })();
+
+    const descendants = taxonomyNodes.filter(
+      (n) => n.nodeId !== picked.nodeId && n.pathIds.startsWith(picked.pathIds)
+    );
+    const hasChildSet = new Set(
+      descendants.map((n) => n.parentId).filter((id): id is number => id !== null)
+    );
+    const leafNodes = descendants.filter((n) => !hasChildSet.has(n.nodeId));
+
+    const known = new Set(form.tasks.map(taskKey));
+    const added: JobTask[] = [];
+    for (const leaf of leafNodes) {
+      const parentOfLeaf = leaf.parentId !== null ? nodeById.get(leaf.parentId) : undefined;
+      const unitWork =
+        picked.levelNo === 1
+          ? (parentOfLeaf && parentOfLeaf.nodeId !== picked.nodeId ? parentOfLeaf.nodeName : leaf.nodeName)
+          : picked.nodeName;
+      const processDesc = leaf.description
+        ? `${leaf.nodeName} — ${leaf.description}`.slice(0, 500)
+        : leaf.nodeName;
+      const diff = (
+        leaf.defaultDifficulty && leaf.defaultDifficulty >= 1 && leaf.defaultDifficulty <= 5
+          ? leaf.defaultDifficulty
+          : 3
+      ) as Score1To5;
+      const candidate: JobTask = {
+        taskId: null,
+        unitWork,
+        processDesc,
+        difficulty: diff,
+        proficiency: 3,
+      };
+      if (!known.has(taskKey(candidate))) {
+        known.add(taskKey(candidate));
+        added.push(candidate);
+      }
+    }
+
+    edit({
+      jobName: form.jobName || picked.nodeName,
+      jobGroup: form.jobGroup || (topL1 ? topL1.nodeName : picked.nodeName),
+      overview: form.overview || picked.description,
+      tasks: [...form.tasks, ...added],
+    });
+    notify(
+      `[직무 입력 설정] '${picked.pathNames}'에서 하위 업무 ${added.length}건을 불러왔습니다. 검토 후 저장하세요.`
+    );
+  };
 
   return (
     <div className="space-y-3 p-3">
@@ -252,6 +331,24 @@ export function HrJobPanel({
         aside={
           !readOnly && (
             <>
+              {taxonomyNodes.some((n) => n.levelNo <= 2) && (
+                <select
+                  aria-label="직무 입력 설정에서 불러오기"
+                  value=""
+                  disabled={isPending}
+                  onChange={(e) => e.target.value && adoptFromTaxonomy(Number(e.target.value))}
+                  className={cn(field, "w-56")}
+                >
+                  <option value="">직무 입력 설정(L1·L2)에서 가져오기</option>
+                  {taxonomyNodes
+                    .filter((n) => n.levelNo <= 2)
+                    .map((n) => (
+                      <option key={n.nodeId} value={n.nodeId}>
+                        [L{n.levelNo}] {n.pathNames}
+                      </option>
+                    ))}
+                </select>
+              )}
               {sources.length > 0 && (
                 <select aria-label="담당자 조사표에서 가져오기" value="" disabled={isPending} onChange={(e) => e.target.value && adopt(Number(e.target.value))} className={cn(field, "w-52")}>
                   <option value="">담당자 조사표에서 가져오기</option>

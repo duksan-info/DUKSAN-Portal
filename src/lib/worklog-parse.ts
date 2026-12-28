@@ -14,8 +14,17 @@ export const GRID_PAGE_SIZE = 500;
 
 export type WorkCategoryDto = {
   code: string;
+  /** 직무 마스터 노드 ID (HR_JobNode.nodeId) */
+  nodeId?: number;
+  /** 직무 L1 (업무: IT, 영업, 구매, 생산, 실제원가 등) */
+  l1Name?: string;
+  /** 직무 L2 (단위: 하드웨어운용, 소프트웨어개발 등) */
   group: string;
+  /** 직무 L3~Ln (구분: KSYSTEM, 그룹웨어, WMS 등) */
   name: string;
+  /** L1부터 말단까지 전체 계층 경로 (L1 ~ 최대 L10 확장 지원) */
+  levels?: string[];
+  /** 직무에 대한 설명 */
   remark: string;
   /** false면 과거 일지에는 이름이 보이지만 새로 고를 수는 없습니다. */
   isActive?: boolean;
@@ -219,7 +228,8 @@ export function searchCategories(all: readonly WorkCategoryDto[], query: string,
   const scored: Array<{ c: WorkCategoryDto; score: number }> = [];
   for (const c of categories) {
     const name = normalizeKey(c.name);
-    const score = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : normalizeKey(c.group + c.remark).includes(q) ? 3 : -1;
+    const fullMeta = normalizeKey(`${c.l1Name ?? ""}${c.group}${(c.levels ?? []).join("")}${c.remark}`);
+    const score = name === q ? 0 : name.startsWith(q) ? 1 : name.includes(q) ? 2 : fullMeta.includes(q) ? 3 : -1;
     if (score >= 0) scored.push({ c, score });
   }
   return scored

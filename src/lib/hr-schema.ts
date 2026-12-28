@@ -7,6 +7,7 @@
  */
 import { getPrisma } from "@/lib/db";
 import { normalizeDatabaseKey } from "@/lib/db-config";
+import { ensureHrTaxonomyInfrastructure } from "@/lib/hr-taxonomy-schema";
 import { invalidateRbacCache } from "@/lib/rbac-server";
 
 export const HR_PROGRAM_CODE = "HR_0001";
@@ -239,7 +240,7 @@ async function ensureHrMenu(db: Db) {
   });
   const menu = await db.menu.upsert({
     where: { code: HR_PROGRAM_CODE },
-    update: {},
+    update: { sortOrder: 2 },
     create: {
       code: HR_PROGRAM_CODE,
       name: program.programName,
@@ -247,7 +248,7 @@ async function ensureHrMenu(db: Db) {
       category: "hr",
       path: HR_PROGRAM_PATH,
       icon: program.icon,
-      sortOrder: 1,
+      sortOrder: 2,
       functionId: "FN_HR",
       processId: "PROC_HR_JOB",
       programId: `PGM_${HR_PROGRAM_CODE}`,
@@ -291,6 +292,7 @@ export function ensureHrInfrastructure(dbKey: string = "default"): Promise<void>
     const db = getPrisma(key);
     for (const ddl of TABLE_DDL) await db.$executeRawUnsafe(ddl);
     await ensureHrMenu(db);
+    await ensureHrTaxonomyInfrastructure(key);
     invalidateRbacCache(key);
   })();
   ready.set(key, run);

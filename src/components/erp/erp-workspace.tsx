@@ -36,7 +36,7 @@ import {
   It0005Screen,
   It0006Screen,
 } from "./screens/it";
-import { Hr0001Screen } from "./screens/hr";
+import { Hr0000Screen, Hr0001Screen } from "./screens/hr";
 import { GlobalAccessScreen } from "@/components/admin/screens/global-access-screen";
 import { AiMailApprovalScreen } from "./screens/common/ai-mail-approval-screen";
 import { Layers, FileSpreadsheet, X, Search, ShieldAlert, Lock, CheckCircle2, Star, Smartphone } from "lucide-react";
@@ -912,6 +912,10 @@ export function ErpWorkspace({
               effCode === "PGM_IT_0006" ||
               Boolean(tab.path?.includes("it-0006"));
             const isAnyIt = isIt0001 || isIt0002 || isIt0003 || isIt0004 || isIt0005 || isIt0006;
+            const isHr0000 =
+              effCode === "HR_0000" ||
+              effCode === "PGM_HR_0000" ||
+              Boolean(tab.path?.includes("hr-0000"));
             const isHr0001 =
               effCode === "HR_0001" ||
               effCode === "PGM_HR_0001" ||
@@ -1203,6 +1207,13 @@ export function ErpWorkspace({
                       </div>
                     )}
 
+                    {/* [인사관리 HR_0000] 직무 입력 설정 (L1~L10 직무 트리 · 부서/TF 권한 부여 및 이관) */}
+                    {isHr0000 && (
+                      <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
+                        <Hr0000Screen />
+                      </div>
+                    )}
+
                     {/* [인사관리 HR_0001] 직무조사 · 인사평가 (직무 → 부서 → 사람) */}
                     {isHr0001 && (
                       <div className={`${isMobile ? "min-h-full" : "h-full overflow-hidden"} bg-gray-50`}>
@@ -1246,6 +1257,7 @@ export function ErpWorkspace({
                     ].includes(effCode) &&
                       !isAnyStdCost &&
                       !isAnyIt &&
+                      !isHr0000 &&
                       !isHr0001 &&
                       !isAiMail0001 &&
                       !tab.path?.includes("global-access") &&

@@ -1,7 +1,7 @@
 # DUKSAN Portal 작업 진행 내역 및 향후 할 일 (`WORK_PROGRESS.md`)
 
-> **최종 갱신일:** `2026-12-24`  
-> **프로젝트 경로:** `D:\Rev_work\07_Project\DUKSAN-Portal`  
+> **최종 갱신일:** `2026-12-28`  
+> **프로젝트 경로:** `D:\업무 2026\coding\DUKSAN-Portal`  
 > **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal (`main`)  
 > **운영 목표 서버:** `192.168.200.65` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, 기존 DuksanBI 서버를 전환)
 
@@ -79,6 +79,24 @@
 - [x] **권한**: `GRP_HR`(인사 담당)만 평가 기준과 전사 평가를 봄. 관리자 콘솔 관리자는 직무·부서·조사표만 관리. 확인자는 맡은 사람만, 본인은 자기 것만(결과는 공개한 해에만)
 - [x] 테이블 9종(`Database_Table/29_DuksanPortal_HR_JobSurvey.sql`, `src/lib/hr-schema.ts`), 서버 기능(`src/app/actions/hr/`), 화면(`src/components/erp/screens/hr/`), 계산과 테스트(`src/lib/job-survey.ts`, `src/lib/hr-eval.ts`)
 - [x] 예전 `DuksanPortal_JobSurvey*` 테이블과 자료는 지우지 않음. `엑셀 가져오기` 화면에서 새 구조로 옮길 수 있음. `it-job-survey-panel.tsx`, `it-job-survey-spec-section.tsx`, `job-survey-actions.ts`는 빈 파일이며 지워도 됨
+
+### 6) 인사 직무 입력 설정 · 부서/TF 권한 위임 및 이관 (`HR_0000`, 인사관리 > 직무 · 평가) — `2026-12-28`
+엔터프라이즈 HR/HCM 솔루션(Workday, SAP SuccessFactors, Oracle Fusion HCM 등)의 직무 체계(Job Architecture)와 위임형 거버넌스를 반영하여, 기존 `시스템 정의 코드`에 있던 `업무일지 구분`을 인사관리 하위의 전사 확장형 직무 마스터로 통합 구축했습니다.
+- [x] **메뉴 재배치 및 시스템 정의 코드 자동 이관·삭제 (`src/lib/hr-taxonomy-schema.ts`, `src/app/actions/system-codes.ts`)**
+  - `인사관리 > 직무 · 평가` 하위에 **`직무 입력 설정` (`HR_0000`, `sortOrder = 1`)**을 신설하여 **`직무조사 · 인사평가` (`HR_0001`, `sortOrder = 2`)** 바로 위에 배치
+  - 기존 `DuksanPortal_SysCodeMajor`/`SysCodeMinor`의 `업무일지 구분`(`WORKLOG`, `WL_*`)을 `DuksanPortal_HR_JobNode` (`L1 업무 → L2 단위 → L3 구분`)로 코드(`WL001~`) 보존 무손실 이관 및 `WorkTask.jobNodeId` 자동 백필 후 시스템 정의 코드에서 영구 삭제(재생성 차단 포함)
+  - 전사 기본 L1 직무(`IT`, `영업`, `구매`, `생산`, `실제원가`) 및 대표 `L2(단위)`·`L3(구분)` 예시 트리 시드 반영
+- [x] **`L1~L10` 가변 깊이 직무 등록 (`hr-0000-screen.tsx`, `hr-taxonomy-tree-panel.tsx`)**
+  - 기본 3단계(`L1 업무` · `L2 단위` · `L3 구분`) 표시에 더해 스키마 변경 없이 최대 **`L10`**까지 계층 확장 및 단계별 명칭 설정(`DuksanPortal_HR_JobLevelConfig`) 지원
+  - 각 직무 노드별 **직무에 대한 설명**, 기본 난이도(1~5), 정렬순서, 사용 여부 및 엑셀 다단계 일괄 붙여넣기 지원
+- [x] **2계층 위임형 권한 거버넌스 및 부서·TF 권한 부여/이관 (`hr-taxonomy-grant-panel.tsx`, `hr-taxonomy-tf-panel.tsx`)**
+  - 인사담당(`GRP_HR`)/관리자가 총괄 관리하되, 특정 직무(예: `실제원가`)에 **`직무 오너(OWNER)`**를 지정하면 해당 담당자에게 `HR_0000` 메뉴 권한이 자동 부여되어 자기 직무 하위(`L2~L10`) 분류 등록 및 `사용 권한(USE)` 부여/이관 가능
+  - 영림원 ERP 정식 부서(`_TDADept`) 자동 연동 + 포탈 내 **`TF / 프로젝트 조직`**(`DuksanPortal_HR_JobTfOrg`, `HR_JobTfMember`) 직접 생성·인원 배정 지원
+  - 조직 개편이나 TF 신설 시 **`권한 이관(TRANSFER)`**(원본 권한 `effectiveTo` 종료 처리로 과거 업무일지·평가 이력 보존 + 대상 부서/TF 신규 부여) 및 **`권한 복제(COPY)`**(공동 수행) 마법사 제공
+- [x] **실제 업무 입력(`IT_0006` 업무일지) 및 `HR_0001` 연동 (`it-worklog-grid.tsx`, `it-worklog-entry.tsx`, `it-worktodo-grid.tsx`, `hr-job-panel.tsx`)**
+  - 로그인 사용자(개인 + ERP 부서 + 소속 TF)에게 허용된 직무만 **`업무(L1) → 단위(L2) → 구분(L3~L10)`** 계단식 선택 + `작업제목` + `작업내용` 입력으로 동작하며, 선택된 직무 설명을 즉시 표시 (기존 업무일지 상단 임시 구분 추가 버튼 폐기)
+  - `직무조사 · 인사평가`(`HR_0001`) 직무 기준서 편집 화면에서 `직무 입력 설정`(`HR_0000`)의 직무·하위 과업을 1클릭으로 불러오기 연동
+- [x] 테이블 5종(`Database_Table/30_DuksanPortal_HR_JobTaxonomy.sql`, `00_DuksanPortal_Schema_Master.sql` 반영 완료 — 총 47종), 도메인 로직 및 단위 테스트(`src/lib/hr-taxonomy.ts`, `src/lib/hr-taxonomy.test.ts`), `DUKSANTEST1` 실DB 마이그레이션 검증 완료
 
 ---
 

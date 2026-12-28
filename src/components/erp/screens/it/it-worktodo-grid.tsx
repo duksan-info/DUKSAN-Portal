@@ -60,8 +60,9 @@ const TODO_COLUMNS: ItGridColumnDef[] = [
   { id: "age", label: "경과", defaultWidth: 60, minWidth: 50 },
   { id: "requester", label: "요청자", defaultWidth: 96, minWidth: 64 },
   { id: "dept", label: "부서", defaultWidth: 76, minWidth: 60 },
-  { id: "group", label: "분야", defaultWidth: 112, minWidth: 64 },
-  { id: "category", label: "구분", defaultWidth: 124, minWidth: 80 },
+  { id: "l1", label: "업무(L1)", defaultWidth: 82, minWidth: 60 },
+  { id: "group", label: "단위(L2)", defaultWidth: 112, minWidth: 64 },
+  { id: "category", label: "구분(L3)", defaultWidth: 124, minWidth: 80 },
   { id: "last", label: "최근 일지", defaultWidth: 84, minWidth: 64 },
   { id: "difficulty", label: "난이도", defaultWidth: 76, minWidth: 58, defaultVisible: false },
 ];
@@ -79,8 +80,9 @@ const LONG_COLUMNS: ItGridColumnDef[] = [
   { id: "age", label: "경과", defaultWidth: 88, minWidth: 56 },
   { id: "requester", label: "요청자", defaultWidth: 90, minWidth: 64 },
   { id: "dept", label: "부서", defaultWidth: 76, minWidth: 60 },
-  { id: "group", label: "분야", defaultWidth: 104, minWidth: 64 },
-  { id: "category", label: "구분", defaultWidth: 112, minWidth: 80 },
+  { id: "l1", label: "업무(L1)", defaultWidth: 82, minWidth: 60 },
+  { id: "group", label: "단위(L2)", defaultWidth: 104, minWidth: 64 },
+  { id: "category", label: "구분(L3)", defaultWidth: 112, minWidth: 80 },
   { id: "difficulty", label: "난이도", defaultWidth: 76, minWidth: 58 },
 ];
 const COLUMN_IDS = [...new Set([...TODO_COLUMNS, ...LONG_COLUMNS].map((c) => c.id))];
@@ -165,7 +167,11 @@ function TodoCell({
   const categoryOptions = (q: string) => {
     const head = q ? [] : candidates.map((code) => categoryByCode.get(code)).filter((c) => c !== undefined);
     const rest = searchCategories(categories, q, q ? 12 : categories.length).filter((c) => !head.includes(c));
-    return [...head, ...rest].map((c) => ({ id: c.code, label: c.name, sub: c.group }));
+    return [...head, ...rest].map((c) => ({
+      id: c.code,
+      label: c.name,
+      sub: c.l1Name ? `${c.l1Name} › ${c.group}` : c.group,
+    }));
   };
   const personOptions = (q: string): ComboOption[] => {
     if (!q) return [];
@@ -303,6 +309,8 @@ function TodoCell({
       );
     case "dept":
       return <span className={readonlyText}>{requesterDepts(v.requesters, teamName)}</span>;
+    case "l1":
+      return <span className={readonlyText}>{category?.l1Name ?? ""}</span>;
     case "group":
       return <span className={readonlyText}>{category?.group ?? ""}</span>;
     case "category":
@@ -749,6 +757,8 @@ export function WorkTodoGrid({
         return requesterNames(r.requesters);
       case "dept":
         return requesterDepts(r.requesters, team.teamName);
+      case "l1":
+        return c?.l1Name ?? "";
       case "group":
         return c?.group ?? "";
       case "category":

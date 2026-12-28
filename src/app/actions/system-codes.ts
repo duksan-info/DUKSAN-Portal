@@ -2,6 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { getPrisma } from "@/lib/db";
+import { ensureHrTaxonomyInfrastructure } from "@/lib/hr-taxonomy-schema";
 import {
   assertAdminDatabaseAccess,
   requireAdminPortalSession,
@@ -271,6 +272,7 @@ export async function getSystemCodesData(): Promise<{
 
   const dbKey = adminUser.database ?? "default";
   await ensureSystemCodeInfrastructure(dbKey);
+  await ensureHrTaxonomyInfrastructure(dbKey).catch(() => {});
   const db = getPrisma(dbKey);
 
   const [majors, minors] = await Promise.all([
@@ -396,6 +398,13 @@ export async function saveSystemCodeSheetBatch(input: {
   for (const mj of majors) {
     if (!mj.majorCode.trim() || !mj.majorName.trim()) {
       return { success: false, error: "대분류코드와 대분류명을 모두 입력해주세요." };
+    }
+    const upperCode = mj.majorCode.trim().toUpperCase();
+    if (upperCode === "WORKLOG" || upperCode.startsWith("WL_") || mj.majorName.trim().startsWith("업무일지 구분")) {
+      return {
+        success: false,
+        error: "업무일지 구분은 [인사관리 > 직무 입력 설정] 메뉴로 이전되어 시스템 정의 코드에서 등록할 수 없습니다.",
+      };
     }
   }
   for (const mn of minors) {

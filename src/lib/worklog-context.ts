@@ -1,11 +1,20 @@
 import { getCurrentUser, type AuthUser } from "@/lib/auth";
 import { getPrisma } from "@/lib/db";
 import { normalizeDatabaseKey } from "@/lib/db-config";
+import { HR_GROUP_CODE } from "@/lib/hr-schema";
+import {
+  buildWorkCategoriesFromJobNodes,
+  resolveUserJobPermissions,
+  type HrJobGrantRole,
+  type HrJobGrantTargetType,
+  type HrJobNodeDto,
+} from "@/lib/hr-taxonomy";
+import { ensureHrTaxonomyInfrastructure } from "@/lib/hr-taxonomy-schema";
 import { IT_TEAM_GROUP_CODE } from "@/lib/it-asset-auth";
 import { evaluateMenuAccess, loadUserPermittedMenus, RbacAuthError } from "@/lib/rbac-server";
 import type { WorkCategoryDto, WorkPersonDto } from "@/lib/worklog-parse";
 import {
-  ensureTeamCategoryMajor,
+  categoryMajorForTeam,
   ensureWorkLogTables,
   WORKLOG_PROGRAM_CODE,
   WORKLOG_TEAM_CODE,
@@ -43,6 +52,9 @@ export type WorkTeamInfoDto = {
   teamName: string;
   categoryMajorCode: string;
   myPositionName: string;
+  userId: string;
+  deptSeq: number | null;
+  isHr: boolean;
   isAdmin: boolean;
 };
 
@@ -170,9 +182,10 @@ export async function resolveWorkTeamContext(): Promise<ResolvedWorkContext> {
 
   await ensureItAssetInfrastructure(dbKey);
   await ensureWorkLogTables(db);
+  await ensureHrTaxonomyInfrastructure(dbKey);
 
-  // GRP_IT 소속 여부 + ERP 부서/직위 조회를 병렬 수행
-  const [itGroupAssign, erpProfile] = await Promise.all([
+  // GRP_IT · GRP_HR 소속 여부 + ERP 부서/직위 조회를 병렬 수행
+  const [itGroupAssign, hrGroupAssign, erpProfile] = await Promise.all([
     db.userGroupAssignment.findFirst({
       where: {
         userId,
@@ -180,10 +193,18 @@ export async function resolveWorkTeamContext(): Promise<ResolvedWorkContext> {
       },
       select: { id: true },
     }),
+    db.userGroupAssignment.findFirst({
+      where: {
+        userId,
+        group: { code: HR_GROUP_CODE },
+      },
+      select: { id: true },
+    }),
     loadErpEmployeeProfile(db, userId).catch(() => null),
   ]);
 
   const isItTeam = Boolean(itGroupAssign) || userId.toLowerCase() === "admin";
+  const isHr = Boolean(hrGroupAssign);
   let teamCode: string;
   let teamName: string;
 
@@ -198,7 +219,7 @@ export async function resolveWorkTeamContext(): Promise<ResolvedWorkContext> {
     teamName = erpProfile?.deptName || "공통부서";
   }
 
-  const categoryMajorCode = await ensureTeamCategoryMajor(db, teamCode, teamName);
+  const categoryMajorCode = categoryMajorForTeam(teamCode);
   const name = (erpProfile?.userName || user.name || userId).trim();
   const myPositionName = erpProfile?.positionName || "";
 
@@ -214,6 +235,9 @@ export async function resolveWorkTeamContext(): Promise<ResolvedWorkContext> {
       teamName,
       categoryMajorCode,
       myPositionName,
+      userId,
+      deptSeq: erpProfile?.deptSeq ?? null,
+      isHr,
       isAdmin,
     },
   };
@@ -316,20 +340,134 @@ export async function loadTeamMembers(
   return [...byId.values()].sort((a, b) => a.name.localeCompare(b.name, "ko"));
 }
 
-/** 현재 부서/팀의 업무일지 구분 목록을 읽습니다. */
+/**
+ * 인사관리 > 직무 입력 설정(HR_JobNode + HR_JobGrant + TF 소속)을 기준으로
+ * 현재 로그인 사용자가 사용할 수 있는 직무 분류(L1 ~ L10) 목록을 불러옵니다.
+ * - 부서·TF 이관 후에도 과거 업무일지에 기록된 직무명은 그대로 조회되도록 referencedCodes를 함께 보존합니다.
+ */
 export async function loadTeamCategories(
   db: ReturnType<typeof getPrisma>,
-  categoryMajorCode: string
+  teamOrMajor: WorkTeamInfoDto | string
 ): Promise<WorkCategoryDto[]> {
-  const minors = await db.sysCodeMinor.findMany({
-    where: { majorCode: categoryMajorCode },
-    orderBy: [{ sortOrder: "asc" }, { minorCode: "asc" }],
-  });
-  return minors.map((m) => ({
-    code: m.minorCode,
-    group: (m.dictName || "").trim(),
-    name: m.minorName.trim(),
-    remark: (m.remark || "").trim(),
-    isActive: m.isActive,
+  const today = new Date().toISOString().slice(0, 10);
+  const teamObj = typeof teamOrMajor === "string" ? null : teamOrMajor;
+  const userId = teamObj?.userId ?? "";
+  const deptSeq = teamObj?.deptSeq ?? null;
+  const isFullManager = Boolean(teamObj?.isAdmin || teamObj?.isHr);
+  const teamCode = teamObj?.teamCode ?? WORKLOG_TEAM_CODE;
+
+  const [nodeRows, grantRows, myTfRows, usedRows] = await Promise.all([
+    db.$queryRaw<
+      Array<{
+        nodeId: bigint | number;
+        parentId: bigint | number | null;
+        levelNo: number;
+        nodeCode: string;
+        nodeName: string;
+        description: string | null;
+        pathIds: string;
+        pathNames: string;
+        defaultDifficulty: number | null;
+        sortOrder: number;
+        isActive: boolean;
+      }>
+    >`
+      SELECT nodeId, parentId, levelNo, nodeCode, nodeName, description, pathIds, pathNames,
+             defaultDifficulty, sortOrder, isActive
+      FROM dbo.DuksanPortal_HR_JobNode
+      ORDER BY levelNo ASC, sortOrder ASC, nodeId ASC
+    `,
+    db.$queryRaw<
+      Array<{
+        nodeId: bigint | number;
+        targetType: string;
+        targetKey: string;
+        grantRole: string;
+        includeChildren: boolean;
+        effectiveFrom: string | null;
+        effectiveTo: string | null;
+        isActive: boolean;
+      }>
+    >`
+      SELECT nodeId, targetType, RTRIM(targetKey) AS targetKey, grantRole, includeChildren,
+             CONVERT(NVARCHAR(10), effectiveFrom, 23) AS effectiveFrom,
+             CONVERT(NVARCHAR(10), effectiveTo, 23) AS effectiveTo,
+             isActive
+      FROM dbo.DuksanPortal_HR_JobGrant
+      WHERE isActive = 1
+    `,
+    userId
+      ? db.$queryRaw<Array<{ tfId: bigint | number }>>`
+          SELECT DISTINCT O.tfId
+          FROM dbo.DuksanPortal_HR_JobTfOrg O
+          LEFT JOIN dbo.DuksanPortal_HR_JobTfMember M ON M.tfId = O.tfId
+          WHERE O.isActive = 1
+            AND (O.validFrom IS NULL OR O.validFrom <= CAST(${today} AS DATE))
+            AND (O.validTo IS NULL OR O.validTo >= CAST(${today} AS DATE))
+            AND (LOWER(RTRIM(ISNULL(O.leaderUserId, N''))) = LOWER(${userId}) OR LOWER(RTRIM(ISNULL(M.userId, N''))) = LOWER(${userId}))
+        `
+      : Promise.resolve([]),
+    db
+      .$queryRaw<Array<{ categoryCode: string }>>`
+        SELECT DISTINCT categoryCode
+        FROM dbo.DuksanPortal_WorkTask
+        WHERE teamCode = ${teamCode} AND categoryCode IS NOT NULL
+      `
+      .catch(() => []),
+  ]);
+
+  const nodes: HrJobNodeDto[] = nodeRows.map((r) => ({
+    nodeId: Number(r.nodeId),
+    parentId: r.parentId === null ? null : Number(r.parentId),
+    levelNo: Number(r.levelNo),
+    nodeCode: r.nodeCode,
+    nodeName: r.nodeName,
+    description: r.description ?? "",
+    pathIds: r.pathIds,
+    pathNames: r.pathNames,
+    defaultDifficulty: r.defaultDifficulty === null ? null : Number(r.defaultDifficulty),
+    sortOrder: Number(r.sortOrder),
+    isActive: Boolean(r.isActive),
   }));
+
+  const grants = grantRows.map((g) => ({
+    nodeId: Number(g.nodeId),
+    targetType: (g.targetType === "TF" || g.targetType === "USER" ? g.targetType : "DEPT") as HrJobGrantTargetType,
+    targetKey: g.targetKey,
+    grantRole: (g.grantRole === "OWNER" ? "OWNER" : "USE") as HrJobGrantRole,
+    includeChildren: Boolean(g.includeChildren),
+    effectiveFrom: g.effectiveFrom,
+    effectiveTo: g.effectiveTo,
+    isActive: Boolean(g.isActive),
+  }));
+
+  const tfIds = myTfRows.map((r) => Number(r.tfId));
+
+  const perm = resolveUserJobPermissions({
+    nodes,
+    grants,
+    userId,
+    deptSeq,
+    tfIds,
+    isFullManager: teamObj === null ? true : isFullManager,
+    todayIso: today,
+  });
+
+  // IT팀 소속이면서 아직 별도 권한 행이 매핑되기 전인 경우 JOB_IT 직무 트리를 기본 허용
+  let usableNodeIds = perm.usableNodeIds;
+  if (usableNodeIds.size === 0 && teamCode === WORKLOG_TEAM_CODE) {
+    const itRoot = nodes.find((n) => n.parentId === null && (n.nodeCode === "JOB_IT" || n.nodeName === "IT"));
+    if (itRoot) {
+      usableNodeIds = new Set(
+        nodes.filter((n) => n.pathIds.startsWith(itRoot.pathIds)).map((n) => n.nodeId)
+      );
+    }
+  }
+
+  const referencedCodes = new Set(usedRows.map((u) => u.categoryCode).filter(Boolean));
+  return buildWorkCategoriesFromJobNodes({
+    nodes,
+    usableNodeIds,
+    referencedCodes,
+  });
 }

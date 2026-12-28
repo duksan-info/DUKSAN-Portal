@@ -182,6 +182,11 @@ BEGIN
     CREATE NONCLUSTERED INDEX IX_DuksanPortal_WorkTaskRequester_Task
         ON dbo.DuksanPortal_WorkTaskRequester ([taskId] ASC);
 END`,
+  `
+IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'jobNodeId') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanPortal_WorkTask ADD [jobNodeId] BIGINT NULL;
+END`,
 ];
 
 export function getWorkLogTableDdl(): readonly string[] {
@@ -191,8 +196,8 @@ export function getWorkLogTableDdl(): readonly string[] {
 const running = new WeakMap<object, Promise<void>>();
 
 /**
- * 업무일지 테이블 3종과 기본 업무 구분 코드를 보장합니다. 이미 있으면 아무것도 바꾸지 않습니다.
- * 처음 열 때 여러 요청이 같은 열을 동시에 추가하지 않도록, 진행 중인 준비가 있으면 함께 기다립니다.
+ * 업무일지 테이블 3종을 보장합니다.
+ * 업무 구분은 더 이상 시스템 정의 코드(SysCodeMajor/Minor)에 생성하지 않으며 인사관리 직무 입력 설정(HR_0000)에서 관리합니다.
  */
 export function ensureWorkLogTables(db: ReturnType<typeof getPrisma>): Promise<void> {
   const current = running.get(db);
@@ -201,7 +206,6 @@ export function ensureWorkLogTables(db: ReturnType<typeof getPrisma>): Promise<v
     for (const ddl of TABLE_DDL) {
       await db.$executeRawUnsafe(ddl);
     }
-    await ensureTeamCategoryMajor(db, WORKLOG_TEAM_CODE, "IT팀");
   })().finally(() => running.delete(db));
   running.set(db, work);
   return work;

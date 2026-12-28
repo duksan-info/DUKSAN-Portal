@@ -262,7 +262,7 @@ export async function getWorkBoard(input: {
 
     const [members, categories, taskRows, logRows, countRows] = await Promise.all([
       loadTeamMembers(db, team),
-      loadTeamCategories(db, team.categoryMajorCode),
+      loadTeamCategories(db, team),
       db.$queryRaw<
         Array<{
           taskId: bigint | number;
@@ -458,7 +458,7 @@ export async function getWorkLogGrid(input: {
     const memberList = loadTeamMembers(db, team);
     const search =
       terms.length > 0
-        ? await Promise.all([memberList, loadTeamCategories(db, team.categoryMajorCode)]).then(([members, categories]) =>
+        ? await Promise.all([memberList, loadTeamCategories(db, team)]).then(([members, categories]) =>
             Prisma.join(terms.map((t) => Prisma.sql`AND ${searchCondition(t, members, categories)}`), " ")
           )
         : Prisma.empty;
@@ -585,7 +585,7 @@ export async function getWorkSuggestions(input: {
     const content = String(input?.content ?? "").slice(0, 2000);
 
     const [categories, history, recent] = await Promise.all([
-      loadTeamCategories(db, team.categoryMajorCode),
+      loadTeamCategories(db, team),
       db.$queryRaw<
         Array<{
           taskId: bigint | number;
@@ -787,10 +787,12 @@ async function insertTask(
   const diff = c.difficulty ?? null;
   const rows = await tx.$queryRaw<Array<{ taskId: bigint | number }>>`
     INSERT INTO dbo.DuksanPortal_WorkTask
-      (teamCode, title, categoryCode, status, difficulty, ownerUserId, receivedDate, followUpDate, closedDate, createdBy, updatedBy)
+      (teamCode, title, categoryCode, jobNodeId, status, difficulty, ownerUserId, receivedDate, followUpDate, closedDate, createdBy, updatedBy)
     OUTPUT INSERTED.taskId
     VALUES
-      (${teamCode}, ${c.title}, ${c.categoryCode}, ${c.status}, ${diff}, ${userId},
+      (${teamCode}, ${c.title}, ${c.categoryCode},
+       (SELECT TOP 1 nodeId FROM dbo.DuksanPortal_HR_JobNode WHERE nodeCode = ${c.categoryCode}),
+       ${c.status}, ${diff}, ${userId},
        CAST(${c.workDate} AS DATE), CAST(${c.followUpDate} AS DATE), CAST(${closedDate} AS DATE), ${actor}, ${actor})
   `;
   const taskId = Number(rows[0]?.taskId);
@@ -905,6 +907,7 @@ async function applyTaskChanges(
     UPDATE dbo.DuksanPortal_WorkTask
     SET title = ${next.title},
         categoryCode = ${next.categoryCode},
+        jobNodeId = (SELECT TOP 1 nodeId FROM dbo.DuksanPortal_HR_JobNode WHERE nodeCode = ${next.categoryCode}),
         status = ${next.status},
         difficulty = ${next.difficulty},
         followUpDate = CAST(${next.followUpDate} AS DATE),
@@ -934,7 +937,7 @@ export async function saveWorkLog(input: SaveWorkLogInput): Promise<WorkLogResul
     const { db, userId, actor, team } = await resolveWorkTeamContext();
     const [members, categories] = await Promise.all([
       loadTeamMembers(db, team),
-      loadTeamCategories(db, team.categoryMajorCode),
+      loadTeamCategories(db, team),
     ]);
     const c = cleanLogInput(input, {
       members,
@@ -1035,7 +1038,7 @@ export async function patchWorkLog(input: {
     if (raw.requesters !== undefined) p.requesters = cleanRequesters(raw.requesters);
     if (raw.categoryCode !== undefined) {
       p.categoryCode = raw.categoryCode || null;
-      if (p.categoryCode && !(await loadTeamCategories(db, team.categoryMajorCode)).some((c) => c.code === p.categoryCode)) {
+      if (p.categoryCode && !(await loadTeamCategories(db, team)).some((c) => c.code === p.categoryCode)) {
         throw new WorkLogInputError("구분이 기준표에 없습니다. 다시 골라 주세요.");
       }
     }
@@ -1218,7 +1221,7 @@ export async function bulkSaveWorkLogs(input: {
     const { db, userId, actor, team } = await resolveWorkTeamContext();
     const [members, categories] = await Promise.all([
       loadTeamMembers(db, team),
-      loadTeamCategories(db, team.categoryMajorCode),
+      loadTeamCategories(db, team),
     ]);
     const ref = { members, userId, teamName: team.teamName, categoryCodes: new Set(categories.map((x) => x.code)) };
 
@@ -1525,7 +1528,7 @@ function cleanTodo(
 }
 
 async function loadTodoRef(db: Db, team: Awaited<ReturnType<typeof resolveWorkTeamContext>>["team"]) {
-  const [members, categories] = await Promise.all([loadTeamMembers(db, team), loadTeamCategories(db, team.categoryMajorCode)]);
+  const [members, categories] = await Promise.all([loadTeamMembers(db, team), loadTeamCategories(db, team)]);
   return { members, teamName: team.teamName, categoryCodes: new Set(categories.map((x) => x.code)) };
 }
 
@@ -1707,7 +1710,7 @@ export async function getWorkLogExport(input: {
 
     const [members, categories, logs] = await Promise.all([
       loadTeamMembers(db, team),
-      loadTeamCategories(db, team.categoryMajorCode),
+      loadTeamCategories(db, team),
       db.$queryRaw<
         Array<{
           taskId: bigint | number;
@@ -1767,50 +1770,16 @@ export async function getWorkLogExport(input: {
 // 부서 업무 구분 추가
 // ============================================================================
 
-/** 자기 부서의 업무 구분(분야 · 구분)을 추가합니다. 관리자 콘솔의 시스템 정의 코드에 저장됩니다. */
-export async function addTeamWorkCategory(input: {
+/** 업무 구분 추가는 인사관리 > 직무 입력 설정(HR_0000)으로 이전되어 시스템 정의 코드에는 더 이상 기록하지 않습니다. */
+export async function addTeamWorkCategory(_input: {
   unitWork: string;
   categoryName: string;
   remark?: string;
 }): Promise<WorkLogResult<{ category: WorkCategoryDto }>> {
-  try {
-    const { db, team } = await resolveWorkTeamContext();
-    const unitWork = String(input?.unitWork ?? "").trim().slice(0, 60);
-    const categoryName = String(input?.categoryName ?? "").trim().slice(0, 100);
-    const remark = String(input?.remark ?? "").trim().slice(0, 300);
-    if (!unitWork || !categoryName) return { success: false, error: "분야와 구분 이름을 모두 적어 주세요." };
-
-    const existing = await loadTeamCategories(db, team.categoryMajorCode);
-    const same = existing.find((c) => normalizeKey(c.group) === normalizeKey(unitWork) && normalizeKey(c.name) === normalizeKey(categoryName));
-    if (same) {
-      if (same.isActive === false) {
-        await db.sysCodeMinor.update({
-          where: { majorCode_minorCode: { majorCode: team.categoryMajorCode, minorCode: same.code } },
-          data: { isActive: true, remark: remark || same.remark || null },
-        });
-      }
-      return { success: true, category: { ...same, isActive: true } };
-    }
-
-    const sortOrder = existing.length + 1;
-    const prefix = team.categoryMajorCode === "WORKLOG" ? "WL" : `${team.categoryMajorCode}_`;
-    const minorCode = `${prefix}${String(sortOrder).padStart(3, "0")}_${Date.now().toString(36).slice(-3).toUpperCase()}`.slice(0, 30);
-    await db.sysCodeMinor.create({
-      data: {
-        id: `syscode_${team.categoryMajorCode}_${minorCode}`.slice(0, 80),
-        majorCode: team.categoryMajorCode,
-        minorCode,
-        minorName: categoryName,
-        sortOrder,
-        dictName: unitWork,
-        remark: remark || null,
-        isActive: true,
-      },
-    });
-    return { success: true, category: { code: minorCode, group: unitWork, name: categoryName, remark, isActive: true } };
-  } catch (err) {
-    return toFailure(err, "업무 구분 추가");
-  }
+  return {
+    success: false,
+    error: "직무(업무·단위·구분) 등록 및 변경은 [인사관리 > 직무 입력 설정] 메뉴에서 관리됩니다.",
+  };
 }
 
 // ============================================================================
@@ -1975,7 +1944,7 @@ export async function importWorkbookLogs(input: {
     if (total > IMPORT_CHUNK_LOGS * 5) throw new WorkLogInputError("한 번에 보낸 일지가 너무 많습니다.");
 
     const { db, userId, actor, team } = await resolveWorkTeamContext();
-    const [members, categories] = await Promise.all([loadTeamMembers(db, team), loadTeamCategories(db, team.categoryMajorCode)]);
+    const [members, categories] = await Promise.all([loadTeamMembers(db, team), loadTeamCategories(db, team)]);
     const ref = { members, userId, teamName: team.teamName, categoryCodes: new Set(categories.map((x) => x.code)) };
     const memberId = (id: unknown) => {
       const m = members.find((x) => sameUser(x.userId, String(id ?? "")));

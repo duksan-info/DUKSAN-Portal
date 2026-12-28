@@ -1,7 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, useTransition } from "react";
-import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, FileUp, FolderPlus, RefreshCw, Search } from "lucide-react";
+import { AlertTriangle, Building2, Check, ChevronLeft, ChevronRight, Download, FileUp, RefreshCw, Search } from "lucide-react";
 import {
   completeWorkTask,
   getWorkBoard,
@@ -21,7 +21,6 @@ import {
   type WorkPersonDto,
 } from "@/lib/worklog-parse";
 import { useAdaptiveViewport } from "@/components/erp/adaptive";
-import { WorkCategoryForm } from "./it-work-category-form";
 import { WorkLogDayList } from "./it-worklog-day-list";
 import { readWorkLogDraft, WorkLogEntry } from "./it-worklog-entry";
 import { WorkLogGrid, type WorkLogGridHandle } from "./it-worklog-grid";
@@ -247,7 +246,6 @@ export function It0006Screen() {
   const [reloadSeq, setReloadSeq] = useState(0);
   const [picked, setPicked] = useState<WorkTaskDto | null | undefined>(undefined);
   const [showExport, setShowExport] = useState(false);
-  const [showCategoryForm, setShowCategoryForm] = useState(false);
   const [toast, setToast] = useState<string | null>(null);
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -441,16 +439,6 @@ export function It0006Screen() {
             <button type="button" aria-label="새로고침" onClick={reload} className={iconButton}>
               <RefreshCw className={`size-3.5 ${loading ? "animate-spin" : ""}`} />
             </button>
-            <button
-              type="button"
-              aria-label="업무 구분 추가"
-              title="업무 구분 추가"
-              aria-expanded={showCategoryForm}
-              onClick={() => setShowCategoryForm((v) => !v)}
-              className={iconButton}
-            >
-              <FolderPlus className="size-3.5" />
-            </button>
             {(tab === "grid" || tab === "entry") && (
               <button
                 type="button"
@@ -506,16 +494,6 @@ export function It0006Screen() {
           onDone={(message) => {
             setShowExport(false);
             showToast(message);
-          }}
-        />
-      )}
-      {showCategoryForm && board && (
-        <WorkCategoryForm
-          board={board}
-          onClose={() => setShowCategoryForm(false)}
-          onAdded={(message) => {
-            setShowCategoryForm(false);
-            afterChange(message);
           }}
         />
       )}

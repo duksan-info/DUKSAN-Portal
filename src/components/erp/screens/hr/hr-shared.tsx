@@ -28,12 +28,23 @@ export const th = "border-b border-slate-200 px-2 py-1.5 text-left font-semibold
 export const numberText = (n: number | null | undefined) => (n ? String(n) : "");
 export const showNumber = (n: number | null | undefined, unit = "") => (n === null || n === undefined ? "-" : `${n.toLocaleString("ko-KR")}${unit}`);
 
-export function Card({ title, aside, children }: { title: ReactNode; aside?: ReactNode; children: ReactNode }) {
+export function Card({
+  title,
+  aside,
+  right,
+  children,
+}: {
+  title: ReactNode;
+  aside?: ReactNode;
+  right?: ReactNode;
+  children: ReactNode;
+}) {
+  const slot = aside ?? right;
   return (
     <section className="rounded-xl border border-slate-200 bg-white">
       <div className="flex flex-wrap items-center justify-between gap-2 border-b border-slate-100 px-3 py-2">
         <h3 className="text-[13px] font-bold text-slate-900">{title}</h3>
-        {aside && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">{aside}</div>}
+        {slot && <div className="flex flex-wrap items-center gap-2 text-xs text-slate-600">{slot}</div>}
       </div>
       <div className="p-3 text-xs text-slate-800">{children}</div>
     </section>

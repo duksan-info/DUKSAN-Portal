@@ -29,7 +29,7 @@ import {
   type WorkStatus,
 } from "@/lib/worklog-parse";
 import { DIFFICULTY_RUBRIC } from "@/lib/job-survey";
-import { CategorySelect, categoryLabel, RequesterPicker, StatusPicker } from "./it-worklog-shared";
+import { CascadingJobSelect, CategorySelect, categoryLabel, RequesterPicker, StatusPicker } from "./it-worklog-shared";
 
 const DURATION_PRESETS = [30, 60, 120, 240] as const;
 
@@ -376,13 +376,47 @@ export function WorkLogEntry({
           </div>
         )}
 
+        {!hasTask && (
+          <div className="mb-2.5 rounded-lg border border-slate-200 bg-slate-50/70 p-2.5">
+            <div className="flex flex-wrap items-center justify-between gap-1 mb-1.5">
+              <span className="text-xs font-bold text-slate-800">직무 선택 (업무 L1 ➔ 단위 L2 ➔ 구분 L3~)</span>
+              {candidates.length > 0 && !effectiveCategory && (
+                <div className="flex flex-wrap items-center gap-1">
+                  <span className="text-[11px] text-slate-400">최근/추천:</span>
+                  {candidates.slice(0, 3).map((c) => (
+                    <button
+                      key={c.code}
+                      type="button"
+                      title={c.remark || undefined}
+                      onClick={() => setCategoryCode(c.code)}
+                      className="rounded-full border border-slate-300 bg-white px-2 py-0.5 text-[11px] text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
+                    >
+                      {c.l1Name ? `${c.l1Name}·` : ""}
+                      {c.group}·{c.name}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+            <CascadingJobSelect
+              categories={categories}
+              value={effectiveCategory}
+              onChange={setCategoryCode}
+            />
+          </div>
+        )}
+
         <div className="relative">
           <textarea
             ref={textRef}
             value={text}
             rows={isMobile ? 5 : hasTask ? 4 : 5}
-            aria-label={hasTask ? "작업내용" : "업무 제목과 작업내용"}
-            placeholder={hasTask ? "> 오늘 한 일을 적으세요" : "첫 줄에 업무 제목\n> 다음 줄부터 작업내용"}
+            aria-label={hasTask ? "작업내용" : "작업제목과 작업내용"}
+            placeholder={
+              hasTask
+                ? "> 오늘 수행한 작업내용을 적으세요 (예: 견적입력시 출력값이...)"
+                : "첫 줄에 작업제목 (예: 견적입력_DUKSAN 출력값 오류)\n> 다음 줄부터 작업내용 (예: 견적입력시 출력값이...)"
+            }
             onChange={(e) => {
               setText(e.target.value);
               syncToken(e.target.value, e.target.selectionStart);
@@ -473,42 +507,30 @@ export function WorkLogEntry({
       </div>
 
       <div className="p-3 flex flex-col gap-2.5">
-        <div className="flex items-start gap-2">
-          <span className={`${fieldLabel} pt-1`}>구분</span>
-          <div className="flex min-w-0 flex-wrap items-center gap-1.5">
-            {effectiveCategory ? (
-              <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
-                {categoryLabel(categories, effectiveCategory)}
-                {!parsed.categoryCode && (
-                  <button
-                    type="button"
-                    aria-label="구분 다시 고르기"
-                    onClick={() => setCategoryCode(null)}
-                    className="p-0.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-white cursor-pointer"
-                  >
-                    <X className="size-3" />
-                  </button>
-                )}
-              </span>
-            ) : (
-              <>
-                {candidates.map((c) => (
-                  <button
-                    key={c.code}
-                    type="button"
-                    title={c.remark || undefined}
-                    onClick={() => setCategoryCode(c.code)}
-                    className="px-2.5 py-1 rounded-full border border-slate-300 bg-white text-xs text-slate-700 hover:border-indigo-400 hover:text-indigo-700 cursor-pointer"
-                  >
-                    <span className="text-slate-400">{c.group} · </span>
-                    {c.name}
-                  </button>
-                ))}
+        {hasTask && (
+          <div className="flex items-start gap-2">
+            <span className={`${fieldLabel} pt-1`}>직무</span>
+            <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5">
+              {effectiveCategory ? (
+                <span className="inline-flex items-center gap-1 pl-2.5 pr-1 py-0.5 rounded-full bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-800">
+                  {categoryLabel(categories, effectiveCategory)}
+                  {!parsed.categoryCode && (
+                    <button
+                      type="button"
+                      aria-label="직무 다시 고르기"
+                      onClick={() => setCategoryCode(null)}
+                      className="p-0.5 rounded-full text-slate-400 hover:text-rose-600 hover:bg-white cursor-pointer"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </span>
+              ) : (
                 <CategorySelect categories={categories} value={null} onChange={setCategoryCode} />
-              </>
-            )}
+              )}
+            </div>
           </div>
-        </div>
+        )}
 
         <div className={fieldRow}>
           <span className={fieldLabel}>요청자</span>

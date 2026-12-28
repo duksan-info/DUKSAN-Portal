@@ -109,5 +109,11 @@ BEGIN
 END
 GO
 
+IF COL_LENGTH(N'dbo.DuksanPortal_WorkTask', N'jobNodeId') IS NULL
+BEGIN
+    ALTER TABLE dbo.DuksanPortal_WorkTask ADD [jobNodeId] BIGINT NULL;
+END
+GO
+
 PRINT N'[TABLE] 전사 범용 업무일지(IT_0006) 테이블 3종 확인/생성 완료';
 GO

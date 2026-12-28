@@ -30,7 +30,160 @@ export function todayIso(): string {
 export function categoryLabel(categories: readonly WorkCategoryDto[], code: string | null | undefined): string {
   if (!code) return "미분류";
   const c = categories.find((x) => x.code === code);
-  return c ? `${c.group} · ${c.name}` : code;
+  if (!c) return code;
+  if (c.levels && c.levels.length > 0) return c.levels.join(" › ");
+  return c.l1Name ? `${c.l1Name} › ${c.group} › ${c.name}` : `${c.group} · ${c.name}`;
+}
+
+const DEFAULT_LEVEL_TITLES = ["업무(L1)", "단위(L2)", "구분(L3)", "세부(L4)", "세부(L5)", "세부(L6)", "세부(L7)", "세부(L8)", "세부(L9)", "세부(L10)"];
+
+function levelsOfCategory(c: WorkCategoryDto): string[] {
+  if (c.levels && c.levels.length > 0) return c.levels;
+  return [c.l1Name || "IT", c.group, c.name].filter(Boolean);
+}
+
+/**
+ * 직무 L1(업무) → L2(단위) → L3(구분) [... 최대 L10] 가변 깊이 계층형 선택기
+ * - L1~L3 기본 3단계를 보여 주고, 선택한 경로 아래에 L4~L10 하위 단계가 존재하면 자동으로 다음 단계 선택칸을 펼칩니다.
+ */
+export function CascadingJobSelect({
+  categories,
+  value,
+  onChange,
+}: {
+  categories: readonly WorkCategoryDto[];
+  value: string | null;
+  onChange: (code: string | null) => void;
+}) {
+  const activeList = useMemo(
+    () => categories.filter((c) => c.isActive !== false || c.code === value),
+    [categories, value]
+  );
+
+  const selectedCat = useMemo(
+    () => (value ? activeList.find((c) => c.code === value) ?? null : null),
+    [activeList, value]
+  );
+
+  const allL1s = useMemo(
+    () => [...new Set(activeList.map((c) => levelsOfCategory(c)[0]).filter(Boolean))],
+    [activeList]
+  );
+
+  const [partialPath, setPartialPath] = useState<string[]>(() =>
+    selectedCat ? levelsOfCategory(selectedCat) : allL1s.length === 1 ? [allL1s[0]] : []
+  );
+
+  // 외부에서 value가 변경되면 경로를 동기화
+  const effectivePath = useMemo(() => {
+    if (selectedCat) return levelsOfCategory(selectedCat);
+    if (partialPath.length > 0) return partialPath;
+    return allL1s.length === 1 ? [allL1s[0]] : [];
+  }, [selectedCat, partialPath, allL1s]);
+
+  // 현재 선택된 경로에 따라 표시할 단계 수 계산 (기본 최소 3단계: 업무 L1, 단위 L2, 구분 L3; 하위가 더 깊으면 L10까지 자동 확장)
+  const maxDepth = useMemo(() => {
+    let depth = 3;
+    for (const c of activeList) {
+      const lv = levelsOfCategory(c);
+      const matchesPrefix = effectivePath.every((seg, idx) => idx >= lv.length || lv[idx] === seg);
+      if (matchesPrefix && lv.length > depth) {
+        depth = Math.min(10, lv.length);
+      }
+    }
+    return depth;
+  }, [activeList, effectivePath]);
+
+  const handlePickLevel = (levelIdx: number, pickedName: string) => {
+    const nextPrefix = [...effectivePath.slice(0, levelIdx), ...(pickedName ? [pickedName] : [])];
+    setPartialPath(nextPrefix);
+
+    if (!pickedName) {
+      onChange(null);
+      return;
+    }
+
+    // 이 prefix와 정확히 일치하는 단일 말단 직무가 있으면 자동 확정
+    const matches = activeList.filter((c) => {
+      const lv = levelsOfCategory(c);
+      return nextPrefix.every((seg, i) => lv[i] === seg);
+    });
+
+    const exact = matches.find((c) => levelsOfCategory(c).length === nextPrefix.length);
+    if (exact && matches.length === 1) {
+      onChange(exact.code);
+    } else if (matches.length === 1 && levelIdx >= 2) {
+      setPartialPath(levelsOfCategory(matches[0]));
+      onChange(matches[0].code);
+    } else {
+      onChange(null);
+    }
+  };
+
+  const selectClass =
+    "px-2.5 py-1.5 text-xs border border-slate-300 rounded-lg bg-white text-slate-800 font-medium focus:outline-none focus:border-indigo-500";
+
+  return (
+    <div className="space-y-1.5 w-full">
+      <div className="flex flex-wrap items-center gap-1.5">
+        {Array.from({ length: maxDepth }, (_, levelIdx) => {
+          const prefix = effectivePath.slice(0, levelIdx);
+          const parentReady = levelIdx === 0 || prefix.length === levelIdx;
+          const options = parentReady
+            ? [
+                ...new Set(
+                  activeList
+                    .map(levelsOfCategory)
+                    .filter((lv) => lv.length > levelIdx && prefix.every((seg, i) => lv[i] === seg))
+                    .map((lv) => lv[levelIdx])
+                    .filter(Boolean)
+                ),
+              ]
+            : [];
+
+          if (levelIdx >= 3 && options.length === 0) return null;
+
+          const currentVal = effectivePath[levelIdx] ?? "";
+          const title = DEFAULT_LEVEL_TITLES[levelIdx] ?? `세부(L${levelIdx + 1})`;
+
+          return (
+            <select
+              key={levelIdx}
+              aria-label={title}
+              disabled={!parentReady || options.length === 0}
+              value={currentVal}
+              onChange={(e) => handlePickLevel(levelIdx, e.target.value)}
+              className={`${selectClass} disabled:bg-slate-100 disabled:text-slate-400`}
+            >
+              <option value="">{title} 선택</option>
+              {options.map((opt) => (
+                <option key={opt} value={opt}>
+                  {opt}
+                </option>
+              ))}
+            </select>
+          );
+        })}
+        {value && (
+          <button
+            type="button"
+            onClick={() => {
+              setPartialPath(allL1s.length === 1 ? [allL1s[0]] : []);
+              onChange(null);
+            }}
+            className="inline-flex items-center gap-0.5 rounded-md px-2 py-1 text-xs text-slate-500 hover:bg-slate-100 hover:text-rose-600 cursor-pointer"
+          >
+            <X className="size-3" /> 초기화
+          </button>
+        )}
+      </div>
+      {selectedCat?.remark && (
+        <p className="text-[11px] text-slate-500">
+          직무 설명: <span className="text-slate-700">{selectedCat.remark}</span>
+        </p>
+      )}
+    </div>
+  );
 }
 
 export type PickOption = { value: string; label: string };
@@ -139,7 +292,11 @@ export function CategorySelect({
     const map = new Map<string, WorkCategoryDto[]>();
     // 지금 값이 사용여부를 끈 구분이면 그 구분만은 목록에 남겨 둡니다.
     const shown = categories.filter((c) => c.isActive !== false || c.code === value);
-    for (const c of shown) map.set(c.group, [...(map.get(c.group) ?? []), c]);
+    const multiL1 = new Set(shown.map((c) => c.l1Name).filter(Boolean)).size > 1;
+    for (const c of shown) {
+      const key = multiL1 && c.l1Name ? `${c.l1Name} › ${c.group}` : c.group;
+      map.set(key, [...(map.get(key) ?? []), c]);
+    }
     return [...map.entries()];
   }, [categories, value]);
   // KSYSTEM, 홈페이지처럼 여러 분야에 있는 이름은 접힌 상태에서도 구별되게 분야를 붙입니다.

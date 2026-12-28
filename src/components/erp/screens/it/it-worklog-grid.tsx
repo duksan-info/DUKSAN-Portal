@@ -33,6 +33,7 @@ import {
   shiftIsoDate,
   statusToContinue,
   WORK_STATUSES,
+  type WorkCategoryDto,
   type WorkPersonDto,
   type WorkRequesterDto,
   type WorkStatus,
@@ -51,9 +52,10 @@ import { CategorySelect, describeReview, PickButton, reviewDate, reviewOptions, 
 
 const GRID_COLUMNS: ItGridColumnDef[] = [
   { id: "date", label: "작업일", defaultWidth: 96, minWidth: 80 },
-  { id: "group", label: "분야", defaultWidth: 112, minWidth: 64 },
-  { id: "category", label: "구분", defaultWidth: 132, minWidth: 80 },
-  { id: "title", label: "업무 제목", defaultWidth: 220, minWidth: 120, required: true },
+  { id: "l1", label: "업무(L1)", defaultWidth: 88, minWidth: 64 },
+  { id: "group", label: "단위(L2)", defaultWidth: 112, minWidth: 64 },
+  { id: "category", label: "구분(L3)", defaultWidth: 136, minWidth: 80 },
+  { id: "title", label: "작업제목", defaultWidth: 220, minWidth: 120, required: true },
   { id: "content", label: "작업내용", defaultWidth: 440, minWidth: 180 },
   { id: "requester", label: "요청자", defaultWidth: 116, minWidth: 72 },
   { id: "dept", label: "부서", defaultWidth: 88, minWidth: 60 },
@@ -138,6 +140,9 @@ type Draft = {
   workDate: string;
   title: string;
   content: string;
+  /** 단계별 선택 중인 직무 L1(업무) / L2(단위) 필터 */
+  pickedL1?: string;
+  pickedL2?: string;
   categoryCode: string | null;
   requesters: WorkRequesterDto[];
   minutesText: string;
@@ -581,10 +586,46 @@ export function WorkLogGrid({
   const categoryByCode = useMemo(() => new Map(categories.map((c) => [c.code, c])), [categories]);
   const memberName = useMemo(() => new Map(members.map((m) => [m.userId, m.name])), [members]);
 
-  const categoryOptions = (candidates: readonly string[]) => (q: string) => {
-    const head = q ? [] : candidates.map((code) => categoryByCode.get(code)).filter((c) => c !== undefined);
-    const rest = searchCategories(categories, q, q ? 12 : categories.length).filter((c) => !head.includes(c));
-    return [...head, ...rest].map((c) => ({ id: c.code, label: c.name, sub: c.group }));
+  const categoryOptions =
+    (candidates: readonly string[], filterL1?: string, filterL2?: string) => (q: string) => {
+      const pool = categories.filter(
+        (c) =>
+          (!filterL1 || (c.l1Name || "IT") === filterL1) &&
+          (!filterL2 || c.group === filterL2)
+      );
+      const head: WorkCategoryDto[] = q
+        ? []
+        : candidates
+            .map((code) => categoryByCode.get(code))
+            .filter((c): c is WorkCategoryDto => c !== undefined && pool.includes(c));
+      const rest = searchCategories(pool, q, q ? 16 : pool.length).filter((c) => !head.includes(c));
+      return [...head, ...rest].map((c) => ({
+        id: c.code,
+        label: c.name,
+        sub: c.l1Name ? `${c.l1Name} › ${c.group}` : c.group,
+      }));
+    };
+  const l1Options = (q: string): ComboOption[] => {
+    const l1s = [...new Set(categories.filter((c) => c.isActive !== false).map((c) => c.l1Name || "IT"))];
+    return l1s
+      .filter((name) => !q || normalizeKey(name).includes(normalizeKey(q)))
+      .map((name) => ({ id: name, label: name }));
+  };
+  const l2Options = (filterL1?: string) => (q: string): ComboOption[] => {
+    const active = categories.filter(
+      (c) => c.isActive !== false && (!filterL1 || (c.l1Name || "IT") === filterL1)
+    );
+    const seen = new Set<string>();
+    const list: ComboOption[] = [];
+    for (const c of active) {
+      const key = `${c.l1Name || "IT"}|${c.group}`;
+      if (seen.has(key)) continue;
+      seen.add(key);
+      if (!q || normalizeKey(`${c.group} ${c.l1Name ?? ""}`).includes(normalizeKey(q))) {
+        list.push({ id: key, label: c.group, sub: c.l1Name || "IT" });
+      }
+    }
+    return list;
   };
   const personOptions = (q: string): ComboOption[] => {
     if (!q) return [];
@@ -633,6 +674,8 @@ export function WorkLogGrid({
       switch (colId) {
         case "date":
           return r.workDate;
+        case "l1":
+          return c?.l1Name ?? "";
         case "group":
           return c?.group ?? "";
         case "category":
@@ -739,20 +782,79 @@ export function WorkLogGrid({
             }}
           />
         );
-      case "group":
-        return <span className={readonlyText}>{category?.group ?? ""}</span>;
+      case "l1": {
+        const defaultL1 =
+          category?.l1Name ??
+          d.pickedL1 ??
+          (() => {
+            const uniq = [...new Set(categories.filter((c) => c.isActive !== false).map((c) => c.l1Name || "IT"))];
+            return uniq.length === 1 ? uniq[0] : "";
+          })();
+        return (
+          <ComboCell
+            colId={colId}
+            label="업무(L1)"
+            value={defaultL1}
+            placeholder="업무"
+            strict
+            openWhenEmpty
+            getOptions={l1Options}
+            onEnter={enter}
+            onCommit={(_, option) => {
+              const nextL1 = option?.id ?? "";
+              if (!nextL1) return;
+              if (category && (category.l1Name || "IT") !== nextL1) {
+                updateDraft(d.id, { pickedL1: nextL1, pickedL2: "", categoryCode: null });
+              } else {
+                updateDraft(d.id, { pickedL1: nextL1 });
+              }
+            }}
+          />
+        );
+      }
+      case "group": {
+        const effL1 = category?.l1Name ?? d.pickedL1;
+        return (
+          <ComboCell
+            colId={colId}
+            label="단위(L2)"
+            value={category?.group ?? d.pickedL2 ?? ""}
+            placeholder="단위"
+            strict
+            openWhenEmpty
+            getOptions={l2Options(effL1)}
+            onEnter={enter}
+            onCommit={(_, option) => {
+              if (!option) return;
+              const [optL1, optL2] = option.id.split("|");
+              if (category && (category.group !== optL2 || (category.l1Name || "IT") !== optL1)) {
+                updateDraft(d.id, { pickedL1: optL1, pickedL2: optL2, categoryCode: null });
+              } else {
+                updateDraft(d.id, { pickedL1: optL1, pickedL2: optL2 });
+              }
+            }}
+          />
+        );
+      }
       case "category":
         return (
           <ComboCell
             colId={colId}
-            label="구분"
+            label="구분(L3)"
             value={category?.name ?? ""}
             placeholder="구분"
             strict
             openWhenEmpty
-            getOptions={categoryOptions(d.candidates)}
+            getOptions={categoryOptions(d.candidates, d.pickedL1, d.pickedL2)}
             onEnter={enter}
-            onCommit={(_, option) => updateDraft(d.id, { categoryCode: option?.id ?? null })}
+            onCommit={(_, option) => {
+              const picked = option?.id ? categoryByCode.get(option.id) : undefined;
+              updateDraft(d.id, {
+                categoryCode: option?.id ?? null,
+                pickedL1: picked?.l1Name ?? d.pickedL1,
+                pickedL2: picked?.group ?? d.pickedL2,
+              });
+            }}
           />
         );
       case "title":
@@ -921,6 +1023,7 @@ export function WorkLogGrid({
   const renderRowCell = (r: WorkGridRowDto, colId: string) => {
     const category = r.categoryCode ? categoryByCode.get(r.categoryCode) : undefined;
     const reviewer = r.reviewerUserId ? (memberName.get(r.reviewerUserId) ?? r.reviewerUserId) : "";
+    if (colId === "l1") return <span className={readonlyText}>{category?.l1Name ?? ""}</span>;
     if (colId === "group") return <span className={readonlyText}>{category?.group ?? ""}</span>;
     if (colId === "dept") return <span className={readonlyText}>{requesterDepts(r.requesters, board.team.teamName)}</span>;
     if (colId === "worker") return <span className={readonlyText}>{r.workerName}</span>;
