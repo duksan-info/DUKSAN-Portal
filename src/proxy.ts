@@ -87,6 +87,17 @@ export async function proxy(request: NextRequest) {
 
   const path = request.nextUrl.pathname;
 
+  // 0. DuksanGlobal 일회용 SSO 티켓(?sso_ticket=...) 감지 시 /api/auth/sso 엔드포인트로 즉시 위임
+  if (request.nextUrl.searchParams.has('sso_ticket')) {
+    const proto = (request.headers.get('x-forwarded-proto') || 'http').split(',')[0].trim();
+    const externalHost = (request.headers.get('x-forwarded-host') || host || request.nextUrl.host)
+      .split(',')[0]
+      .trim();
+    const ssoUrl = new URL('/api/auth/sso', `${proto}://${externalHost}`);
+    request.nextUrl.searchParams.forEach((v, k) => ssoUrl.searchParams.set(k, v));
+    return NextResponse.redirect(ssoUrl, 302);
+  }
+
   // 1. 포트별 접근 제어 (Port Isolation)
   // Port 3000: 사용자 포털 (관리자 전용 경로 차단)
   if (isPort3000) {

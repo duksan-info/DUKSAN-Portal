@@ -241,6 +241,25 @@ export async function createSession(user: AuthUser) {
   cookieStore.set(SESSION_COOKIE, token, cookieOptions);
 }
 
+export function buildSessionCookieDescriptor(user: AuthUser, isSecure: boolean) {
+  const expiresAt = Date.now() + SESSION_TTL_SECONDS * 1000;
+  const token = createToken({ user, expiresAt });
+  const roleCookieName = user.role === "USER" ? SESSION_USER_COOKIE : SESSION_ADMIN_COOKIE;
+  const options = {
+    httpOnly: true,
+    sameSite: "lax" as const,
+    secure: isSecure,
+    maxAge: SESSION_TTL_SECONDS,
+    path: "/",
+  };
+  return {
+    token,
+    roleCookieName,
+    legacyCookieName: SESSION_COOKIE,
+    options,
+  };
+}
+
 export async function clearSession(targetRole?: "ADMIN" | "USER" | "ALL") {
   const cookieStore = await cookies();
   const port = await getRequestPort();

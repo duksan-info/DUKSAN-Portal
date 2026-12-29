@@ -26,7 +26,13 @@ export default async function UserLoginPage({ searchParams }: Props) {
       ? "아이디 또는 비밀번호가 올바르지 않거나 활성 상태가 아닙니다."
       : params?.error === "locked"
         ? "로그인 실패 횟수 초과로 잠시 잠금되었습니다. 잠시 후 다시 시도해 주세요."
-        : null;
+        : params?.error === "sso_TOKEN_EXPIRED" || params?.error === "sso_TICKET_ALREADY_USED"
+          ? "글로벌 포털 SSO 티켓이 만료되었거나 이미 사용되었습니다. 글로벌 포털에서 다시 접속해 주세요."
+          : params?.error === "sso_forbidden" || params?.error === "sso_FORBIDDEN_SERVICE"
+            ? "해당 계정은 덕산 포탈 접속 권한이 제한되어 있습니다."
+            : params?.error?.startsWith("sso_")
+              ? "글로벌 포털 SSO 인증 검증에 실패했습니다. 글로벌 포털에서 다시 시도해 주세요."
+              : null;
 
   return (
     <div className="min-h-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 px-3.5 py-2 sm:p-4 overflow-y-auto">
