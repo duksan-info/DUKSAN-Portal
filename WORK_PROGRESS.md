@@ -1,6 +1,6 @@
 # DUKSAN Portal 작업 진행 내역 및 향후 할 일 (`WORK_PROGRESS.md`)
 
-> **최종 갱신일:** `2026-12-28`  
+> **최종 갱신일:** `2026-12-29`  
 > **프로젝트 경로:** `D:\업무 2026\coding\DUKSAN-Portal`  
 > **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal (`main`)  
 > **운영 목표 서버:** `192.168.200.65` (`:3000` 사용자 포털 / `:3001` 관리자 콘솔, 기존 DuksanBI 서버를 전환)
@@ -98,6 +98,13 @@
   - `직무조사 · 인사평가`(`HR_0001`) 직무 기준서 편집 화면에서 `직무 입력 설정`(`HR_0000`)의 직무·하위 과업을 1클릭으로 불러오기 연동
 - [x] 테이블 5종(`Database_Table/30_DuksanPortal_HR_JobTaxonomy.sql`, `00_DuksanPortal_Schema_Master.sql` 반영 완료 — 총 47종), 도메인 로직 및 단위 테스트(`src/lib/hr-taxonomy.ts`, `src/lib/hr-taxonomy.test.ts`), `DUKSANTEST1` 실DB 마이그레이션 검증 완료
 
+### 7) 글로벌 포털(`DuksanGlobal`) ↔ `DUKSAN Portal` RS256 일회용 SSO 연동 구축 — `2026-12-29` (상세: [GLOBAL_SSO_INTEGRATION.md](./GLOBAL_SSO_INTEGRATION.md))
+- [x] **Next.js 16 엣지 프록시 티켓 위임 (`src/proxy.ts`):** 모든 경로에서 `?sso_ticket` 쿼리 감지 시 0순위로 `/api/auth/sso`로 `302` 리다이렉트(주소창 티켓 즉시 제거 및 `x-forwarded-proto`/`host` 보존)
+- [x] **RS256 비대칭 서명 검증 및 1회 소비 엔진 (`src/lib/global-sso.ts`):** `GLOBAL_SSO_PUBLIC_KEY` ➔ `GLOBAL_SSO_JWKS_URL`(10분 캐시) ➔ 내장 공개키(`kid: duksan-rs256-a6cc6ee5`) 3단계 폴백 검증, `aud="portal"`·만료시간 검증, `consumedJtiCache` 재사용(Replay) 차단 및 티켓 `dbName` 기반 포털 DB 키 자동 매핑
+- [x] **SSO 수신 및 포트별 역할 세션 발급 (`src/app/api/auth/sso/route.ts`, `src/lib/auth.ts`):** `dbo.DuksanPortal_GlobalServiceAccess` 실시간 재검증, ERP `_TCAUser` 실명 매핑, `:3000` 사용자(`USER`) / `:3001` 관리자(`ADMIN` 그룹 추가 검증) 격리 쿠키 발급 및 `DuksanPortal_AuditEvent` 감사 로그 기록
+- [x] **사용자·관리자 로그인 화면 SSO 실패 안내 UX (`src/app/(auth)/user-login/page.tsx`, `src/app/(auth)/login/page.tsx`):** 티켓 만료/재사용(`sso_TOKEN_EXPIRED`, `sso_TICKET_ALREADY_USED`), 권한 제한(`sso_forbidden`), 검증 실패(`sso_*`) 안내 문구 양쪽 반영
+- [x] **`DuksanGlobal` 측 연동 완료 (`383b261`):** 표준 Google OAuth 2.0(PKCE) 로그인, `POST /api/sso/ticket`(60초 RS256 티켓 발급), `GET /.well-known/jwks.json`, `DuksanPortal_GlobalServiceAccess` 우선 조회(폴백 `DuksanBI_*`) 연동 완료
+
 ---
 
 ## 2. 앞으로 해야 될 작업 (To-Do)
@@ -121,7 +128,7 @@
 - [x] **DB 테이블·뷰·저장 프로시저 접두사 `DuksanBI_*` ➔ `DuksanPortal_*` 전면 전환 완료 (2026-12-15)**
   - SQL 파일(`Database_Table/`, `Database_SP/`), Prisma 스키마(`prisma/`), 서버 액션(`src/`), 이관 스크립트(`scripts/`) 일괄 전환
   - `DUKSANTEST1`(개발) 및 `DUKSAN`(운영) 양쪽 DB에 `DuksanPortal_*` 테이블 26종·뷰 3종·SP 7종 신규 생성 및 기존 `DuksanBI_*` 데이터 전량 복제 완료 (기존 `DuksanBI_*` 객체 무중단 보존)
-  - `Duksan-Global-Portal`의 `DuksanBI_GlobalServiceAccess` / `DuksanBI_USER` 참조 전환은 글로벌 포털을 다시 진행할 때 처리 (이번 진행에서 제외)
+  - `Duksan-Global-Portal`(`383b261`)에서도 `DuksanPortal_GlobalServiceAccess` / `DuksanPortal_UserGroupAssignment` 우선 조회 및 `DuksanBI_*` 하위 호환 폴백 반영 완료
   - ⚠️ 2026-12-15 복사 이후 BI에서 입력·수정한 데이터는 `DuksanPortal_*`에 없을 수 있음. BI 종료 전에 `check_bi_portal_diff.sql`로 확인 필요
 - [ ] **`DUKSAN-Portal` 전용 무소스 런타임 브랜치(`origin/prod-runtime`) 최초 발행**
   - `DUKSANTEST1`에서 `SYS_GLOBAL_ACCESS` 권한 관리 화면 및 전체 주요 메뉴 최종 테스트 완료 후 정식 릴리즈 수행

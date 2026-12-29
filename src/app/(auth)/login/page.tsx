@@ -39,7 +39,13 @@ export default async function LoginPage({ searchParams }: LoginPageProps) {
             ? "관리자 권한이 있는 활성 계정만 접근할 수 있습니다."
             : params?.error === "database"
               ? "데이터베이스 연결 또는 마이그레이션 상태를 확인해야 합니다."
-              : null;
+              : params?.error === "sso_TOKEN_EXPIRED" || params?.error === "sso_TICKET_ALREADY_USED"
+                ? "글로벌 포털 SSO 티켓이 만료되었거나 이미 사용되었습니다. 글로벌 포털에서 다시 접속해 주세요."
+                : params?.error === "sso_forbidden" || params?.error === "sso_FORBIDDEN_SERVICE"
+                  ? "해당 계정은 덕산 포탈 접속 권한이 제한되어 있습니다."
+                  : params?.error?.startsWith("sso_")
+                    ? "글로벌 포털 SSO 인증 검증에 실패했습니다. 글로벌 포털에서 다시 시도해 주세요."
+                    : null;
 
   return (
     <div className="min-h-full h-full flex flex-col items-center justify-center bg-slate-950 text-slate-50 selection:bg-teal-500/30 px-3.5 py-2 sm:p-4 overflow-y-auto">

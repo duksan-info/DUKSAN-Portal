@@ -1,7 +1,7 @@
 # DUKSAN Portal
 덕산약품 통합 업무 포탈 & 경영정보 시스템 (구 `DuksanBI` 계승)
 
-> **[필독] 작업 진행 내역 및 향후 할 일:** 본 프로젝트의 현재까지 완료된 작업과 앞으로 수행해야 할 과제(`prod-runtime` 발행, 65번 서버 통합 전환 등)는 **[WORK_PROGRESS.md](./WORK_PROGRESS.md)** 를 반드시 먼저 읽어 주세요.
+> **[필독] 작업 진행 내역 및 향후 할 일:** 본 프로젝트의 현재까지 완료된 작업과 앞으로 수행해야 할 과제(`prod-runtime` 발행, 65번 서버 통합 전환 등)는 **[WORK_PROGRESS.md](./WORK_PROGRESS.md)** 를 반드시 먼저 읽어 주세요. 글로벌 포털(`DuksanGlobal`)과의 RS256 무로그인 SSO 연동 상세 명세는 **[GLOBAL_SSO_INTEGRATION.md](./GLOBAL_SSO_INTEGRATION.md)** 에 정리되어 있습니다.
 
 - **Git 원격 저장소:** https://github.com/duksan-info/DUKSAN-Portal
 - **운영(LIVE) 서버:** `http://192.168.200.65:3000` (사용자) / `http://192.168.200.65:3001` (관리자) — 기존 DuksanBI 서버를 전환
@@ -255,7 +255,8 @@ DUKSAN-Portal/
 ├── src/
 │   ├── app/
 │   │   ├── (admin)/admin/          # 시스템 관리자 콘솔 (사용자, 권한그룹, 글로벌 접근권한, 시스템코드, 메뉴 등)
-│   │   ├── (auth)/                 # 로그인/회원가입 화면 (동적 DB 선택 드롭다운 포함)
+│   │   ├── (auth)/                 # 로그인/회원가입 화면 (동적 DB 선택 드롭다운 및 SSO 오류 안내 포함)
+│   │   ├── api/auth/sso/           # DuksanGlobal 일회용 RS256 SSO 티켓 검증 및 세션 발급 엔드포인트
 │   │   ├── user-dashboard/         # 사용자 포털 라우트 (재무, 표준원가, IT관리, 시스템 등)
 │   │   └── actions/                # Next.js Server Actions (global-access, it/, stdcost/, admin-* 등)
 │   ├── components/
@@ -269,6 +270,7 @@ DUKSAN-Portal/
 │   │   └── ...
 │   ├── lib/
 │   │   ├── auth.ts                 # 세션 서명/검증(duksan_portal_*_session) 및 DB 컨텍스트 바인딩
+│   │   ├── global-sso.ts           # DuksanGlobal RS256 SSO 티켓 공개키 검증 · jti 1회 소비 · DB 매핑
 │   │   ├── db.ts                   # 다중 DB Prisma Client / MSSQL 커넥션 풀 관리
 │   │   ├── db-config.ts            # .env 기반 DB 목록 파싱 및 개발/운영 DB 판별
 │   │   ├── it-asset-auth.ts        # IT팀(GRP_IT) 전용 서버 사이드 RBAC 가드
@@ -290,6 +292,7 @@ DUKSAN-Portal/
 │   ├── sync-to-testdb.mjs          # LIVE(DUKSAN) ➔ DEV(DUKSANTEST1) 동기화 스크립트
 │   └── promote-to-livedb.mjs       # DEV(DUKSANTEST1) ➔ LIVE(DUKSAN) 안전 이관 스크립트
 ├── prisma/                         # 도메인별 분할 Prisma 스키마 (base, system, finance, sale 등)
+├── GLOBAL_SSO_INTEGRATION.md       # ★ DuksanGlobal ↔ DUKSAN Portal RS256 SSO 연동 명세 및 결과 정리
 ├── WORK_PROGRESS.md                # ★ 작업 진행 내역 및 앞으로 해야 할 작업(To-Do) 목록
 ├── ecosystem.config.cjs            # Windows 운영서버용 PM2 Blue-Green 설정 파일
 ├── .env.development.example        # 개발 환경용 .env 템플릿 (DUKSANTEST1 기본 + DUKSAN 선택)
