@@ -28,14 +28,12 @@
     Write-Host "  경로: $ProjectRoot" -ForegroundColor Cyan
     Write-Host "==========================================================" -ForegroundColor Cyan
 
-    # 1. Node.js 및 Git 설치 확인
+    # 1. Node.js 설치 확인 (ZIP 패치 배포 서버에서는 Git 미설치 환경도 지원)
     if (-not (Get-Command node -ErrorAction SilentlyContinue)) {
         throw "Node.js(LTS 20 이상)가 설치되어 있지 않습니다. https://nodejs.org 에서 먼저 설치해 주세요."
     }
-    if (-not (Get-Command git -ErrorAction SilentlyContinue)) {
-        throw "Git이 설치되어 있지 않습니다. https://git-scm.com 에서 먼저 설치해 주세요."
-    }
-    Write-Host "[1/7] Node $(node -v) / Git 확인 완료" -ForegroundColor Green
+    $GitState = if (Get-Command git -ErrorAction SilentlyContinue) { "Git 설치됨" } else { "무Git ZIP 모드" }
+    Write-Host "[1/7] Node $(node -v) 확인 완료 ($GitState)" -ForegroundColor Green
 
     # 2. .env 파일 확인 (.env가 없으면 템플릿으로부터 복사 후 안내)
     if (-not (Test-Path "$ProjectRoot\.env")) {
