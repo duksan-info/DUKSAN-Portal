@@ -1,0 +1,35 @@
+{
+  "version": 2,
+  "mode": "zero-source-runtime",
+  "builtAt": "2026-12-29T03:34:55.334Z",
+  "archiveSha256": "38f9161553dc913519cf61e426fdd094a63ead0d5c43fd54feb437681f2a2dbf",
+  "lockHash": "a4f5f0e03730a16f36e8830dcf38f4bc5e11c5177a037742ccbd6192ae959a48",
+  "userBuildId": "IywOKX_v10S-UmtoK_DEd",
+  "adminBuildId": "W3fY_KgTZKuq9vUTtY65s",
+  "junctions": [
+    {
+      "link": ".next/node_modules/@prisma/adapter-mssql-91ac7eb2eeebf69b",
+      "target": "node_modules/@prisma/adapter-mssql"
+    },
+    {
+      "link": ".next/node_modules/@prisma/client-2c3a283f134fdcb6",
+      "target": "node_modules/@prisma/client"
+    },
+    {
+      "link": ".next/node_modules/nodemailer-9c35dd349a8aaa9f",
+      "target": "node_modules/nodemailer"
+    },
+    {
+      "link": ".next-admin/node_modules/@prisma/adapter-mssql-91ac7eb2eeebf69b",
+      "target": "node_modules/@prisma/adapter-mssql"
+    },
+    {
+      "link": ".next-admin/node_modules/@prisma/client-2c3a283f134fdcb6",
+      "target": "node_modules/@prisma/client"
+    },
+    {
+      "link": ".next-admin/node_modules/nodemailer-9c35dd349a8aaa9f",
+      "target": "node_modules/nodemailer"
+    }
+  ]
+}
